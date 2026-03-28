@@ -2,6 +2,8 @@
 
 **Empowering students and early-career professionals through AI-driven career guidance.**
 
+![Sensi Demo Video](Demo%20-%20Sensi.mp4)
+
 Sensi is a comprehensive, data-driven career coaching engine designed to transform the job application process. By leveraging advanced AI models like Google Gemini and OpenAI, Sensi provides personalized insights, application tracking, and automated preparation tools to help you navigate the competitive job market with confidence.
 
 ---
