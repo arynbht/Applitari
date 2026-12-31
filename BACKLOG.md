@@ -48,3 +48,7 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 The address check behind "Open the posting" looks at the first host only, not at where it redirects. It returns a title and nothing else. · seen on the review
 - 2026-12-31 Taking a company off "never to show" doesn't bring back the jobs that were skipped for it. · seen on the review
 - 2026-12-31 An application sent before résumés were kept as sent still shows today's details on top of its résumé. · seen on the review
+- 2026-12-31 "Erase everything" (src/data/settings.ts) doesn't remove the `-before-update-<n>.db` copies this card makes, so the erased résumé, answers and details stay on disk in them. Read from the code, not run. · seen on T-0018
+- 2026-12-31 [tool] `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` needs approval in the builder, so Rust formatting wasn't checked. · seen on T-0018
+- 2026-12-31 The résumé check for names, roles, towns and details matches inside longer words, so a made-up role "Baker" is kept when the résumé only says "Bakery". · seen on T-0024
+- 2026-12-31 When a place's end date is left out because its year isn't in the résumé, the place reads "to now", as if the person were still there. · seen on T-0024
