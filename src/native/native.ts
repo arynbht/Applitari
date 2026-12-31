@@ -24,6 +24,8 @@ export interface Native {
   look: (url: string) => Promise<{ opens: boolean; title: string }>;
   /** Saves into Downloads and says where. */
   saveFile: (name: string, bytes: Uint8Array) => Promise<string>;
+  /** Saves the browser extension into Documents, shows the folder, and says where it is. */
+  saveExtension: () => Promise<string>;
   openUrl: (url: string) => Promise<void>;
   /** Called at the start and every five minutes. Returns a way to stop. */
   onTick: (work: () => void) => () => void;

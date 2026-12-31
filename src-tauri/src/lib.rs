@@ -71,6 +71,29 @@ fn file_save(app: AppHandle, name: String, bytes: Vec<u8>) -> Result<String, Str
     Ok(path.display().to_string())
 }
 
+/// Puts the browser extension in Documents, where a browser's file picker can reach it, and shows it.
+#[tauri::command]
+fn extension_save(app: AppHandle) -> Result<String, String> {
+    let failed = |e: std::io::Error| format!("The extension didn't save: {e}");
+    let from = app
+        .path()
+        .resource_dir()
+        .map_err(|e| e.to_string())?
+        .join("extension");
+    let folder = app
+        .path()
+        .document_dir()
+        .map_err(|e| e.to_string())?
+        .join("Vocatari extension");
+    std::fs::create_dir_all(&folder).map_err(failed)?;
+    for file in std::fs::read_dir(from).map_err(failed)? {
+        let file = file.map_err(failed)?;
+        std::fs::copy(file.path(), folder.join(file.file_name())).map_err(failed)?;
+    }
+    let _ = tauri_plugin_opener::reveal_item_in_dir(folder.join("manifest.json"));
+    Ok(folder.display().to_string())
+}
+
 #[tauri::command]
 fn bridge_answer(bridge: State<'_, Arc<Bridge>>, id: String, answer: Value) {
     bridge.answer(&id, answer);
@@ -173,6 +196,7 @@ pub fn run() {
             board_read,
             link_look,
             file_save,
+            extension_save,
             bridge_answer
         ])
         .run(tauri::generate_context!());
