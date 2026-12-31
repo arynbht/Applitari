@@ -24,3 +24,6 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 The Lever and Ashby pay values (`per-year-salary`, `1 YEAR`, `currencyCode`) need checking against a real reply from each board; if wrong, pay shows as unknown. · seen on T-0006
 - 2026-12-31 [tool] WebFetch is denied to the builder, so board docs can't be checked during a build. · seen on T-0006
 - 2026-12-31 `src/data/jobs.ts` repeats the job and ask queries of `src/data/today.ts`; export them from one place. · seen on T-0007
+- 2026-12-31 A résumé with no lines (no facts yet, or every line left out) still has a ready application, so Today can offer to approve an empty résumé. · seen on T-0005
+- 2026-12-31 The section titles and the short form of a link are written in both src/screens/resume/resume-screen.tsx and src/work/resume-pdf.ts; export them from one place. · seen on T-0005
+- 2026-12-31 [tool] `pnpm format` fails on BACKLOG.md, src/data/boards.test.ts and src/work/html-text.ts, none of them touched by this card. · seen on T-0005
