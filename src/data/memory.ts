@@ -23,7 +23,11 @@ export async function olderDb(version: number, locateFile?: (file: string) => st
   db.create_function("claims_in", (text: string | null) => JSON.stringify(claimsIn(text ?? "")));
   db.run("pragma foreign_keys = on");
   const run = (migrations: string[]) => {
-    for (const sql of migrations) db.exec(`begin;\n${sql}\ncommit;`);
+    for (const sql of migrations) {
+      db.exec("begin");
+      db.exec(sql);
+      db.exec("commit");
+    }
   };
   run(MIGRATIONS.slice(0, version));
   return { db: wrap(db), upgrade: () => run(MIGRATIONS.slice(version)) };
