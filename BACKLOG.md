@@ -57,3 +57,5 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 The résumé page still offers "Download the PDF" when every line is left out. Read from the code, not run. · seen on T-0021
 - 2026-12-31 src-tauri/src/db.rs: "Erase everything" leaves a `*-before-update-*.db.part` file, a partial copy of the person's data that stays if the app is killed while copying. A1 covers `.db` only. Delete it there too. Read from the code, not run. · seen on T-0019
 - 2026-12-31 src/work/morning.ts: once the morning gives up on a posting, no screen says so, and the job just stays unread until the person reads it by hand. Say it on the job's page. · seen on T-0023
+- 2026-12-31 src-tauri/src/web.rs: `is_private` lets through some addresses that aren't public: NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) forms of private IPv4, `198.18.0.0/15` and `240.0.0.0/4`. Read from the code, not run. · seen on T-0026
+- 2026-12-31 src-tauri/src/web.rs: job board reads follow a redirect to any public-looking `https` name without checking where it resolves. Read from the code, not run. · seen on T-0026
