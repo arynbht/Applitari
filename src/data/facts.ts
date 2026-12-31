@@ -1,5 +1,5 @@
 import type { Native } from "@/native/native";
-import { insert, newId, update } from "./db";
+import { insert, newId, update, type Db } from "./db";
 
 /** Says where a number in a fact comes from. */
 export function explainNumber({ db }: Native, factId: string, number: string, source: string): Promise<void> {
@@ -37,7 +37,87 @@ export function addPerson({ db, now }: Native, factId: string, who: string): Pro
   ]);
 }
 
-/** Changes the words of a fact. The database takes back any approval that leaned on the old ones. */
-export function reword({ db }: Native, factId: string, text: string): Promise<void> {
-  return db.batch([update("facts", { text: text.trim() }, { id: factId })]);
+interface PlaceDraft {
+  id?: string;
+  kind: "work" | "project" | "study";
+  name: string;
+  role: string;
+  town: string;
+  started: string | null;
+  ended: string | null;
+}
+
+export interface Fact {
+  id: string;
+  placeId: string;
+  text: string;
+  standing: "proven" | "word";
+  openNumber: string | null;
+  skills: string[];
+  proofs: { kind: "link" | "file" | "person"; label: string; url: string }[];
+}
+
+export interface Place extends Required<PlaceDraft> {
+  facts: Fact[];
+}
+
+/** Everything the person can claim: work, then projects, then study, newest first. */
+export async function allPlaces(db: Db): Promise<Place[]> {
+  const [places, facts, skills, proofs] = await Promise.all([
+    db.all<Omit<Place, "facts">>(`
+      select id, kind, name, role, town, started, ended from places
+      order by case kind when 'work' then 1 when 'project' then 2 else 3 end,
+        coalesce(ended, '9999') desc, started desc, created_at desc, id`),
+    db.all<Omit<Fact, "skills" | "proofs">>(`
+      select f.id, f.place_id as placeId, f.text, s.open_number as openNumber,
+        case when s.has_proof and s.open_number is null then 'proven' else 'word' end as standing
+      from facts f join fact_standing s on s.fact_id = f.id
+      order by f.created_at, f.rowid`),
+    db.all<{ factId: string; skill: string }>("select fact_id as factId, skill from fact_skills order by rowid"),
+    db.all<Fact["proofs"][number] & { factId: string }>(`
+      select fact_id as factId, kind, label, url from proofs where opens is not 0 order by created_at, rowid`),
+  ]);
+  const whole = facts.map((fact) => ({
+    ...fact,
+    skills: skills.filter((s) => s.factId === fact.id).map((s) => s.skill),
+    proofs: proofs.filter((p) => p.factId === fact.id),
+  }));
+  return places.map((place) => ({ ...place, facts: whole.filter((f) => f.placeId === place.id) }));
+}
+
+/** Adds a place, or changes the one with this id. */
+export async function savePlace({ db, now }: Native, { id, ...place }: PlaceDraft): Promise<void> {
+  const row = { ...place, name: place.name.trim(), role: place.role.trim(), town: place.town.trim() };
+  if (!row.name) throw new Error("Give the place a name.");
+  await db.batch([
+    id ? update("places", row, { id }) : insert("places", { ...row, id: newId(), created_at: now().toISOString() }),
+  ]);
+}
+
+/**
+ * Adds a fact, or changes the one with this id, words and skills together. When the words change,
+ * the database takes back any approval that leaned on the old ones.
+ */
+export async function saveFact(
+  { db, now }: Native,
+  draft: { id?: string; placeId: string; text: string; skills: string[] },
+): Promise<void> {
+  const text = draft.text.trim();
+  if (!text) throw new Error("Write what you did.");
+  const skills = [...new Set(draft.skills.map((s) => s.trim()).filter(Boolean))];
+  if (skills.some((s) => s.length > 60))
+    throw new Error("Keep each skill to 60 characters or fewer, with commas between them.");
+  const id = draft.id ?? newId();
+  await db.batch([
+    draft.id
+      ? update("facts", { text }, { id })
+      : insert("facts", { id, place_id: draft.placeId, text, created_at: now().toISOString() }),
+    { sql: "delete from fact_skills where fact_id = ?", params: [id] },
+    ...skills.map((skill) => insert("fact_skills", { fact_id: id, skill })),
+  ]);
+}
+
+/** Takes a fact out. It stops answering any job. */
+export function retireFact({ db, now }: Native, factId: string): Promise<void> {
+  return db.batch([update("facts", { retired_at: now().toISOString() }, { id: factId })]);
 }
