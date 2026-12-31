@@ -36,3 +36,5 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 The extension panel says "This job isn't in Vocatari yet" for a job already sent, or one with no résumé yet. · seen on T-0013
 - 2026-12-31 Only "Make the résumé" on Today calls `prepareAnswers`, so an application made on the résumé page, or an answer saved for every form afterwards, doesn't reach the job's answers. Read from the code, not run. · seen on T-0011
 - 2026-12-31 src/screens/today/application.module.css: `.main` is no longer used, since "Make the résumé" is a `Button` now. · seen on T-0011
+- 2026-12-31 Jobs don't keep whether a posting was remote, so the morning judges it from the place's words; a job a board marked remote but placed in a city outside the rules is never read by itself. · seen on T-0015
+- 2026-12-31 A posting that can never be read is tried every morning, and takes one of the ten places and one of the day's Claude questions each time. · seen on T-0015
