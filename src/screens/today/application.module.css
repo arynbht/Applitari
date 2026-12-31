@@ -1,0 +1,52 @@
+.part h2 {
+  margin-bottom: 8px;
+}
+
+.part p {
+  max-width: 56ch;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.main,
+.second {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 680;
+  text-decoration: none;
+  transition:
+    transform var(--press),
+    background-color 150ms ease;
+}
+
+.main {
+  background: var(--field);
+  color: #fff;
+}
+
+.second {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.main:active,
+.second:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .main:hover {
+    background: var(--field-2);
+  }
+
+  .second:hover {
+    background: #fff;
+  }
+}

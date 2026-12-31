@@ -1,0 +1,16 @@
+.rows {
+  overflow-x: clip;
+}
+
+.low {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  align-items: start;
+  gap: 28px 48px;
+}
+
+@media (max-width: 900px) {
+  .low {
+    grid-template-columns: 1fr;
+  }
+}

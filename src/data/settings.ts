@@ -1,0 +1,108 @@
+import type { Resume } from "@/domain/resume";
+import type { Native } from "@/native/native";
+import { insert, update, type Db, type Statement } from "./db";
+
+type Person = Resume["person"];
+
+/** What a new app starts with, as the migrations leave it. */
+const AS_NEW: Statement[] = [
+  insert("settings", { key: "daily_limit", value: "40" }),
+  insert("settings", { key: "never_show", value: "[]" }),
+  insert("searches", { id: "first", name: "My first search", position: 1 }),
+  insert("person", { id: 1 }),
+];
+
+function webLink({ label, url }: Person["links"][number]): Person["links"][number] {
+  const typed = url.trim();
+  if (!typed) throw new Error(`Give the link called “${label.trim()}” an address, or clear its name.`);
+  const address = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
+  if (/\s/.test(address) || !URL.canParse(address) || !new URL(address).hostname.includes(".")) {
+    throw new Error(`“${typed}” isn’t a web address. Write it like github.com/you.`);
+  }
+  return { label: label.trim() || new URL(address).hostname, url: address };
+}
+
+export async function savedPerson(db: Db): Promise<Person> {
+  const [row] = await db.all<Omit<Person, "links"> & { links: string }>(
+    "select name, headline, email, phone, place, links from person",
+  );
+  return { ...row!, links: JSON.parse(row!.links) as Person["links"] };
+}
+
+/** A yes covers the details as they were, so new ones take it back from what hasn't gone out. */
+function takeBackYesUnlessSame(details: Record<string, string>): Statement {
+  const columns = Object.keys(details);
+  return {
+    sql: `update applications set state = 'ready', approved_at = null
+      where state in ('approved', 'filled') and exists (
+        select 1 from person where (${columns.join(", ")}) <> (${columns.map(() => "?").join(", ")})
+      )`,
+    params: Object.values(details),
+  };
+}
+
+/** Saves what goes on every form. A link with neither name nor address is left out. */
+export async function savePerson({ db }: Native, { links, ...person }: Person): Promise<void> {
+  const written = links.filter((l) => l.label.trim() || l.url.trim()).map(webLink);
+  const trimmed = Object.fromEntries(Object.entries(person).map(([name, value]) => [name, value.trim()]));
+  const details = { ...trimmed, links: JSON.stringify(written) };
+  await db.batch([takeBackYesUnlessSame(details), update("person", details, { id: 1 })]);
+}
+
+export async function saveDailyLimit(db: Db, limit: number): Promise<void> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error("Choose a daily limit from 1 to 200.");
+  await db.batch([update("settings", { value: String(limit) }, { key: "daily_limit" })]);
+}
+
+/** How much Claude was asked today, out of how much it may be, and the latest questions. */
+export async function claudeUse({ db, now }: Native) {
+  const [counts] = await db.all<{ limit: number; today: number }>(
+    `select cast(value as integer) as "limit",
+      (select count(*) from claude_runs where day = ?) as today
+    from settings where key = 'daily_limit'`,
+    [now().toISOString().slice(0, 10)],
+  );
+  const last = await db.all<{ id: string; at: string; purpose: string; problem: string | null }>(
+    "select id, started_at as at, purpose, problem from claude_runs order by started_at desc, rowid desc limit 10",
+  );
+  return { ...counts!, last };
+}
+
+/** What the extension shows to be let in. The installed app makes it when it starts. */
+export async function extensionKey(db: Db): Promise<string | null> {
+  const [row] = await db.all<{ value: string }>("select value from settings where key = 'bridge_key'");
+  return row ? (JSON.parse(row.value) as string) : null;
+}
+
+async function tableNames(db: Db): Promise<string[]> {
+  const tables = await db.all<{ name: string }>(
+    "select name from sqlite_schema where type = 'table' and name not like 'sqlite^_%' escape '^'",
+  );
+  return tables.map((t) => t.name);
+}
+
+/** Every table and its rows. The extension's key is a password, so it stays out. */
+export async function exportAll(db: Db): Promise<Record<string, unknown[]>> {
+  const tables = await Promise.all(
+    (await tableNames(db)).map(async (name) => {
+      const kept = name === "settings" ? " where key <> 'bridge_key'" : "";
+      return [name, await db.all(`select * from "${name}"${kept}`)] as const;
+    }),
+  );
+  return Object.fromEntries(tables);
+}
+
+/** Empties every table and leaves the app as new, all of it or none of it. */
+export async function eraseAll(db: Db): Promise<void> {
+  const tables = await tableNames(db);
+  await db.batch([
+    { sql: "pragma defer_foreign_keys = on" },
+    // Triggers hold an approved application's résumé and answers for as long as it is there.
+    { sql: "delete from applications" },
+    ...tables.map((name) => ({ sql: `delete from "${name}"` })),
+    ...AS_NEW,
+  ]);
+  // Deleted words stay in the file and its write-ahead log until both are rewritten.
+  await db.all("vacuum");
+  await db.all("pragma wal_checkpoint(truncate)");
+}

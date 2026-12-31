@@ -1,84 +1,83 @@
-# 🚀 Sensi Career Intelligence
+# Applitari
 
-**Empowering students and early-career professionals through AI-driven career guidance.**
+A job search you can run in about an hour a day, where every line on the résumé points to proof.
 
-![Sensi Demo Video](Demo%20-%20Sensi.mp4)
-[Watch on Google Drive](https://drive.google.com/file/d/1p30jJpwisF4C67d66n3StrIGP532IEdy/view?usp=sharing)
+![A job's five requirements beside the evidence for each: three proven, one on the person's word, one still to learn](design/today.png)
 
-Sensi is a comprehensive, data-driven career coaching engine designed to transform the job application process. By leveraging advanced AI models like Google Gemini and OpenAI, Sensi provides personalized insights, application tracking, and automated preparation tools to help you navigate the competitive job market with confidence.
+Most job tools give you a score. Applitari takes a posting apart into what it asks for and puts your own
+evidence next to each one. Where the two meet, you have shown it. Where they don't, the gap tells you
+what would close it: a link, where a number comes from, or something to learn.
 
----
+- **Prove.** Your work, kept as plain facts. Each one can carry a link or a person who was there, and
+  each number says where it comes from.
+- **Find.** New postings from the job boards of companies you pick, remote jobs from
+  [Himalayas](https://himalayas.app), and any posting you paste.
+- **Apply.** A résumé for that job, made only from your facts, and answers to the usual questions. You
+  approve it, then a browser extension fills in the employer's form. You press Submit.
+- **Learn.** What your open jobs ask for that you can't show yet, most wanted first, with a book, a
+  course, a small project and a few review questions.
+- **Follow.** What went out, who replied, and a follow-up to send for the ones gone quiet. The same list
+  is a sheet you can change in place and download. It keeps where you sign in, never the password.
+- **Prepare.** For an interview, questions from that posting's own words beside what you can say to each,
+  and practice out loud. Nothing is recorded.
 
-## ✨ Key Features
+Each morning it can do the first part by itself: look for new jobs, read them and get the best
+matches ready. It never approves or sends anything.
 
-### 📊 Career Dashboard
-A centralized hub for your career progress. Monitor application statuses, visualize your growth metrics, and stay on top of pending tasks with a sleek, intuitive interface.
+## It can't make things up
 
-### 📝 Smart Application Tracker
-Never miss a deadline. Effortlessly manage your job applications from the 'Applied' stage to 'Offer Acceptance', with automated task reminders and status synchronization.
+The rules are in the database, so no screen and no AI answer gets around them:
 
-### 🤖 AI-Powered Interview Prep
-Practice before the real thing. Generate personalized interview questions based on specific job descriptions and receive real-time Feedback on your performance through our integrated AI simulator.
+- A résumé line has to point to a fact, and can't state a number that fact doesn't.
+- A requirement has to be quoted from its posting.
+- Nothing is filled in before you approve it, and changing a fact, a place or your details takes that approval back.
+- Questions about race, gender, disability or veteran status are never saved or answered for you.
+- A posting is a stranger's text. The AI that reads it has no tools, no files and no memory.
 
-### 📑 Resume & Cover Letter Version Manager
-Track every version of your professional documents. Sensi helps you manage multiple resumes and uses AI to generate tailored cover letters for every unique application.
+[`src/data/rules.test.ts`](src/data/rules.test.ts) tries to break each of them.
 
-### 💡 Skill Gap & Recommendations
-AI-driven analysis comparing your profile against target roles. Receive actionable learning paths and resource recommendations to bridge skill gaps and boost your employability.
+## Try it
 
-### 📈 Fit Score & Blind Spot Detection
-Visualize your alignment with target roles over time. Identify hidden weaknesses and optimize your profile with data-backed suggestions.
+You need [Node](https://nodejs.org) 22.18 or newer and [pnpm](https://pnpm.io). This opens a made-up person with
+made-up jobs in your browser. It needs no account, and nothing is saved or sent.
 
----
-
-## 🛠 Tech Stack
-
-- **Frontend**: [React 18](https://reactjs.org/), [Vite 6](https://vitejs.dev/)
-- **Styling**: [Tailwind CSS 3](https://tailwindcss.com/)
-- **State & Routing**: [React Router DOM 6](https://reactrouter.com/)
-- **AI Models**: Google Generative AI (Gemini), OpenAI GPT Series
-- **Data Visualization**: Chart.js, React-ChartJS-2
-- **Document Processing**: Mammoth (Docx), PDF.js (PDF)
-
----
-
-## 🏁 Getting Started
-
-### 1. Clone the repository
 ```bash
-git clone https://github.com/acearthur8/Sensi.git
-cd Sensi
+pnpm install
 ```
 
-### 2. Install dependencies
 ```bash
-npm install
+pnpm dev
 ```
 
-### 3. Environment Setup
-Create a `.env` file in the root directory and add your API credentials:
-```env
-VITE_GOOGLE_API_KEY=your_google_gemini_api_key
-VITE_OPENAI_API_KEY=your_openai_api_key
-```
+## Install it
 
-### 4. Launch the Development Server
+The app itself also needs [Rust](https://rustup.rs) and
+[Tauri's system packages](https://tauri.app/start/prerequisites/). The installer lands in
+`src-tauri/target/release/bundle`.
+
 ```bash
-npm run dev
+pnpm build:app
 ```
 
----
+It uses the [Claude Code](https://claude.com/product/claude-code) you already have, signed in as you, for
+reading postings and wording. Applitari never sees that sign-in. Everything it knows about you is in one
+file on your computer.
 
-## 🤝 Contributing
-We welcome contributions that improve the user experience or AI logic. Please follow these steps:
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+## How it is built
 
-## 📄 License
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+| Part                                 | What it does                                                                                                                                         |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src-tauri`                          | Rust, with Tauri: the database file, starting Claude Code, job boards, job list, the tray, and a door for the extension that only opens with its key |
+| `migrations`                         | SQLite tables, and the rules above as checks and triggers                                                                                            |
+| `src/domain`, `src/data`, `src/work` | TypeScript: wording and sums, queries, and what Claude is asked                                                                                      |
+| `src/screens`, `src/ui`              | React                                                                                                                                                |
+| `extension`                          | The browser extension that fills in forms                                                                                                            |
 
----
-*Built with ❤️ for the next generation of professionals.*
+The browser sample runs the same database, compiled to WebAssembly, so the screens and tests use the real
+rules. `pnpm check` runs the checks, `pnpm e2e` the browser tests and `pnpm test:rust` the Rust ones.
+[DESIGN.md](DESIGN.md) says how it should look and read, and [CONSTRAINTS.md](CONSTRAINTS.md) what the
+code holds to.
+
+Built by [Aryan Bhatia](https://github.com/arynbht) with
+[Operatari](https://github.com/arynbht/Operatari), which plans the work as small cards, builds each one
+and has it reviewed.

@@ -1,0 +1,326 @@
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-bottom: 8px;
+  color: var(--pale);
+  font-size: 13px;
+}
+
+.key i {
+  display: inline-block;
+  width: 22px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.key .gap {
+  box-shadow: inset 0 0 0 1.5px var(--pale);
+}
+
+.proven {
+  background: var(--mint);
+}
+
+.word {
+  background: var(--butter);
+}
+
+.done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  color: var(--pale);
+}
+
+.done:not(:empty) {
+  margin-bottom: 8px;
+}
+
+.done button {
+  color: #fff;
+}
+
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 72px;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+/* A problem gets a line of its own under the job. */
+.found > [role="alert"] {
+  flex-basis: 100%;
+  margin-top: 6px;
+}
+
+.offer {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  width: 318px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  line-height: 1.28;
+}
+
+.offer b {
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.offer b a {
+  text-decoration: none;
+}
+
+/* The company's link covers the whole offer. */
+.offer b a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.offer b a:focus-visible {
+  outline: 0;
+}
+
+.offer b a:focus-visible::after {
+  outline: 3px solid var(--butter);
+  outline-offset: 2px;
+}
+
+.offer > span {
+  color: var(--sub);
+  font-size: 13px;
+}
+
+/* Above the link that covers the offer. */
+.credit {
+  position: relative;
+  display: inline-block;
+  font-weight: 650;
+}
+
+.credit::after {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+}
+
+.meets,
+.unread {
+  flex: 1;
+}
+
+.meets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.meets li {
+  display: flex;
+  flex: 1 1 130px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.meets .gap {
+  margin-left: 5px;
+  border: 2px dashed var(--rule);
+  color: #fff;
+}
+
+.touch .offer {
+  border-radius: 8px 0 0 8px;
+}
+
+.touch .meets li:first-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.apart .meets {
+  margin-left: 8px;
+}
+
+.unread {
+  display: flex;
+  align-items: center;
+  margin-left: 13px;
+  padding: 6px 12px;
+  border: 2px dashed var(--rule);
+  border-radius: 6px;
+  color: var(--pale);
+  font-size: 14px;
+}
+
+.does {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  width: 198px;
+}
+
+.small,
+.see {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+.see {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+  font-weight: 680;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    transform var(--press),
+    background-color 150ms ease;
+}
+
+.see:active {
+  transform: scale(0.97);
+}
+
+.read {
+  font-weight: 680;
+}
+
+.doubts {
+  margin: 18px 0 8px;
+}
+
+.doubts span {
+  margin-left: 8px;
+  color: var(--pale);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.doubt .offer {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--rule);
+  color: #fff;
+}
+
+.doubt .offer > span {
+  color: var(--pale);
+}
+
+.older {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 18px 0 10px;
+}
+
+.older p {
+  flex: 1 1 260px;
+  color: var(--pale);
+}
+
+.older b {
+  color: #fff;
+}
+
+@media (hover: hover) {
+  .see:hover {
+    background: var(--field-2);
+  }
+
+  .offer:hover b a {
+    text-decoration: underline;
+  }
+}
+
+@media (max-width: 900px) {
+  .found {
+    display: block;
+    margin-bottom: 18px;
+  }
+
+  .offer,
+  .touch .offer {
+    width: 100%;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .doubt .offer {
+    border-radius: 8px;
+  }
+
+  .credit::after {
+    inset: -14px -10px;
+  }
+
+  .meets,
+  .apart .meets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 3px 0 0;
+  }
+
+  .meets li,
+  .touch .meets li:first-child {
+    min-height: 44px;
+    border-radius: 6px;
+  }
+
+  .meets li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .meets .gap {
+    margin-left: 0;
+  }
+
+  .doubt .meets {
+    grid-template-columns: 1fr;
+  }
+
+  .unread {
+    min-height: 44px;
+    margin: 3px 0 0;
+  }
+
+  .does {
+    width: 100%;
+    margin-top: 8px;
+    padding-right: 14px;
+    gap: 28px;
+  }
+
+  .does > :first-child {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .read {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+  }
+
+  .doubts span {
+    display: block;
+    margin: 4px 0 0;
+  }
+}

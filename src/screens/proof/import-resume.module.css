@@ -1,0 +1,40 @@
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.name {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.quiet {
+  display: block;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  margin-top: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.row:not(:has(:checked)) {
+  background: none;
+}
+
+.row input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--field);
+}

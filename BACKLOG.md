@@ -1,0 +1,50 @@
+# Backlog
+
+Two lists. I order "Next up". Sessions park into their card's "Parked" and never edit this file; the merger appends those lines to "Parked" here on the integration branch.
+
+## Next up
+
+Ordered. The top line becomes the next `CARD.md`. One line each, as `1. <what> · from <spec section, issue or parked line>`.
+
+## Parked
+
+Anything noticed while working on something else. One line, no fixing.
+Format: `- YYYY-MM-DD [product|tool|checklist] <what> · seen on T-NNNN · <file or command>`
+A `[checklist]` line proposes a line for `CHECKLIST.md`.
+- 2026-12-31 A fact that is taken out keeps its line on résumés already made, including approved ones not yet sent: only a change of words takes an approval back. · seen on T-0001
+- 2026-12-31 A place can't be changed or removed from My proof; `savePlace` can already change one. · seen on T-0001
+- 2026-12-31 `sayNumber` ("2x" read as "double") is written twice, in `today/ask-row.tsx` and `proof/fact-row.tsx`; move it to `src/domain`. · seen on T-0001
+- 2026-12-31 [tool] `pnpm check` fails at `knip`: unused `src/domain/posting.ts`, `src/domain/resume.ts`, `pdfjs-dist` and the font package. · seen on T-0001
+- 2026-12-31 `makeResume` with no usable facts makes an empty résumé and a `ready` application; it could instead say to add proof first. · seen on T-0003
+- 2026-12-31 [tool] `pnpm deadcode` fails on files and exports this card doesn't touch (`src/domain/posting.ts`, `reword`, `span`, `SelectField`, two dependencies), so `pnpm check` can't pass yet. · seen on T-0003
+- 2026-12-31 `addsClaims` reads "Python3+" (a version followed by "+") as another name than "Python", so that wording is still saved on a fact without Python. · seen on T-0003
+- 2026-12-31 The installed app's PDF import may fail on an older system webview: the `pdfjs-dist` build the card names needs `Promise.try`, and the person would see "That file couldn’t be read as a PDF". The `legacy` build is the likely fix. Not tried in a webview. · seen on T-0002
+- 2026-12-31 Bringing in the same résumé twice adds every place and fact again. · seen on T-0002
+- 2026-12-31 A place's name, role, town and dates from Claude aren't checked against the résumé; only facts, skills and personal details are. · seen on T-0002
+- 2026-12-31 The Lever and Ashby pay values (`per-year-salary`, `1 YEAR`, `currencyCode`) need checking against a real reply from each board; if wrong, pay shows as unknown. · seen on T-0006
+- 2026-12-31 [tool] WebFetch is denied to the builder, so board docs can't be checked during a build. · seen on T-0006
+- 2026-12-31 `src/data/jobs.ts` repeats the job and ask queries of `src/data/today.ts`; export them from one place. · seen on T-0007
+- 2026-12-31 A résumé with no lines (no facts yet, or every line left out) still has a ready application, so Today can offer to approve an empty résumé. · seen on T-0005
+- 2026-12-31 The section titles and the short form of a link are written in both src/screens/resume/resume-screen.tsx and src/work/resume-pdf.ts; export them from one place. · seen on T-0005
+- 2026-12-31 [tool] `pnpm format` fails on BACKLOG.md, src/data/boards.test.ts and src/work/html-text.ts, none of them touched by this card. · seen on T-0005
+- 2026-12-31 src/work/build-guide.ts: the words of the project, the steps and the review questions aren't checked for a book, course or website that wasn't looked up; only the prompt asks Claude not to name one. · seen on T-0014
+- 2026-12-31 src/data/facts.ts: `addLink` keeps an `http://` address, which the database then refuses with a technical error instead of a sentence. · seen on T-0014
+- 2026-12-31 The marks for how asks stand are styled twice, in src/screens/today/job-tabs.module.css and src/screens/jobs/jobs.module.css; make them one part in src/ui. · seen on T-0008
+- 2026-12-31 Jobs found on a followed company stay unread until the person presses "Read it" on each one. · seen on T-0008
+- 2026-12-31 `src/work/bridge.ts` and `src/work/boards.ts` each list the job board hosts; export one list. · seen on T-0013
+- 2026-12-31 After "Stop following", a Greenhouse job whose posting is on the company's own site no longer matches its form, because the board's name went with the board. Read from the code, not run. · seen on T-0013
+- 2026-12-31 The extension panel says "This job isn't in Vocatari yet" for a job already sent, or one with no résumé yet. · seen on T-0013
+- 2026-12-31 Only "Make the résumé" on Today calls `prepareAnswers`, so an application made on the résumé page, or an answer saved for every form afterwards, doesn't reach the job's answers. Read from the code, not run. · seen on T-0011
+- 2026-12-31 src/screens/today/application.module.css: `.main` is no longer used, since "Make the résumé" is a `Button` now. · seen on T-0011
+- 2026-12-31 Jobs don't keep whether a posting was remote, so the morning judges it from the place's words; a job a board marked remote but placed in a city outside the rules is never read by itself. · seen on T-0015
+- 2026-12-31 A posting that can never be read is tried every morning, and takes one of the ten places and one of the day's Claude questions each time. · seen on T-0015
+- 2026-12-31 After "Erase everything" the installed app still accepts the old extension key until it is quit from the tray, because `src-tauri` reads the key once at start. The screen says to quit. · seen on T-0012
+- 2026-12-31 Claude's question history and application events have no time limit; they stay until everything is erased. · seen on T-0012
+- 2026-12-31 In "Paste a posting" the keyboard starts on Close and not on Company, because `autoFocus` runs before the window opens. · seen on the job search
+- 2026-12-31 "Make the résumé" on a job's page and on the résumé screen doesn't bring in saved answers; Today and the new rows do. · seen on the job search
+- 2026-12-31 `#/resume/<id>` of a job applied to outside the app still offers "Make the résumé", then refuses. · seen on Applied
+- 2026-12-31 [tool] `scripts/shots.mjs` reads its folder from a variable named after another project. · seen on Applied
+- 2026-12-31 An interview that is coming up doesn't show on Today. Where it goes has to be decided. · seen on interview practice
+- 2026-12-31 The address check behind "Open the posting" looks at the first host only, not at where it redirects. It returns a title and nothing else. · seen on the review
+- 2026-12-31 Taking a company off "never to show" doesn't bring back the jobs that were skipped for it. · seen on the review
+- 2026-12-31 An application sent before résumés were kept as sent still shows today's details on top of its résumé. · seen on the review

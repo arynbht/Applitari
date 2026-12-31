@@ -1,0 +1,267 @@
+//! The part of Applitari that isn't a screen: the database file, the person's own Claude Code,
+//! the job boards, the browser extension, the tray and the clock.
+
+mod bridge;
+mod claude;
+mod db;
+mod numbers;
+mod web;
+
+use bridge::Bridge;
+use db::{Db, Statement};
+use serde_json::{Map, Value};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+
+/// The person's data, or why it can't be opened. Every screen that asks for it gets to say so.
+struct Data(Result<Db, String>);
+
+impl Data {
+    fn open(&self) -> Result<&Db, String> {
+        self.0.as_ref().map_err(Clone::clone)
+    }
+}
+
+#[tauri::command]
+fn db_all(data: State<'_, Data>, statement: Statement) -> Result<Vec<Map<String, Value>>, String> {
+    data.open()?.all(&statement)
+}
+
+#[tauri::command]
+fn db_batch(data: State<'_, Data>, statements: Vec<Statement>) -> Result<(), String> {
+    data.open()?.batch(&statements)
+}
+
+#[tauri::command]
+async fn claude_find() -> Result<claude::Found, String> {
+    claude::find().await
+}
+
+#[tauri::command]
+async fn claude_ask(question: claude::Question) -> Result<Value, String> {
+    claude::ask(question).await
+}
+
+#[tauri::command]
+async fn board_read(board: web::Board, token: String) -> Result<String, String> {
+    web::board(board, &token).await
+}
+
+#[tauri::command]
+async fn list_read(
+    list: web::List,
+    question: web::ListQuestion,
+) -> Result<web::ListAnswer, String> {
+    web::list(list, &question).await
+}
+
+#[tauri::command]
+async fn link_look(url: String) -> Result<web::Looked, String> {
+    web::look(&url).await
+}
+
+/// One of the person's own folders. Not every Linux says where they are, so then it's the usual name.
+fn own_folder(
+    app: &AppHandle,
+    known: tauri::Result<PathBuf>,
+    usual: &str,
+) -> Result<PathBuf, String> {
+    known
+        .or_else(|_| app.path().home_dir().map(|home| home.join(usual)))
+        .map_err(|_| format!("Your {usual} folder couldn't be found."))
+}
+
+/// Saves a file the app made into Downloads, beside any older one, and returns where it went.
+#[tauri::command]
+fn file_save(app: AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
+    let folder = own_folder(&app, app.path().download_dir(), "Downloads")?;
+    std::fs::create_dir_all(&folder).map_err(|e| format!("The file didn't save: {e}"))?;
+    let clean: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " .-_".contains(*c))
+        .collect();
+    let clean = clean.trim_start_matches('.');
+    let (stem, end) = clean.rsplit_once('.').ok_or("That file needs a name.")?;
+    let path = (1..1000)
+        .map(|n| {
+            if n == 1 {
+                clean.to_owned()
+            } else {
+                format!("{stem} {n}.{end}")
+            }
+        })
+        .map(|n| folder.join(n))
+        .find(|p| !p.exists())
+        .ok_or("There are too many files by that name in Downloads.")?;
+    std::fs::write(&path, bytes).map_err(|e| format!("The file didn't save: {e}"))?;
+    Ok(path.display().to_string())
+}
+
+/// Puts the browser extension in Documents, where a browser's file picker can reach it, and shows it.
+#[tauri::command]
+fn extension_save(app: AppHandle) -> Result<String, String> {
+    let failed = |e: std::io::Error| format!("The extension didn't save: {e}");
+    let from = app
+        .path()
+        .resource_dir()
+        .map_err(|e| e.to_string())?
+        .join("extension");
+    let folder =
+        own_folder(&app, app.path().document_dir(), "Documents")?.join("Applitari extension");
+    std::fs::create_dir_all(&folder).map_err(failed)?;
+    for file in std::fs::read_dir(from).map_err(failed)? {
+        let file = file.map_err(failed)?;
+        std::fs::copy(file.path(), folder.join(file.file_name())).map_err(failed)?;
+    }
+    let _ = tauri_plugin_opener::reveal_item_in_dir(folder.join("manifest.json"));
+    Ok(folder.display().to_string())
+}
+
+#[tauri::command]
+fn bridge_answer(bridge: State<'_, Arc<Bridge>>, id: String, answer: Value) {
+    bridge.answer(&id, answer);
+}
+
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Applitari", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Applitari")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "quit" => app.exit(0),
+            _ => show(app),
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+/// The key the extension needs, made once and kept with everything else.
+fn bridge_key(db: &Db) -> Result<String, String> {
+    let statement = |sql: &str, params: Value| -> Result<Statement, String> {
+        serde_json::from_value(serde_json::json!({ "sql": sql, "params": params }))
+            .map_err(|e| e.to_string())
+    };
+    db.batch(&[statement(
+        "insert into settings (key, value) values ('bridge_key', ?) on conflict do nothing",
+        serde_json::json!([format!("\"{}\"", bridge::random(32))]),
+    )?])?;
+    let rows = db.all(&statement(
+        "select value from settings where key = 'bridge_key'",
+        serde_json::json!([]),
+    )?)?;
+    let text = rows
+        .first()
+        .and_then(|r| r["value"].as_str())
+        .ok_or("The extension's key is missing.")?;
+    serde_json::from_str(text).map_err(|e| e.to_string())
+}
+
+fn open_data(app: &AppHandle) -> Result<Db, String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| format!("Your data folder couldn't be made: {e}"))?;
+    let file = folder.join("applitari.db");
+    // The app was called Vocatari, and kept everything under that name.
+    db::bring_over(
+        &folder
+            .with_file_name("tech.arynbht.vocatari")
+            .join("vocatari.db"),
+        &file,
+    )?;
+    Db::open(&file)
+}
+
+fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    tray(app.handle())?;
+    let opened = open_data(app.handle()).and_then(|db| {
+        let key = bridge_key(&db)?;
+        Ok((db, key))
+    });
+    let (db, key) = match opened {
+        Ok(opened) => opened,
+        // Nothing can run without the data, but the window can still say what is wrong.
+        Err(problem) => {
+            app.manage(Data(Err(problem)));
+            return Ok(());
+        }
+    };
+    let handle = app.handle().clone();
+    let bridge = Bridge::new(
+        key,
+        Box::new(move |message| {
+            let _ = handle.emit("bridge", message);
+        }),
+    );
+    app.manage(Data(Ok(db)));
+    app.manage(bridge.clone());
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = bridge.serve().await {
+            eprintln!("The browser extension can't connect: {error}");
+        }
+    });
+    // The screens decide what is due. A sleeping computer catches up at the first tick.
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let _ = handle.emit("tick", ());
+            tokio::time::sleep(Duration::from_secs(300)).await;
+        }
+    });
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let built = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_opener::init())
+        .setup(start)
+        // Closing the window keeps the morning search running. Quit is in the tray. Without the
+        // data there is nothing to keep running, and opening the app again tries once more.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window
+                    .try_state::<Data>()
+                    .is_none_or(|data| data.0.is_err())
+                {
+                    window.app_handle().exit(0);
+                    return;
+                }
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            db_all,
+            db_batch,
+            claude_find,
+            claude_ask,
+            board_read,
+            list_read,
+            link_look,
+            file_save,
+            extension_save,
+            bridge_answer
+        ])
+        .run(tauri::generate_context!());
+    if let Err(error) = built {
+        eprintln!("Applitari couldn't start: {error}");
+        std::process::exit(1);
+    }
+}

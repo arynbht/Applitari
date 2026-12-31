@@ -1,0 +1,131 @@
+import { chooseFacts, inResumeOrder } from "@/domain/compose";
+import type { Resume, ResumeLine, ResumePlace } from "@/domain/resume";
+import type { Native } from "@/native/native";
+import { insert, newId, update, type Db } from "./db";
+
+type PlaceRow = Omit<ResumePlace, "lines">;
+
+async function placesWithFacts(db: Db) {
+  const places = await db.all<PlaceRow>("select id, kind, started, ended from places order by created_at, id");
+  const facts = await db.all<{ id: string; placeId: string; text: string; createdAt: string }>(
+    "select id, place_id as placeId, text, created_at as createdAt from facts where retired_at is null order by id",
+  );
+  return places.map((place) => ({ ...place, facts: facts.filter((f) => f.placeId === place.id) }));
+}
+
+async function factsTheJobAsksFor(db: Db, jobId: string): Promise<Set<string>> {
+  const rows = await db.all<{ factId: string }>(
+    "select m.fact_id as factId from matches m join asks a on a.id = m.ask_id where a.job_id = ?",
+    [jobId],
+  );
+  return new Set(rows.map((r) => r.factId));
+}
+
+/** Makes the job's résumé from the facts' own words, or remakes its lines. */
+export async function makeResume({ db, now }: Native, jobId: string): Promise<void> {
+  const [outside] = await db.all("select 1 from applications where job_id = ? and outside = 1", [jobId]);
+  if (outside) throw new Error("You sent this one yourself, so its résumé isn’t made here.");
+  const places = await placesWithFacts(db);
+  const words = new Map(places.flatMap((p) => p.facts).map((f) => [f.id, f.text]));
+  const chosen = chooseFacts(places, await factsTheJobAsksFor(db, jobId));
+  const [made] = await db.all<{ id: string }>("select id from resumes where job_id = ?", [jobId]);
+  const resumeId = made?.id ?? newId();
+  await db.batch([
+    ...(made ? [] : [insert("resumes", { id: resumeId, job_id: jobId, created_at: now().toISOString() })]),
+    { sql: "delete from resume_lines where resume_id = ?", params: [resumeId] },
+    ...chosen.map((factId, i) =>
+      insert("resume_lines", {
+        id: newId(),
+        resume_id: resumeId,
+        fact_id: factId,
+        position: i + 1,
+        text: words.get(factId),
+      }),
+    ),
+    {
+      sql: `insert into applications (job_id, resume_id) values (?, ?)
+        on conflict (job_id) do update set resume_id = excluded.resume_id where resume_id is null`,
+      params: [jobId, resumeId],
+    },
+  ]);
+}
+
+async function personOnTop(db: Db): Promise<Resume["person"]> {
+  const [row] = await db.all<Omit<Resume["person"], "links"> & { links: string }>(
+    "select name, headline, email, phone, place, links from person",
+  );
+  return { ...row!, links: JSON.parse(row!.links) as Resume["person"]["links"] };
+}
+
+async function placesWithLines(db: Db, resumeId: string): Promise<ResumePlace[]> {
+  const lines = await db.all<ResumeLine & { placeId: string }>(
+    `select l.id, l.text, l.fact_id as factId, f.text as fact, f.place_id as placeId,
+      case when s.has_proof and s.open_number is null then 'proven' else 'word' end as standing
+    from resume_lines l
+    join facts f on f.id = l.fact_id
+    left join fact_standing s on s.fact_id = f.id
+    where l.resume_id = ? order by l.position`,
+    [resumeId],
+  );
+  const places = await db.all<PlaceRow>("select id, kind, name, role, town, started, ended from places");
+  return places.sort(inResumeOrder).flatMap((place) => {
+    const own = lines.filter((l) => l.placeId === place.id).map(({ placeId: _, ...line }) => line);
+    return own.length > 0 ? [{ ...place, lines: own }] : [];
+  });
+}
+
+async function skillsByFact(db: Db): Promise<Map<string, string[]>> {
+  const rows = await db.all<{ factId: string; skill: string }>(
+    "select fact_id as factId, skill from fact_skills order by rowid",
+  );
+  const byFact = new Map<string, string[]>();
+  for (const { factId, skill } of rows) byFact.set(factId, [...(byFact.get(factId) ?? []), skill]);
+  return byFact;
+}
+
+/** A job's résumé: as it went out once it did, and until then as it stands now. */
+export async function resumeFor(db: Db, jobId: string): Promise<Resume | null> {
+  const [made] = await db.all<{ id: string; sent: string | null }>("select id, sent from resumes where job_id = ?", [
+    jobId,
+  ]);
+  if (!made) return null;
+  if (made.sent) return JSON.parse(made.sent) as Resume;
+  const places = await placesWithLines(db, made.id);
+  const skills = await skillsByFact(db);
+  const named = places.flatMap((p) => p.lines).flatMap((l) => skills.get(l.factId) ?? []);
+  return { person: await personOnTop(db), places, skills: [...new Set(named)] };
+}
+
+/** Who a job's résumé is for, and how far its application is. */
+export async function resumeJob(db: Db, jobId: string) {
+  const [job] = await db.all<{ company: string; title: string; state: string }>(
+    `select j.company, j.title, coalesce(a.state, 'ready') as state
+    from jobs j left join applications a on a.job_id = j.id where j.id = ?`,
+    [jobId],
+  );
+  return job ?? null;
+}
+
+export async function rewordLine(db: Db, lineId: string, text: string): Promise<void> {
+  const words = text.trim();
+  if (words.length < 1 || words.length > 600) throw new Error("A line needs between 1 and 600 characters.");
+  await db.batch([update("resume_lines", { text: words }, { id: lineId })]);
+}
+
+export function removeLine(db: Db, lineId: string): Promise<void> {
+  return db.batch([{ sql: "delete from resume_lines where id = ?", params: [lineId] }]);
+}
+
+/** What new wording is made from and checked against. */
+export async function wordingSources(db: Db, jobId: string) {
+  const [job] = await db.all<{ posting: string }>("select posting from jobs where id = ?", [jobId]);
+  const known = await db.all<{ skill: string }>(
+    "select skill from fact_skills union select skill from asks where skill <> ''",
+  );
+  return { posting: job?.posting ?? "", known: known.map((k) => k.skill), skillsOf: await skillsByFact(db) };
+}
+
+/** Saves new wording for several lines at once. A line that changed in the meantime is left alone. */
+export function rewordLines(db: Db, changes: { id: string; from: string; to: string }[]): Promise<void> {
+  return db.batch(changes.map(({ id, from, to }) => update("resume_lines", { text: to }, { id, text: from })));
+}

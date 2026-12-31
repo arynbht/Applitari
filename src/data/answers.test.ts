@@ -1,0 +1,113 @@
+import { beforeEach, expect, test } from "vitest";
+import { fakeNative, type FakeNative } from "@test/native";
+import { SAVED_ANSWERS } from "@/sample/data";
+import { fillSample } from "@/sample/fill";
+import { changeAnswer, forgetAnswer, prepareAnswers, saveAnswer, savedAnswers } from "./answers";
+import { answersFor, approve } from "./applications";
+
+let app: FakeNative;
+beforeEach(async () => {
+  app = await fakeNative();
+  await fillSample(app.db);
+});
+
+const START = "when can you start";
+const EXTRA = "why do you want to work here";
+const answerTo = async (key: string, jobId = "tidewell") => (await answersFor(app, jobId)).find((a) => a.key === key);
+
+test("lists what was saved", async () => {
+  expect(await savedAnswers(app.db)).toEqual(
+    SAVED_ANSWERS.map(([key, question, answer]) => ({ key, question, answer })),
+  );
+});
+
+test("adds an answer, and replaces it however the question is typed", async () => {
+  await saveAnswer(app, "How did you hear of us?", "A friend");
+  await saveAnswer(app, "how did you hear of us * (required)", "  A job board  ");
+  const saved = (await savedAnswers(app.db)).filter((a) => a.key === "how did you hear of us");
+  expect(saved).toEqual([
+    { key: "how did you hear of us", question: "how did you hear of us * (required)", answer: "A job board" },
+  ]);
+});
+
+test("keeps the answers about C++ and C# apart", async () => {
+  await saveAnswer(app, "How many years of C++?", "Eight");
+  await saveAnswer(app, "How many years of C#?", "None");
+  const years = (await savedAnswers(app.db)).filter((a) => a.question.startsWith("How many years"));
+  expect(years.map((a) => a.answer)).toEqual(["Eight", "None"]);
+});
+
+test("never saves an answer to a private question", async () => {
+  await expect(saveAnswer(app, "What is your gender?", "x")).rejects.toThrow(
+    "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.",
+  );
+  expect(await savedAnswers(app.db)).toHaveLength(SAVED_ANSWERS.length);
+});
+
+test.each([
+  ["no question", "?*", "Yes", "Write the question."],
+  ["no answer", "Do you manage people?", "  ", "Write an answer."],
+])("says so when there is %s", async (_why, question, answer, sentence) => {
+  await expect(saveAnswer(app, question, answer)).rejects.toThrow(sentence);
+});
+
+test("forgets an answer", async () => {
+  await forgetAnswer(app.db, START);
+  expect((await savedAnswers(app.db)).map((a) => a.key)).not.toContain(START);
+});
+
+test("copies new and replaced answers into an application that is waiting", async () => {
+  await saveAnswer(app, "When can you start?", "Monday");
+  await saveAnswer(app, "How did you hear of us?", "A friend");
+  await prepareAnswers(app, "tidewell");
+  expect((await answerTo(START))?.answer).toBe("Monday");
+  expect((await answerTo("how did you hear of us"))?.answer).toBe("A friend");
+});
+
+test("keeps drafts and answers changed for this job", async () => {
+  await changeAnswer(app, "tidewell", START, "In May");
+  await saveAnswer(app, "When can you start?", "Monday");
+  const draft = await answerTo(EXTRA);
+  await prepareAnswers(app, "tidewell");
+  expect((await answerTo(START))?.answer).toBe("In May");
+  expect(await answerTo(EXTRA)).toEqual(draft);
+});
+
+test("takes a forgotten answer out of an application that is waiting", async () => {
+  await forgetAnswer(app.db, START);
+  await prepareAnswers(app, "tidewell");
+  expect(await answerTo(START)).toBeUndefined();
+});
+
+test("leaves an approved application exactly as it was", async () => {
+  await approve(app, "tidewell");
+  const before = await answersFor(app, "tidewell");
+  await saveAnswer(app, "When can you start?", "Monday");
+  await forgetAnswer(app.db, "what are your salary expectations");
+  await prepareAnswers(app, "tidewell");
+  expect(await answersFor(app, "tidewell")).toEqual(before);
+});
+
+test("changes one answer for one job", async () => {
+  await changeAnswer(app, "tidewell", START, " In May ");
+  expect((await answerTo(START))?.answer).toBe("In May");
+  expect((await answerTo(START, "osprey"))?.answer).toBe("Four weeks after an offer");
+  expect((await savedAnswers(app.db)).find((a) => a.key === START)?.answer).toBe("Four weeks after an offer");
+});
+
+test("a draft the person rewrites is their own words, numbers and all", async () => {
+  await changeAnswer(app, "tidewell", EXTRA, "I have 9 years of this.");
+  expect(await answerTo(EXTRA)).toMatchObject({ answer: "I have 9 years of this.", drafted: 0 });
+});
+
+test.each([
+  ["an empty answer", START, " ", "Write an answer."],
+  ["a question the application doesn't have", "no such question", "x", "That question isn’t on this application."],
+])("refuses %s", async (_why, key, answer, sentence) => {
+  await expect(changeAnswer(app, "tidewell", key, answer)).rejects.toThrow(sentence);
+});
+
+test("changes nothing after approval, and says why", async () => {
+  await approve(app, "tidewell");
+  await expect(changeAnswer(app, "tidewell", START, "In May")).rejects.toThrow("You already approved");
+});

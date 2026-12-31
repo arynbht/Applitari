@@ -1,0 +1,39 @@
+import wasm from "sql.js/dist/sql-wasm.wasm?url";
+import { memoryDb } from "@/data/memory";
+import { fillSample, fillSent, SAMPLE_NOW, writtenAlready } from "@/sample/fill";
+import { fillSearches } from "@/sample/searches";
+import type { Native } from "./native";
+
+const onlyInstalled = async (): Promise<never> => {
+  throw new Error("This is the sample. The installed app does this with your own Claude Code.");
+};
+
+/** A made-up person in an ordinary web page. Nothing is saved, sent or fetched. */
+export async function sampleNative(): Promise<Native> {
+  const db = await memoryDb(() => wasm);
+  await fillSample(db);
+  await fillSent(db);
+  await fillSearches(db);
+  return {
+    sample: true,
+    db,
+    now: () => new Date(SAMPLE_NOW),
+    claudeVersion: onlyInstalled,
+    saveExtension: onlyInstalled,
+    askClaude: async (question) => writtenAlready(question) ?? onlyInstalled(),
+    readBoard: onlyInstalled,
+    readList: onlyInstalled,
+    look: async () => ({ opens: true, title: "" }),
+    async saveFile(name, bytes) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      return name;
+    },
+    openUrl: async () => undefined,
+    onTick: () => () => undefined,
+    onBridge: () => () => undefined,
+  };
+}

@@ -1,0 +1,126 @@
+@import "@fontsource-variable/hanken-grotesk/wght.css";
+
+:root {
+  --field: #16307a;
+  --field-2: #2445a0;
+  --rule: #5674cf;
+  --pale: #cfdcff;
+  --band: #e9eefb;
+  --edge: #a9b8e2;
+  --ink: #0f1d45;
+  --sub: #44527e;
+  --mint: #8fe5bb;
+  --butter: #ffd974;
+  --wrong: #a12d10;
+
+  --gutter: 40px;
+  --press: 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  --settle: 320ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (max-width: 760px) {
+  :root {
+    --gutter: 16px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--band);
+  color: var(--ink);
+  font:
+    15px/1.38 "Hanken Grotesk Variable",
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+::selection {
+  background: var(--butter);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--field);
+  outline-offset: 2px;
+}
+
+/* The blue field at the top of a page. */
+.field {
+  background: var(--field);
+  color: #fff;
+  padding: 0 var(--gutter) 24px;
+}
+
+.field :focus-visible {
+  outline-color: var(--butter);
+}
+
+/* The light part under it. */
+.band {
+  flex: 1;
+  padding: 18px var(--gutter) 32px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}

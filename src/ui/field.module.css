@@ -1,0 +1,53 @@
+.field {
+  display: grid;
+  gap: 5px;
+}
+
+.field label {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.field textarea {
+  min-height: 76px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.field [aria-invalid] {
+  border-color: var(--wrong);
+}
+
+.field ::placeholder {
+  color: #56638a;
+  opacity: 1;
+}
+
+.field small {
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.field .error {
+  color: var(--wrong);
+}
+
+@media (max-width: 760px) {
+  .field input,
+  .field select,
+  .field textarea {
+    font-size: 16px;
+  }
+}

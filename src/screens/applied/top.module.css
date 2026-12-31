@@ -1,0 +1,72 @@
+.views {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+}
+
+.views a {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  color: var(--pale);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.views a[aria-current] {
+  background: #fff;
+  color: var(--ink);
+}
+
+.filters {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 6px -11px;
+}
+
+.filters button {
+  min-height: 40px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--pale);
+  white-space: nowrap;
+}
+
+.filters [aria-pressed="true"] {
+  background: var(--field-2);
+  color: #fff;
+  font-weight: 650;
+}
+
+@media (hover: hover) {
+  .views a:hover:not([aria-current]),
+  .filters button:hover {
+    color: #fff;
+  }
+}
+
+@media (max-width: 760px) {
+  .views a {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .filters {
+    overflow-x: auto;
+    margin: 0 calc(var(--gutter) * -1) 10px;
+    padding: 3px 6px;
+    scrollbar-width: none;
+  }
+
+  .filters button {
+    flex: none;
+    min-height: 44px;
+  }
+}

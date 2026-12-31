@@ -1,0 +1,438 @@
+.waits {
+  --who: 318px;
+  --day: 28px;
+
+  /* Room for what came back, however long the wait was. */
+  --longest: calc(100% - var(--who) - 340px);
+
+  position: relative;
+}
+
+.axis {
+  position: relative;
+  height: 24px;
+  margin-left: var(--who);
+  color: var(--pale);
+  font-size: 13px;
+}
+
+.axis > * {
+  position: absolute;
+  left: calc(var(--d) * var(--day));
+  padding-left: 7px;
+  white-space: nowrap;
+}
+
+.axis b {
+  color: #fff;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  bottom: 6px;
+  left: calc(var(--who) + var(--d) * var(--day));
+  border-left: 1px solid var(--field-2);
+}
+
+.ten {
+  margin-left: -1px;
+  border-left: 2px solid #fff;
+}
+
+.wait {
+  --who: 318px;
+
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 62px;
+  margin-bottom: 6px;
+}
+
+.wait > [role="alert"] {
+  flex-basis: 100%;
+  margin-top: 6px;
+}
+
+.who {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  width: var(--who);
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--field-2);
+  color: #fff;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.who b {
+  font-size: 16px;
+  font-weight: 680;
+  line-height: 1.25;
+}
+
+.who span {
+  color: var(--pale);
+  font-size: 13px;
+}
+
+.who[aria-pressed="true"] {
+  background: #fff;
+  color: var(--ink);
+}
+
+.who[aria-pressed="true"] span {
+  color: var(--sub);
+}
+
+.silence {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: clamp(56px, calc(var(--d) * var(--day)), var(--longest));
+}
+
+.unsent .silence {
+  width: 206px;
+}
+
+.silence::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 2px dashed var(--rule);
+}
+
+.silence i {
+  position: relative;
+  padding: 1px 6px;
+  background: var(--field);
+  color: var(--pale);
+  font-size: 13px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.silence .act {
+  position: relative;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  line-height: 1.2;
+}
+
+.silence .act:not([class*="main"]) {
+  background: var(--field);
+}
+
+.back {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.back p {
+  flex: 1;
+  text-wrap: pretty;
+}
+
+.back small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.back button {
+  font-size: 14px;
+}
+
+.back.none {
+  border: 2px dashed var(--rule);
+  background: var(--field);
+}
+
+.back.talk {
+  background: #fff;
+  color: var(--ink);
+}
+
+.back.talk p {
+  font-weight: 600;
+}
+
+.back.talk small {
+  color: var(--sub);
+}
+
+.back.talk :focus-visible {
+  outline-color: var(--field);
+}
+
+.back.no {
+  background: var(--field-2);
+  color: var(--pale);
+}
+
+.prepare {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  font-weight: 680;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform var(--press);
+}
+
+.prepare:active {
+  transform: scale(0.97);
+}
+
+p.none {
+  padding: 14px 0;
+  color: var(--pale);
+}
+
+.low {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: start;
+  gap: 28px 48px;
+}
+
+.about {
+  display: grid;
+  gap: 20px;
+}
+
+.lines {
+  margin-top: 8px;
+}
+
+.lines li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  margin-bottom: 4px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.lines li > :first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.lines small {
+  display: block;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.tag {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.tag.proven {
+  background: var(--mint);
+}
+
+.tag.word {
+  background: var(--butter);
+}
+
+.tag.gap {
+  border: 1.5px dashed var(--sub);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 680;
+  white-space: nowrap;
+}
+
+.lines + .link {
+  min-height: 44px;
+}
+
+.quiet {
+  color: var(--sub);
+}
+
+.prose {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.prose p {
+  max-width: 62ch;
+}
+
+.body {
+  display: grid;
+  gap: 14px;
+}
+
+.body > button {
+  justify-self: start;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.kinds {
+  display: grid;
+  gap: 2px;
+}
+
+.kinds label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.kinds input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--field);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.posting {
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 14px;
+  border-radius: 8px;
+  background: #fff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.given {
+  display: grid;
+  gap: 14px;
+}
+
+.given dt {
+  font-weight: 650;
+}
+
+.given dd {
+  margin-top: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .who:hover b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .waits,
+  .wait {
+    --who: 250px;
+  }
+
+  .waits {
+    --day: 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .axis,
+  .mark {
+    display: none;
+  }
+
+  .wait {
+    display: block;
+    margin-bottom: 16px;
+  }
+
+  .who {
+    width: 100%;
+    min-height: 56px;
+  }
+
+  .silence {
+    justify-content: flex-start;
+    width: 100%;
+    height: 34px;
+  }
+
+  .unsent .silence {
+    height: 6px;
+  }
+
+  .unsent .silence::before {
+    display: none;
+  }
+
+  .silence::before {
+    position: static;
+    width: min(calc(var(--d) * var(--day)), 100% - 74px);
+  }
+
+  .silence i {
+    font-size: 14px;
+  }
+
+  .back {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 12px 14px;
+  }
+
+  .back p {
+    flex-basis: 100%;
+    font-size: 15px;
+  }
+
+  .back :is([class*="main"], [class*="second"]),
+  .prepare {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .low {
+    grid-template-columns: 1fr;
+  }
+
+  .link {
+    min-height: 44px;
+  }
+}

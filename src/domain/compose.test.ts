@@ -1,0 +1,82 @@
+import { describe, expect, test } from "vitest";
+import { addsClaims, chooseFacts } from "./compose";
+
+type Kind = "work" | "project" | "study";
+
+const place = (kind: Kind, started: string, ended: string | null, ...ids: string[]) => ({
+  kind,
+  started,
+  ended,
+  facts: ids.map((id, i) => ({ id, createdAt: `2026-01-${String(i + 1).padStart(2, "0")}` })),
+});
+const many = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
+
+describe("the lines that go on one page", () => {
+  test("a fact the job asks for comes first, then the newest others, four to a place", () => {
+    const places = [place("work", "2023-01", null, ...many("a", 6))];
+    expect(chooseFacts(places, new Set(["a1"]))).toEqual(["a1", "a6", "a5", "a4"]);
+  });
+
+  test("work comes first, then projects, then study, the most recent first", () => {
+    const places = [
+      place("study", "2017-09", "2021-05", "uni"),
+      place("project", "2024-02", null, "side"),
+      place("work", "2019-01", "2021-01", "old"),
+      place("work", "2023-06", null, "now"),
+    ];
+    expect(chooseFacts(places, new Set())).toEqual(["now", "old", "side", "uni"]);
+  });
+
+  test("never more than fourteen, and what the job asks for is never left out for something newer", () => {
+    const places = [
+      ...["2025", "2024", "2023", "2022"].map((year) => place("project", `${year}-01`, null, ...many(year, 4))),
+      place("study", "2010-09", "2014-05", "asked1", "asked2"),
+    ];
+    const chosen = chooseFacts(places, new Set(["asked1", "asked2"]));
+    expect(chosen).toHaveLength(14);
+    expect(chosen).toEqual(expect.arrayContaining(["asked1", "asked2", "20254", "20231"]));
+    expect(chosen.filter((id) => id.startsWith("2022"))).toEqual([]);
+  });
+
+  test("every job held keeps a line, however much else the job asks for", () => {
+    const projects = [1, 2, 3, 4].map((n) => place("project", "2025-01", null, ...many(`p${n}-`, 4)));
+    const places = [...projects, place("work", "2012-01", "2013-01", "first", "second")];
+    const chosen = chooseFacts(places, new Set(projects.flatMap((p) => p.facts.map((f) => f.id))));
+    expect(chosen).toHaveLength(14);
+    expect(chosen[0]).toBe("second");
+  });
+});
+
+describe("new wording for a line", () => {
+  const fact = "Cut load time by 60% with PostgreSQL.";
+  const known = ["PostgreSQL", "Redis", "Java", "C", "C++", "REST API"];
+  const adds = (text: string, own: string[] = []) => addsClaims(text, fact, own, known);
+
+  test("may say what the fact says in other words", () => {
+    expect(adds("Made pages load 60 percent faster using PostgreSQL")).toBe(false);
+  });
+
+  test("may name a skill the fact was tagged with", () => {
+    expect(adds("Cached in Redis, cutting load time by 60%", ["Redis"])).toBe(false);
+  });
+
+  test("may not state another number", () => {
+    expect(adds("Cut load time by 65%")).toBe(true);
+  });
+
+  test("may not name a skill the fact lacks, in any case or in the plural", () => {
+    for (const text of ["Used redis", "Wrote Java", "Wrote C++", "Built REST APIs"])
+      expect(adds(text), text).toBe(true);
+  });
+
+  test("may not slip a skill in with a version number or a joining sign", () => {
+    for (const text of ["Used Python3", "Used AWS+Redis", "Used AWS#1 tools"])
+      expect(addsClaims(text, fact, [], ["Python", "AWS"]), text).toBe(true);
+  });
+
+  test("is not caught by a skill that only sits inside a longer word", () => {
+    expect(adds("Cut JavaScript load time")).toBe(false);
+    expect(addsClaims("Wrote C++", "Wrote C++", [], known)).toBe(false);
+    expect(addsClaims("Wrote C#", "Wrote C#", [], known)).toBe(false);
+  });
+});

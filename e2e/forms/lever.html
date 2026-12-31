@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <title>Backend engineer at Kestrel Health</title>
+  <h1>Backend engineer at Kestrel Health</h1>
+  <form id="form">
+    <p>
+      <label>Resume/CV ✱ <input type="file" name="resume" required /></label>
+    </p>
+    <p>
+      <label>Full name ✱ <input name="name" required /></label>
+    </p>
+    <p>
+      <label>Email ✱ <input name="email" type="email" required /></label>
+    </p>
+    <p>
+      <label>Phone <input name="phone" value="555 0199" /></label>
+    </p>
+    <p>
+      <label
+        >Will you now or in the future need visa sponsorship? ✱
+        <select name="visa" required>
+          <option value="">Select</option>
+          <option value="1">Yes, I will</option>
+          <option value="0">No, I won't</option>
+        </select>
+      </label>
+    </p>
+    <p>
+      <label
+        >Race
+        <select name="race">
+          <option value="">Select</option>
+          <option>Prefer not to say</option>
+        </select>
+      </label>
+    </p>
+    <button>Submit application</button>
+  </form>
+  <script>
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      window.sent = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.name ?? v]));
+    };
+  </script>
+</html>

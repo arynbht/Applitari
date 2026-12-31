@@ -1,0 +1,158 @@
+.gap {
+  display: grid;
+  grid-template-columns: 180px 1fr 60px 130px;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 62px;
+  margin-bottom: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.gap h2 {
+  font-size: 16px;
+  font-weight: 680;
+  line-height: 1.2;
+}
+
+.others {
+  margin-top: 28px;
+}
+
+.other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-bottom: 6px;
+  padding: 4px 16px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.bar u {
+  display: block;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--edge);
+}
+
+.jobs {
+  font-size: 13px;
+}
+
+.go {
+  justify-self: end;
+}
+
+.companies {
+  grid-column: 1 / -1;
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 650;
+}
+
+.guide {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  align-content: start;
+  align-items: start;
+  gap: 28px 48px;
+  overflow-wrap: anywhere;
+}
+
+.column {
+  display: grid;
+  gap: 28px;
+}
+
+.column h2 {
+  margin-bottom: 8px;
+}
+
+.row {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.resource {
+  gap: 0;
+  padding-block: 2px 10px;
+}
+
+.question {
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.week summary {
+  min-height: 44px;
+  padding: 12px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  margin-bottom: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.step input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--field);
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .guide {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .gap {
+    grid-template-columns: 1fr auto;
+    padding: 12px 16px;
+  }
+
+  .bar {
+    grid-column: 1;
+  }
+
+  .go {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

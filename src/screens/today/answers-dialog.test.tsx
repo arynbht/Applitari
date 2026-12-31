@@ -1,0 +1,191 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useCallback, useState } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { fakeNative, type FakeNative } from "@test/native";
+import { prepareAnswers } from "@/data/answers";
+import { answersFor, approve } from "@/data/applications";
+import { todaysJobs } from "@/data/today";
+import { PRIVATE_QUESTION, questionKey } from "@/domain/questions";
+import type { Native } from "@/native/native";
+import { fillSample } from "@/sample/fill";
+import { AppContext, useLoad } from "@/ui/app-context";
+import { Application } from "./application";
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+});
+
+let native: FakeNative;
+beforeEach(async () => {
+  native = await fakeNative();
+  await fillSample(native.db);
+});
+afterEach(cleanup);
+
+const load = ({ db }: Native) => todaysJobs(db, 20);
+
+function Tidewell() {
+  const job = useLoad(load).data?.find((j) => j.id === "tidewell");
+  return job ? <Application job={job} next={() => {}} /> : null;
+}
+
+function InApp() {
+  const [version, setVersion] = useState(0);
+  const changed = useCallback(() => setVersion((v) => v + 1), []);
+  return (
+    <AppContext value={{ native, version, changed }}>
+      <Tidewell />
+    </AppContext>
+  );
+}
+
+const WHY = "Why do you want to work here?";
+const NOTICE = "What is your notice period?";
+
+async function open() {
+  render(<InApp />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Read the answers" }));
+  await dialog().findByText(WHY);
+  return user;
+}
+
+const dialog = () => within(screen.getByRole("dialog"));
+const row = (question: string) => within(dialog().getByText(question).closest("li")!);
+const saved = async (question: string) =>
+  (await answersFor(native, "tidewell")).find((a) => a.key === questionKey(question));
+const box = (name: string) => dialog().getByRole<HTMLTextAreaElement>("textbox", { name });
+
+async function addQuestion(user: ReturnType<typeof userEvent.setup>, question: string) {
+  await user.click(dialog().getByRole("button", { name: "Add a question from their form" }));
+  await user.type(box("Their question"), question);
+}
+
+describe("reading the answers", () => {
+  test("lists each question with its answer", async () => {
+    await open();
+    expect(row("Are you legally authorized to work in the United States?").getByText("Yes")).toBeTruthy();
+    expect(row("Will you now or in the future need visa sponsorship?").getByText("No")).toBeTruthy();
+    expect(row(WHY).getByText(/Your billing move is the job I have just done/)).toBeTruthy();
+    expect(dialog().getAllByRole("button", { name: "Change the answer" })).toHaveLength(
+      (await answersFor(native, "tidewell")).length,
+    );
+  });
+
+  test("says which of my facts a draft leans on, in my own words", async () => {
+    await open();
+    const [fact] = await native.db.all<{ text: string }>("select text from facts where id = 'tickets'");
+    expect(row(WHY).getByText("Drafted from these facts of yours:")).toBeTruthy();
+    expect(row(WHY).getByText(fact!.text)).toBeTruthy();
+    expect(row("Are you legally authorized to work in the United States?").queryByText(/Drafted from/)).toBeNull();
+  });
+});
+
+describe("changing them for this job", () => {
+  test("keeps my words for this job only, and stops calling them a draft", async () => {
+    const user = await open();
+    await user.click(row(WHY).getByRole("button", { name: "Change the answer" }));
+    await user.clear(box("Your answer"));
+    await user.type(box("Your answer"), "I want to work on wind.");
+    await user.click(dialog().getByRole("button", { name: "Save this answer" }));
+    expect(await dialog().findByText("I want to work on wind.")).toBeTruthy();
+    expect(dialog().queryByText(/Drafted from/)).toBeNull();
+    expect(await saved(WHY)).toMatchObject({ answer: "I want to work on wind.", drafted: 0 });
+  });
+
+  test("adds a question from their form with the answer I typed, and keeps it", async () => {
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    await user.type(box("Your answer"), "Two weeks.");
+    await user.click(dialog().getByRole("button", { name: "Save this answer" }));
+    await dialog().findByText(NOTICE);
+    expect(row(NOTICE).getByText("Two weeks.")).toBeTruthy();
+    await prepareAnswers(native, "tidewell");
+    expect(await saved(NOTICE)).toMatchObject({ answer: "Two weeks.", drafted: 0 });
+    expect(await native.db.all("select 1 from saved_answers where key = ?", [questionKey(NOTICE)])).toEqual([]);
+  });
+
+  test("drafts an answer to their question from my facts", async () => {
+    const user = await open();
+    native.answers.push({ answer: "I moved ticket sales off an old system.", facts: ["tickets"] });
+    await addQuestion(user, "What have you moved?");
+    await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
+    await dialog().findByText("I moved ticket sales off an old system.");
+    expect(row("What have you moved?").getByText("Drafted from these facts of yours:")).toBeTruthy();
+    expect(dialog().queryByRole("textbox")).toBeNull();
+  });
+
+  test("never saves or drafts a private question, and says to answer it on the form", async () => {
+    const user = await open();
+    await addQuestion(user, "What is your gender?");
+    await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
+    expect((await dialog().findByRole("alert")).textContent).toBe(PRIVATE_QUESTION);
+    await user.type(box("Your answer"), "Anything.");
+    await user.click(dialog().getByRole("button", { name: "Save this answer" }));
+    expect((await dialog().findByRole("alert")).textContent).toBe(PRIVATE_QUESTION);
+    expect(native.asked).toEqual([]);
+    expect(await saved("What is your gender?")).toBeUndefined();
+  });
+
+  test("won't draft over words I typed", async () => {
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    await user.type(box("Your answer"), "Two weeks.");
+    await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
+    expect((await dialog().findByRole("alert")).textContent).toBe(
+      "Empty the answer box to have it drafted, or save your own words.",
+    );
+    expect(box("Your answer").value).toBe("Two weeks.");
+    expect(native.asked).toEqual([]);
+  });
+
+  test("holds every change and the yes while Claude is drafting, even if I close and reopen", async () => {
+    let finish: ((draft: unknown) => void) | undefined;
+    native.askClaude = () => new Promise((resolve) => (finish = resolve));
+    const user = await open();
+    await addQuestion(user, WHY);
+    await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
+    await user.click(dialog().getByRole("button", { name: "Close" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve and apply" }).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Read the answers" }));
+    expect(await dialog().findByText("Claude is drafting an answer from your facts.")).toBeTruthy();
+    await dialog().findByText(WHY);
+    expect(row(WHY).getByRole<HTMLButtonElement>("button", { name: "Change the answer" }).disabled).toBe(true);
+    await waitFor(() => expect(finish).toBeDefined());
+    finish!({ answer: "I moved ticket sales off an old system.", facts: ["tickets"] });
+    expect(await dialog().findByText("I moved ticket sales off an old system.")).toBeTruthy();
+    await waitFor(() => expect(dialog().queryByText(/Claude is drafting/)).toBeNull());
+  });
+
+  test("says why a draft failed, also after the window was closed", async () => {
+    let fail: ((error: Error) => void) | undefined;
+    native.askClaude = () => new Promise((_, reject) => (fail = reject));
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
+    await user.click(dialog().getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(fail).toBeDefined());
+    fail!(new Error("Claude didn’t answer. Try again."));
+    expect((await screen.findByRole("alert")).textContent).toBe("Claude didn’t answer. Try again.");
+  });
+});
+
+describe("after my yes", () => {
+  test("can be read and not changed, and says how to change it", async () => {
+    await approve(native, "tidewell");
+    await open();
+    expect(row(WHY).getByText(/Your billing move/)).toBeTruthy();
+    expect(row(WHY).getByText("Drafted from these facts of yours:")).toBeTruthy();
+    expect(dialog().getByText("Take the approval back first to change an answer.")).toBeTruthy();
+    expect(dialog().queryByRole("button", { name: "Change the answer" })).toBeNull();
+    expect(dialog().queryByRole("button", { name: "Add a question from their form" })).toBeNull();
+    expect(dialog().queryByRole("textbox")).toBeNull();
+  });
+});
