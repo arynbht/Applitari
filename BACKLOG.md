@@ -15,3 +15,6 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 A place can't be changed or removed from My proof; `savePlace` can already change one. · seen on T-0001
 - 2026-12-31 `sayNumber` ("2x" read as "double") is written twice, in `today/ask-row.tsx` and `proof/fact-row.tsx`; move it to `src/domain`. · seen on T-0001
 - 2026-12-31 [tool] `pnpm check` fails at `knip`: unused `src/domain/posting.ts`, `src/domain/resume.ts`, `pdfjs-dist` and the font package. · seen on T-0001
+- 2026-12-31 `makeResume` with no usable facts makes an empty résumé and a `ready` application; it could instead say to add proof first. · seen on T-0003
+- 2026-12-31 [tool] `pnpm deadcode` fails on files and exports this card doesn't touch (`src/domain/posting.ts`, `reword`, `span`, `SelectField`, two dependencies), so `pnpm check` can't pass yet. · seen on T-0003
+- 2026-12-31 `addsClaims` reads "Python3+" (a version followed by "+") as another name than "Python", so that wording is still saved on a fact without Python. · seen on T-0003
