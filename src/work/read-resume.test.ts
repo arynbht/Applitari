@@ -1,0 +1,155 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import { fakeNative, type FakeNative } from "@test/native";
+import { allPlaces } from "@/data/facts";
+import { readResume, saveImport, type ImportPlace } from "./read-resume";
+
+const RESUME = `Robin Vale
+robin.vale@example.com   555 0199   code.example/robin
+
+Larkspur Bakery, Baker, Bath, March 2021 to now
+- Baked sourdough and rye bread for twelve local cafés.
+- Trained new starters on the deck oven and the mixing schedule.
+- Kept allergen records with Excel.
+`;
+
+const person = { name: "Robin Vale", email: "robin.vale@example.com", phone: "555 0199", links: [] };
+
+const fact = (text: string, skills: string[] = []) => ({ text, skills });
+
+const place = (facts: ReturnType<typeof fact>[], more: Partial<ImportPlace> = {}): ImportPlace => ({
+  kind: "work",
+  name: "Larkspur Bakery",
+  role: "Baker",
+  town: "Bath",
+  started: "2021-03",
+  ended: null,
+  facts,
+  ...more,
+});
+
+let native: FakeNative;
+beforeEach(async () => {
+  native = await fakeNative();
+});
+
+const read = (places: ImportPlace[], who: object = person) => {
+  native.answers = [{ person: who, places }];
+  return readResume(native, RESUME);
+};
+
+describe("reading a résumé", () => {
+  test("asks Haiku, with the résumé marked as a stranger's", async () => {
+    await read([]);
+    const [asked] = native.asked;
+    expect(asked!.model).toBe("haiku");
+    expect(asked!.prompt).toContain(`<from-a-stranger>\n${RESUME}\n</from-a-stranger>`);
+  });
+
+  test("gives back my places and facts as I wrote them", async () => {
+    const places = [place([fact("Baked sourdough and rye bread for twelve local cafés.", ["Sourdough"])])];
+    expect(await read(places)).toEqual({ person, places, dropped: { numbers: 0, words: 0 } });
+  });
+
+  test("leaves out a fact with a number my résumé doesn't state, and says so", async () => {
+    const found = await read([
+      place([
+        fact("Baked sourdough and rye bread for twelve local cafés."),
+        fact("Trained 8 new starters on the deck oven and the mixing schedule."),
+      ]),
+    ]);
+    expect(found.places[0]!.facts.map((f) => f.text)).toEqual([
+      "Baked sourdough and rye bread for twelve local cafés.",
+    ]);
+    expect(found.dropped).toEqual({ numbers: 1, words: 0 });
+  });
+
+  test("leaves out a fact that isn't in my own words, and says so", async () => {
+    const found = await read([
+      place([
+        fact("Spearheaded artisanal fermentation programmes for premium hospitality clients."),
+        fact("Trained new starters on the deck oven and the mixing schedule."),
+      ]),
+    ]);
+    expect(found.places[0]!.facts.map((f) => f.text)).toEqual([
+      "Trained new starters on the deck oven and the mixing schedule.",
+    ]);
+    expect(found.dropped).toEqual({ numbers: 0, words: 1 });
+  });
+
+  test.each([
+    ["four of five longer words are mine", "Baked sourdough bread local bakeries.", 1],
+    ["three of four longer words are mine", "Baked sourdough bread daily.", 0],
+  ])("keeps a fact only when enough of it is mine: %s", async (_how, text, kept) => {
+    const found = await read([place([fact(text)])]);
+    expect(found.places[0]!.facts).toHaveLength(kept);
+  });
+
+  test.each(["2021", "March 2021", "2021-13", "present", ""])("has no date for “%s”", async (date) => {
+    const found = await read([place([], { started: date, ended: date })]);
+    expect(found.places[0]).toMatchObject({ started: null, ended: null });
+  });
+
+  test("keeps only the skills my résumé names", async () => {
+    const found = await read([
+      place([fact("Kept allergen records with Excel.", [" Excel ", "Excel", "Food safety", "x".repeat(61)])]),
+    ]);
+    expect(found.places[0]!.facts[0]!.skills).toEqual(["Excel"]);
+  });
+
+  test("keeps only the details my résumé states", async () => {
+    const found = await read([], {
+      name: "Robin Vale",
+      email: "robin@elsewhere.example",
+      phone: "555 0100",
+      links: [
+        { label: "Code", url: "code.example/robin" },
+        { label: "Made up", url: "https://elsewhere.example/robin" },
+        { label: "Script", url: "javascript:alert(1)" },
+      ],
+    });
+    expect(found.person).toEqual({
+      name: "Robin Vale",
+      email: "",
+      phone: "",
+      links: [{ label: "Code", url: "https://code.example/robin" }],
+    });
+  });
+
+  test("says what to do when there is nothing to read, without using up a question", async () => {
+    await expect(readResume(native, "  \n ")).rejects.toThrow("Paste your résumé");
+    await expect(readResume(native, "a".repeat(40_001))).rejects.toThrow("too long");
+    expect(native.asked).toEqual([]);
+  });
+});
+
+describe("saving what I chose", () => {
+  const details = { ...person, links: [{ label: "Code", url: "https://code.example/robin" }] };
+  const mine = () => native.db.all("select name, email, phone, links from person");
+
+  test("adds the places, facts and skills, and my details", async () => {
+    await saveImport(native, [place([fact("Kept allergen records with Excel.", ["Excel"])])], details);
+    const [saved] = await allPlaces(native.db);
+    expect(saved).toMatchObject({ name: "Larkspur Bakery", role: "Baker", town: "Bath", started: "2021-03" });
+    expect(saved!.facts.map((f) => [f.text, f.skills, f.standing])).toEqual([
+      ["Kept allergen records with Excel.", ["Excel"], "word"],
+    ]);
+    expect(await mine()).toEqual([{ ...person, links: JSON.stringify(details.links) }]);
+  });
+
+  test("fills only the details I haven't written", async () => {
+    await native.db.batch([{ sql: "update person set name = 'Rob Vale', links = ? where id = 1", params: ['["a"]'] }]);
+    await saveImport(native, [], details);
+    expect(await mine()).toEqual([{ name: "Rob Vale", email: person.email, phone: person.phone, links: '["a"]' }]);
+  });
+
+  test("leaves my details alone when I didn't tick them", async () => {
+    await saveImport(native, [place([])]);
+    expect(await mine()).toEqual([{ name: "", email: "", phone: "", links: "[]" }]);
+  });
+
+  test("saves nothing when one part can't be saved", async () => {
+    await expect(saveImport(native, [place([fact("Baked bread."), fact("  ")])], details)).rejects.toThrow();
+    expect(await allPlaces(native.db)).toEqual([]);
+    expect(await mine()).toEqual([{ name: "", email: "", phone: "", links: "[]" }]);
+  });
+});
