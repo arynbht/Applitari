@@ -52,6 +52,20 @@ fn write_copy(db: &Connection, part: &Path, copy: &Path) -> Result<(), Box<dyn E
     Ok(())
 }
 
+/// Deletes the copies made before updates. Each one holds everything the file held then.
+pub fn delete_copies(folder: &Path) -> Answer<()> {
+    let unread = |e: std::io::Error| format!("{} couldn't be read: {e}", folder.display());
+    for entry in std::fs::read_dir(folder).map_err(unread)? {
+        let path = entry.map_err(unread)?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if name.contains("-before-update-") && name.ends_with(".db") && !path.is_dir() {
+            std::fs::remove_file(&path)
+                .map_err(|e| format!("{} couldn't be deleted: {e}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
 pub struct Db(Mutex<Connection>);
 
 #[derive(Deserialize)]
@@ -385,6 +399,37 @@ mod tests {
             companies_and_version(&path),
             ("Ferry line".to_owned(), MIGRATIONS.len())
         );
+    }
+
+    #[test]
+    fn deletes_every_copy_made_before_an_update_and_nothing_else() {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = [
+            "applitari-before-update-1.db.part",
+            "applitari.db",
+            "applitari.db-wal",
+            "before-update.db",
+            "notes.txt",
+        ];
+        let copies = [
+            "applitari-before-update-1.db",
+            "applitari-before-update-2.db",
+            "vocatari-before-update-1.db",
+        ];
+        for name in kept.iter().chain(&copies) {
+            std::fs::write(folder.path().join(name), "words").unwrap();
+        }
+        let inside = folder.path().join("older");
+        std::fs::create_dir(&inside).unwrap();
+        std::fs::write(inside.join(copies[0]), "words").unwrap();
+        delete_copies(folder.path()).unwrap();
+        let mut left = kept.to_vec();
+        left.push("older");
+        left.sort();
+        assert_eq!(files_in(folder.path()), left);
+        assert_eq!(files_in(&inside), [copies[0]]);
+        delete_copies(folder.path()).unwrap();
+        assert_eq!(files_in(folder.path()), left);
     }
 
     #[test]
