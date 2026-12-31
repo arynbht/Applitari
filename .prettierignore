@@ -7,12 +7,9 @@ src-tauri/icons
 playwright-report
 test-results
 skills
+BACKLOG.md
 .claude
 .operatari
 cards
 days
 nights
-.claude/worktrees/
-skills/
-cards/
-days/
