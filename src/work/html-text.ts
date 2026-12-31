@@ -47,7 +47,8 @@ const NAMED: Record<string, string> = {
 
 function character(written: string, name: string): string {
   if (!name.startsWith("#")) {
-    const letter = Object.hasOwn(NAMED, name.toLowerCase()) ? NAMED[name.toLowerCase()]! : written;
+    if (!Object.hasOwn(NAMED, name.toLowerCase())) return written;
+    const letter = NAMED[name.toLowerCase()]!;
     // &Eacute; is the capital of &eacute;.
     return /^[A-Z][a-z]/.test(name) ? letter.toUpperCase() : letter;
   }

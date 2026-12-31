@@ -69,7 +69,7 @@ describe("a board's list", () => {
   test("keeps a table's cells apart and reads named letters", () => {
     const html = "<table><tr><td>Pay</td><td>&euro;100</td></tr></table>Caf&eacute; &Eacute;cole &constructor;";
     const [job] = readPostings("greenhouse", greenhouse({ ...gh(1), content: escaped(html) }));
-    expect(job!.text).toBe("Pay €100\nCafé École &constructor;");
+    expect(job!.text).toBe("Pay €100\n\nCafé École &constructor;");
   });
 
   test("reads a posting full of broken tags without stopping the app", () => {

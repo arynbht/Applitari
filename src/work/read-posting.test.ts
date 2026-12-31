@@ -69,7 +69,9 @@ test("asks Haiku, with the posting marked as a stranger's and the facts with the
   const [question] = app.asked;
   expect(question!.model).toBe("haiku");
   expect(question!.prompt).toContain(`<from-a-stranger>\n${POSTING}\n</from-a-stranger>`);
-  expect(question!.prompt).toContain(JSON.stringify({ id: go, text: "Wrote the booking service in Go.", skills: "" }));
+  expect(question!.prompt).toContain(
+    JSON.stringify({ id: go, text: "Wrote the booking service in Go.", skills: "Go" }),
+  );
   expect(question!.prompt).not.toContain(old);
   expect(question!.system).toMatch(/not merely sound close/);
   expect(question!.system).toMatch(/no match is a good answer/i);

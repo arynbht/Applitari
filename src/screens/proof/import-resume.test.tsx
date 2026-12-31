@@ -82,8 +82,8 @@ async function open() {
   return user;
 }
 
-async function read(places: object[]) {
-  native.answers = [answer(places)];
+async function read(places: object[], name?: string) {
+  native.answers = [answer(places, name)];
   const user = await open();
   await user.type(dialog().getByRole("textbox", { name: "Your résumé" }), RESUME);
   await user.click(dialog().getByRole("button", { name: "Read it" }));
@@ -155,8 +155,13 @@ describe("bringing in my résumé", () => {
     expect(dialog().getByText("One line was left out because it isn’t in your résumé’s own words.")).toBeTruthy();
   });
 
-  test("lets me paste again when no places were found", async () => {
-    const user = await read([]);
+  test("still offers my details when no places were found", async () => {
+    await read([]);
+    expect(box(/Ines Calder/).checked).toBe(true);
+  });
+
+  test("lets me paste again when nothing was found", async () => {
+    const user = await read([], "");
     expect(dialog().queryByRole("button", { name: "Add to my proof" })).toBeNull();
     await user.click(dialog().getByRole("button", { name: "Paste it again" }));
     expect(dialog().getByRole<HTMLTextAreaElement>("textbox", { name: "Your résumé" }).value).toBe(RESUME);
