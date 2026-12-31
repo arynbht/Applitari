@@ -3,12 +3,5 @@
   "entry": ["src/native/installed.ts", "e2e/**/*.ts", "extension/*.js"],
   "project": ["src/**/*.{ts,tsx}", "test/**/*.ts", "e2e/**/*.ts"],
   "ignoreExportsUsedInFile": true,
-  "ignoreDependencies": [
-    "pdf-lib",
-    "@pdf-lib/fontkit",
-    "@testing-library/react",
-    "@testing-library/user-event",
-    "@types/chrome",
-    "@playwright/test"
-  ]
+  "ignoreDependencies": ["@fontsource-variable/hanken-grotesk"]
 }

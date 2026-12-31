@@ -1,5 +1,6 @@
 // Loads the real extension in a real browser, against stand-in forms and a stand-in for the app's
 // door. What is checked is what the page itself holds when a person presses its Submit button.
+import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,6 +38,8 @@ async function form(name: "greenhouse" | "ashby") {
   return `<!doctype html><html lang="en"><title>${name}</title><body><script type="module">${built.output[0].code}</script></body></html>`;
 }
 
+test.describe.configure({ mode: "default", timeout: 90_000 });
+
 test.beforeAll(async () => {
   door = createServer((request, response) => {
     let body = "";
@@ -50,7 +53,11 @@ test.beforeAll(async () => {
       response.end(JSON.stringify(reply(question)));
     });
   });
-  await new Promise<void>((ready) => door.listen(47_615, "127.0.0.1", ready));
+  // The extension knows one port, which the app or another checkout's tests may hold for a while.
+  await expect(async () => {
+    door.listen(47_615, "127.0.0.1");
+    await once(door, "listening");
+  }).toPass({ timeout: 60_000 });
 
   context = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "vocatari-")), {
     channel: "chromium",

@@ -12,6 +12,7 @@ export default defineConfig(
     ignores: [
       "dist",
       "design",
+      "extension/rules.js",
       "src-tauri",
       "node_modules",
       "playwright-report",
