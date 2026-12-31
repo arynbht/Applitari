@@ -1,0 +1,86 @@
+import { fit, type Standing } from "@/domain/standing";
+import type { Db } from "./db";
+
+export type ApplicationState = "ready" | "approved" | "filled" | "sent" | "interview" | "offer" | "rejected";
+
+export interface Ask {
+  id: string;
+  jobId: string;
+  text: string;
+  quote: string;
+  skill: string;
+  must: number;
+  standing: Standing;
+  factId: string | null;
+  fact: string | null;
+  openNumber: string | null;
+}
+
+export interface Job {
+  id: string;
+  company: string;
+  title: string;
+  place: string;
+  url: string;
+  payMin: number | null;
+  payMax: number | null;
+  state: ApplicationState | null;
+  asks: Ask[];
+}
+
+const ASKS = `
+  select a.id, a.job_id as jobId, a.text, a.quote, a.skill, a.must, s.standing,
+    s.fact_id as factId, f.text as fact, s.open_number as openNumber
+  from asks a
+  join ask_standing s on s.ask_id = a.id
+  left join facts f on f.id = s.fact_id`;
+
+const JOBS = `
+  select j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax, p.state
+  from jobs j left join applications p on p.job_id = j.id`;
+
+/** The jobs worth today's hour: read, still open, not yet sent, best fit first. */
+export async function todaysJobs(db: Db, most = 5): Promise<Job[]> {
+  const jobs = await db.all<Omit<Job, "asks">>(`${JOBS}
+    where j.read_at is not null and j.closed_at is null and j.skipped_at is null
+      and coalesce(p.state, 'ready') in ('ready', 'approved', 'filled')
+      and exists (select 1 from asks a where a.job_id = j.id)
+    order by j.found_at desc, j.id`);
+  const asks = await db.all<Ask>(`${ASKS} order by a.position`);
+  return jobs
+    .map((job) => ({ ...job, asks: asks.filter((a) => a.jobId === job.id) }))
+    .sort((a, b) => fit(b.asks.map((x) => x.standing)) - fit(a.asks.map((x) => x.standing)))
+    .slice(0, most);
+}
+
+export interface Gap {
+  skill: string;
+  jobs: number;
+  hasGuide: number;
+}
+
+/** What the open jobs ask for that the person can't show yet, most wanted first. */
+export function gaps(db: Db): Promise<Gap[]> {
+  return db.all<Gap>(`
+    select a.skill, count(distinct a.job_id) as jobs,
+      exists (select 1 from guides g where g.skill = a.skill) as hasGuide
+    from asks a join ask_standing s on s.ask_id = a.id join jobs j on j.id = a.job_id
+    where s.standing = 'gap' and a.skill <> '' and j.closed_at is null and j.skipped_at is null
+    group by a.skill order by jobs desc, a.skill`);
+}
+
+export interface GuideStart {
+  skill: string;
+  read: string | null;
+  practise: string | null;
+  make: string;
+}
+
+/** The first thing to read, practise and make, for each skill with a guide. */
+export function guideStarts(db: Db): Promise<GuideStart[]> {
+  const first = (kind: string) =>
+    `(select text from guide_steps s where s.skill = g.skill and s.kind = '${kind}' order by week, position limit 1)`;
+  return db.all<GuideStart>(
+    `select g.skill, ${first("read")} as read, ${first("practise")} as practise, g.project as make from guides g`,
+  );
+}

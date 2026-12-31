@@ -1,0 +1,15 @@
+dist
+design
+pnpm-lock.yaml
+src-tauri/target
+src-tauri/gen
+src-tauri/icons
+playwright-report
+test-results
+skills
+.claude
+.operatari
+cards
+days
+nights
+.claude/worktrees/

@@ -1,0 +1,19 @@
+.problem {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffe1d6;
+  color: #7a210c;
+  font-weight: 600;
+}
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: 26px 0 32px;
+}
+
+.empty p {
+  max-width: 52ch;
+  font-size: 18px;
+}

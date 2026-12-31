@@ -1,0 +1,183 @@
+//! The part of Vocatari that isn't a screen: the database file, the person's own Claude Code,
+//! the job boards, the browser extension, the tray and the clock.
+
+mod bridge;
+mod claude;
+mod db;
+mod numbers;
+mod web;
+
+use bridge::Bridge;
+use db::{Db, Statement};
+use serde_json::{Map, Value};
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+
+#[tauri::command]
+fn db_all(db: State<'_, Db>, statement: Statement) -> Result<Vec<Map<String, Value>>, String> {
+    db.all(&statement)
+}
+
+#[tauri::command]
+fn db_batch(db: State<'_, Db>, statements: Vec<Statement>) -> Result<(), String> {
+    db.batch(&statements)
+}
+
+#[tauri::command]
+async fn claude_find() -> Result<claude::Found, String> {
+    claude::find().await
+}
+
+#[tauri::command]
+async fn claude_ask(question: claude::Question) -> Result<Value, String> {
+    claude::ask(question).await
+}
+
+#[tauri::command]
+async fn board_read(board: web::Board, token: String) -> Result<String, String> {
+    web::board(board, &token).await
+}
+
+#[tauri::command]
+async fn link_look(url: String) -> Result<web::Looked, String> {
+    web::look(&url).await
+}
+
+/// Saves a file the app made into Downloads, beside any older one, and returns where it went.
+#[tauri::command]
+fn file_save(app: AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
+    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    let clean: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " .-_".contains(*c))
+        .collect();
+    let clean = clean.trim_start_matches('.');
+    let (stem, end) = clean.rsplit_once('.').ok_or("That file needs a name.")?;
+    let path = (1..1000)
+        .map(|n| {
+            if n == 1 {
+                clean.to_owned()
+            } else {
+                format!("{stem} {n}.{end}")
+            }
+        })
+        .map(|n| folder.join(n))
+        .find(|p| !p.exists())
+        .ok_or("There are too many files by that name in Downloads.")?;
+    std::fs::write(&path, bytes).map_err(|e| format!("The file didn't save: {e}"))?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+fn bridge_answer(bridge: State<'_, Arc<Bridge>>, id: String, answer: Value) {
+    bridge.answer(&id, answer);
+}
+
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Vocatari", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Vocatari")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "quit" => app.exit(0),
+            _ => show(app),
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+/// The key the extension needs, made once and kept with everything else.
+fn bridge_key(db: &Db) -> Result<String, String> {
+    let statement = |sql: &str, params: Value| -> Result<Statement, String> {
+        serde_json::from_value(serde_json::json!({ "sql": sql, "params": params }))
+            .map_err(|e| e.to_string())
+    };
+    db.batch(&[statement(
+        "insert into settings (key, value) values ('bridge_key', ?) on conflict do nothing",
+        serde_json::json!([format!("\"{}\"", bridge::random(32))]),
+    )?])?;
+    let rows = db.all(&statement(
+        "select value from settings where key = 'bridge_key'",
+        serde_json::json!([]),
+    )?)?;
+    let text = rows
+        .first()
+        .and_then(|r| r["value"].as_str())
+        .ok_or("The extension's key is missing.")?;
+    serde_json::from_str(text).map_err(|e| e.to_string())
+}
+
+fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let folder = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&folder)?;
+    let db = Db::open(&folder.join("vocatari.db"))?;
+    let handle = app.handle().clone();
+    let bridge = Bridge::new(
+        bridge_key(&db)?,
+        Box::new(move |message| {
+            let _ = handle.emit("bridge", message);
+        }),
+    );
+    app.manage(db);
+    app.manage(bridge.clone());
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = bridge.serve().await {
+            eprintln!("The browser extension can't connect: {error}");
+        }
+    });
+    // The screens decide what is due. A sleeping computer catches up at the first tick.
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let _ = handle.emit("tick", ());
+            tokio::time::sleep(Duration::from_secs(300)).await;
+        }
+    });
+    tray(app.handle())?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let built = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_opener::init())
+        .setup(start)
+        // Closing the window keeps the morning search running. Quit is in the tray.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            db_all,
+            db_batch,
+            claude_find,
+            claude_ask,
+            board_read,
+            link_look,
+            file_save,
+            bridge_answer
+        ])
+        .run(tauri::generate_context!());
+    if let Err(error) = built {
+        eprintln!("Vocatari couldn't start: {error}");
+        std::process::exit(1);
+    }
+}

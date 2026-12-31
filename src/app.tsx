@@ -1,0 +1,28 @@
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import type { Native } from "./native/native";
+import { JobsScreen } from "./screens/jobs/jobs-screen";
+import { LearnScreen } from "./screens/learn/learn-screen";
+import { ProofScreen } from "./screens/proof/proof-screen";
+import { ResumeScreen } from "./screens/resume/resume-screen";
+import { SettingsScreen } from "./screens/settings/settings-screen";
+import { TodayScreen } from "./screens/today/today-screen";
+import { AppContext } from "./ui/app-context";
+import { useRoute, type Route } from "./ui/route";
+
+const SCREENS: Record<string, (route: Route) => ReactNode> = {
+  today: () => <TodayScreen />,
+  jobs: ({ id }) => <JobsScreen key={id} id={id} />,
+  learn: ({ id }) => <LearnScreen key={id} id={id} />,
+  proof: () => <ProofScreen />,
+  resume: ({ id }) => <ResumeScreen key={id} jobId={id} />,
+  settings: () => <SettingsScreen />,
+};
+
+export function App({ native }: { native: Native }) {
+  const [version, setVersion] = useState(0);
+  const changed = useCallback(() => setVersion((v) => v + 1), []);
+  const app = useMemo(() => ({ native, version, changed }), [native, version, changed]);
+  const route = useRoute();
+  const screen = SCREENS[route.screen] ?? SCREENS.today;
+  return <AppContext value={app}>{screen?.(route)}</AppContext>;
+}

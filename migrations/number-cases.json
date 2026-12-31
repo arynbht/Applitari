@@ -1,0 +1,17 @@
+[
+  { "text": "Cut API latency by 60% and errors by 40 percent.", "numbers": ["60%", "40%"], "claims": ["60%", "40%"] },
+  { "text": "Handled 10,000+ orders a month", "numbers": ["10000"], "claims": ["10000"] },
+  {
+    "text": "Handled 10k orders, worth $1.5M or 1.5 million",
+    "numbers": ["10000", "1500000"],
+    "claims": ["10000", "1500000"]
+  },
+  { "text": "Built software for six clients, then 6 more", "numbers": ["6"], "claims": [] },
+  { "text": "Moved S3, EC2 and OAuth2 services", "numbers": [], "claims": [] },
+  { "text": "Doubled sign-ups and tripled 3x the load", "numbers": ["2x", "3x"], "claims": ["2x", "3x"] },
+  { "text": "Won first place in 2024 with one teammate", "numbers": ["2024"], "claims": [] },
+  { "text": "Halved the bill; saved half a day", "numbers": ["half"], "claims": ["half"] },
+  { "text": "Answered in 40ms, 99.95% of the time", "numbers": ["40", "99.95%"], "claims": ["40", "99.95%"] },
+  { "text": "A dozen schools and two hundred pupils", "numbers": ["12", "2", "100"], "claims": ["12", "100"] },
+  { "text": "", "numbers": [], "claims": [] }
+]

@@ -1,0 +1,28 @@
+.say {
+  padding: 18px 0 16px;
+}
+
+.title {
+  font-size: 43px;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  font-weight: 640;
+  text-wrap: balance;
+}
+
+.good {
+  color: var(--mint);
+}
+
+.more {
+  margin-top: 7px;
+  max-width: 75ch;
+  color: var(--pale);
+  font-size: 16px;
+}
+
+@media (max-width: 760px) {
+  .title {
+    font-size: 30px;
+  }
+}

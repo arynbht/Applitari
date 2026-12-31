@@ -1,0 +1,81 @@
+.title {
+  margin-bottom: 8px;
+}
+
+.title small {
+  margin-left: 6px;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.both {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+}
+
+.skill {
+  display: grid;
+  grid-template-columns: 84px 1fr 50px;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 6px);
+  height: 30px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+
+.skill u {
+  display: block;
+  height: 14px;
+  border-radius: 3px;
+  background: #9db2ea;
+}
+
+.skill em {
+  font-size: 13px;
+  font-style: normal;
+}
+
+.skill[aria-pressed="true"] {
+  background: #fff;
+  font-weight: 650;
+}
+
+.skill[aria-pressed="true"] u {
+  background: var(--field);
+}
+
+.plan li {
+  display: grid;
+  grid-template-columns: 68px 1fr;
+  margin-bottom: 6px;
+}
+
+.plan .go {
+  grid-template-columns: 1fr;
+  margin-top: 10px;
+  font-weight: 650;
+}
+
+@media (hover: hover) {
+  .skill:hover {
+    background: #fff;
+  }
+}
+
+@media (max-width: 900px) {
+  .both {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .skill {
+    height: 44px;
+  }
+}
