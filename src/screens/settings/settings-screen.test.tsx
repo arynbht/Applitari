@@ -244,6 +244,63 @@ describe("my data", () => {
     expect(text).not.toContain("abc123");
   });
 
+  const eraseIt = async (user: ReturnType<typeof userEvent.setup>) => {
+    await press(user, "Erase everything");
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(box("Type “erase” to confirm", dialog), "erase{Enter}");
+  };
+
+  test("takes the older copies too, once the words are erased", async () => {
+    const namesLeft: string[] = [];
+    native.afterErase = async () => void namesLeft.push((await person()).name!);
+    const user = await open();
+    await eraseIt(user);
+    await screen.findByText(/Everything is erased/);
+    expect(namesLeft).toEqual([""]);
+  });
+
+  test("keeps the older copies when the words couldn't be erased", async () => {
+    let asked = false;
+    native.afterErase = async () => void (asked = true);
+    native.db.batch = async () => {
+      throw new Error("The disk is full.");
+    };
+    const user = await open();
+    await eraseIt(user);
+    expect((await screen.findByRole("alert")).textContent).toBe("The disk is full.");
+    expect(asked).toBe(false);
+  });
+
+  test("says so when the words are erased but the older copies couldn't be", async () => {
+    native.afterErase = async () => {
+      throw new Error("applitari-before-update-1.db: permission denied");
+    };
+    const user = await open();
+    await eraseIt(user);
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(alert.textContent).toBe(
+      "Your words are erased, but the older copies couldn’t be. Press “Erase everything” to try again. applitari-before-update-1.db: permission denied",
+    );
+    expect((await person()).name).toBe("");
+    expect(screen.queryByText(/Everything is erased/)).toBeNull();
+  });
+
+  test("shows the new extension key and says to copy it, with no need to quit", async () => {
+    await native.db.batch([insert("settings", { key: "bridge_key", value: '"abc123"' })]);
+    native.afterErase = () => native.db.batch([insert("settings", { key: "bridge_key", value: '"xyz789"' })]);
+    const user = await open();
+    await press(user, "Copy the key");
+    await screen.findByText("The key is copied.");
+    await eraseIt(user);
+    const note = await screen.findByText(/Everything is erased/);
+    expect(note.textContent).toBe(
+      "Everything is erased. Before you use the extension again, copy the new key and paste it into the extension.",
+    );
+    expect(await screen.findByText("xyz789")).toBeTruthy();
+    expect(screen.queryByText("abc123")).toBeNull();
+    expect(screen.queryByText("The key is copied.")).toBeNull();
+  });
+
   test("is erased only after I type erase", async () => {
     await native.db.batch([update("settings", { value: "12" }, { key: "daily_limit" })]);
     const user = await open();

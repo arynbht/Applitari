@@ -31,9 +31,6 @@ function placesFor(where: Where, typed: string): string[] {
   return places;
 }
 
-/** React's own autoFocus runs before the window opens, which then puts the focus on Close. */
-const startsHere = (box: HTMLInputElement | null) => box?.setAttribute("autofocus", "");
-
 interface Props {
   /** The search to change, or nothing for a new one. */
   search: Search | null;
@@ -76,7 +73,7 @@ export function SearchDialog({ search, only, onClose, onSaved, onPaste }: Props)
           name="name"
           defaultValue={search?.name}
           placeholder="Backend jobs near home"
-          ref={startsHere}
+          autoFocus
         />
         <TextArea
           label="Job titles"

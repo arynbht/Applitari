@@ -1,6 +1,7 @@
 import { followedBoards } from "@/data/boards";
 import type { Db } from "@/data/db";
 import { noteDoubts } from "@/data/doubts";
+import { givenUpOn, noteFailedReads } from "@/data/failed-reads";
 import { clearOut } from "@/data/found";
 import { prepareApplication } from "@/data/prepare";
 import { everySearch, savedSearches } from "@/data/searches";
@@ -113,7 +114,9 @@ async function jobsToRead(db: Db): Promise<UnreadJob[]> {
     "select distinct s.skill from fact_skills s join facts f on f.id = s.fact_id where f.retired_at is null",
   );
   const own = skills.map((row) => row.skill);
+  const givenUp = await givenUpOn(db);
   return unread
+    .filter((job) => !givenUp.has(job.id))
     .filter((job) => fitsAny({ ...job, remote: job.remote === 1 }, searches) && !isAvoided(job.company, neverShow))
     .map((job) => ({ job, named: skillsNamed(job.posting, own) }))
     .sort((a, b) => b.named - a.named)
@@ -137,19 +140,26 @@ async function limitReached({ db, now }: Native): Promise<boolean> {
   return row!.reached === 1;
 }
 
+/** Claude Code words its own usage limit, so it is known by that word. */
+const isUsageLimit = (error: unknown) => /\blimit\b/i.test(said(error));
+
 async function readNewJobs(native: Native, done: Morning, saved: () => Promise<void>) {
   const note = noteIn(done);
+  const failed: string[] = [];
   for (const job of await jobsToRead(native.db)) {
-    if (await limitReached(native)) return;
+    if (await limitReached(native)) break;
     if (!(await stillUnread(native.db, job.id))) continue;
     try {
       await readPosting(native, job.id);
       done.read += 1;
     } catch (error) {
       note(job.company, error);
+      if (!isUsageLimit(error)) failed.push(job.id);
     }
     await saved();
   }
+  // With nothing read, the trouble is more likely Claude or the connection than any posting.
+  await noteFailedReads(native, done.read > 0 ? failed : []);
 }
 
 /** The best fits that have no résumé yet. */

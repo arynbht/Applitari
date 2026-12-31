@@ -21,8 +21,9 @@ function Around({ id, label, hint, error, children }: Words & { id: string; chil
   );
 }
 
-const spoken = (id: string, { hint, error }: Omit<Words, "label">) => ({
+const marked = (id: string, { hint, error }: Omit<Words, "label">, { autoFocus }: { autoFocus?: boolean }) => ({
   id,
+  "data-autofocus": autoFocus || undefined,
   "aria-invalid": error ? true : undefined,
   "aria-describedby": hint || error ? `${id}-more` : undefined,
 });
@@ -32,7 +33,7 @@ export function TextField({ label, hint, error, ...input }: Words & ComponentPro
   const id = useId();
   return (
     <Around id={id} label={label} hint={hint} error={error}>
-      <input {...spoken(id, { hint, error })} {...input} />
+      <input {...marked(id, { hint, error }, input)} {...input} />
     </Around>
   );
 }
@@ -42,7 +43,7 @@ export function TextArea({ label, hint, error, ...area }: Words & ComponentProps
   const id = useId();
   return (
     <Around id={id} label={label} hint={hint} error={error}>
-      <textarea {...spoken(id, { hint, error })} {...area} />
+      <textarea {...marked(id, { hint, error }, area)} {...area} />
     </Around>
   );
 }
@@ -52,7 +53,7 @@ export function SelectField({ label, hint, error, ...select }: Words & Component
   const id = useId();
   return (
     <Around id={id} label={label} hint={hint} error={error}>
-      <select {...spoken(id, { hint, error })} {...select} />
+      <select {...marked(id, { hint, error }, select)} {...select} />
     </Around>
   );
 }

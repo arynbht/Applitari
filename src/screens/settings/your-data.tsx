@@ -1,7 +1,7 @@
 import { useId, useState, type SyntheticEvent } from "react";
 import { eraseAll, exportAll } from "@/data/settings";
 import type { Native } from "@/native/native";
-import { useAct } from "@/ui/app-context";
+import { sentence, useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { TextField } from "@/ui/field";
@@ -11,6 +11,15 @@ import styles from "./settings.module.css";
 async function saveExport({ db, now, saveFile }: Native): Promise<string> {
   const text = JSON.stringify(await exportAll(db), null, 2);
   return saveFile(`applitari-${now().toISOString().slice(0, 10)}.json`, new TextEncoder().encode(text));
+}
+
+async function eraseEverything({ db, afterErase }: Native): Promise<void> {
+  await eraseAll(db);
+  await afterErase().catch((error: unknown) => {
+    throw new Error(
+      `Your words are erased, but the older copies couldn’t be. Press “Erase everything” to try again. ${sentence(error)}`,
+    );
+  });
 }
 
 /** The way out: everything in one file, or everything gone. */
@@ -52,7 +61,7 @@ export function YourData() {
           onErased={() => {
             setErasing(false);
             setNote(
-              "Everything is erased. Before you use the extension again, quit Applitari from its tray icon and open it, then copy the new key.",
+              "Everything is erased. Before you use the extension again, copy the new key and paste it into the extension.",
             );
           }}
         />
@@ -68,7 +77,7 @@ function Erase({ onClose, onErased }: { onClose: () => void; onErased: () => voi
 
   async function erase(event: SyntheticEvent) {
     event.preventDefault();
-    if (sure && (await run(({ db }) => eraseAll(db)))) onErased();
+    if (sure && (await run(eraseEverything))) onErased();
   }
 
   return (
