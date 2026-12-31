@@ -14,6 +14,7 @@ import { JobsScreen } from "./jobs-screen";
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
+    this.querySelector("button")?.focus();
   };
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
@@ -107,6 +108,18 @@ describe("the list of open jobs", () => {
     expect(await screen.findByText(/Paste a posting you found/)).toBeTruthy();
     expect(headline()).toBe("No open jobs yet.");
     expect(screen.getByRole("button", { name: "Paste a posting" })).toBeTruthy();
+  });
+});
+
+describe("a window on the jobs page", () => {
+  test.each([
+    ["Paste a posting", "Company"],
+    [/^Add a search/, "Name"],
+  ])("%s starts in its first field", async (opener, field) => {
+    const user = show();
+    await user.click(await screen.findByRole("button", { name: opener }));
+    const box = within(screen.getByRole("dialog")).getByRole("textbox", { name: field });
+    expect(document.activeElement).toBe(box);
   });
 });
 

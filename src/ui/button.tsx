@@ -10,5 +10,12 @@ export function Button({
   type = "button",
   ...props
 }: ComponentProps<"button"> & { look?: Look }) {
-  return <button type={type} className={`${styles.button} ${styles[look]} ${className}`} {...props} />;
+  return (
+    <button
+      type={type}
+      className={`${styles.button} ${styles[look]} ${className}`}
+      data-autofocus={props.autoFocus || undefined}
+      {...props}
+    />
+  );
 }

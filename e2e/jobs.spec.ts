@@ -56,6 +56,12 @@ test("a search can be added and removed with the keyboard, and what was left out
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("a pasted posting starts in the company box @phone", async ({ page }) => {
+  await page.goto("/#/jobs");
+  await page.getByRole("button", { name: "Paste a posting" }).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Company" })).toBeFocused();
+});
+
 test("the Jobs page and its windows fit their window @phone", async ({ page }) => {
   const spill = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await page.goto("/#/jobs");
