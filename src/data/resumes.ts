@@ -98,8 +98,8 @@ export async function resumeFor(db: Db, jobId: string): Promise<Resume | null> {
 
 /** Who a job's résumé is for, and how far its application is. */
 export async function resumeJob(db: Db, jobId: string) {
-  const [job] = await db.all<{ company: string; title: string; state: string }>(
-    `select j.company, j.title, coalesce(a.state, 'ready') as state
+  const [job] = await db.all<{ company: string; title: string; state: string; outside: number }>(
+    `select j.company, j.title, coalesce(a.state, 'ready') as state, coalesce(a.outside, 0) as outside
     from jobs j left join applications a on a.job_id = j.id where j.id = ?`,
     [jobId],
   );

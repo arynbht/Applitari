@@ -142,9 +142,14 @@ function ticked(places: ImportPlace[], isTicked: (name: string) => boolean): Imp
   });
 }
 
-function whyLeftOut({ numbers, words, long }: FoundResume["dropped"]): string[] {
-  const lines = (n: number) => `${capital(count(n))} ${n === 1 ? "line was" : "lines were"} left out because`;
+function whyLeftOut({ places, numbers, words, long }: FoundResume["dropped"]): string[] {
+  const leftOut = (n: number, one: string) =>
+    `${capital(count(n))} ${n === 1 ? `${one} was` : `${one}s were`} left out because`;
+  const lines = (n: number) => leftOut(n, "line");
   return [
+    places
+      ? `${leftOut(places, "place")} ${places === 1 ? "its name isn’t" : "their names aren’t"} in your résumé.`
+      : "",
     numbers ? `${lines(numbers)} ${numbers === 1 ? "its number isn’t" : "their numbers aren’t"} in your résumé.` : "",
     words ? `${lines(words)} ${words === 1 ? "it isn’t" : "they aren’t"} in your résumé’s own words.` : "",
     long

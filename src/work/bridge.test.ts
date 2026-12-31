@@ -47,6 +47,11 @@ async function approvedJob(
   await app.db.batch([
     insert("jobs", { id, url, company: "Tidewell", title: "Engineer", posting: "Engineer", found_at: at, ...more }),
     insert("resumes", { id: `${id}-resume`, job_id: id, created_at: at }),
+    {
+      sql: `insert into resume_lines (id, resume_id, fact_id, position, text)
+        select ?, ?, id, 1, text from facts where id = 'booking'`,
+      params: [`${id}-line`, `${id}-resume`],
+    },
     insert("applications", { job_id: id, resume_id: `${id}-resume` }),
   ]);
   await approve(app, id);

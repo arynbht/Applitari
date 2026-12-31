@@ -74,6 +74,26 @@ describe("new wording for a line", () => {
       expect(addsClaims(text, fact, [], ["Python", "AWS"]), text).toBe(true);
   });
 
+  test("reads a name with a version as that name, with or without a plus", () => {
+    for (const written of ["Python3", "Python3+", "Python 3.12", "Python3.12+"]) {
+      expect(addsClaims("Wrote Python", `Wrote ${written}`, [], ["Python"]), written).toBe(false);
+      expect(addsClaims(`Wrote ${written}`, "Wrote scripts 3.12 3", [], ["Python"]), written).toBe(true);
+    }
+  });
+
+  test("tells C, C++ and C# apart, with a version or without", () => {
+    const languages = ["C", "C++", "C#"];
+    for (const [had, written] of [
+      ["C", "C++"],
+      ["C++17+", "C"],
+      ["C#", "C"],
+      ["C3+", "C#"],
+    ])
+      expect(addsClaims(`Wrote ${written}`, `Wrote ${had}`, [], languages), `${had} ${written}`).toBe(true);
+    expect(addsClaims("Wrote C++", "Wrote C++17+", [], languages)).toBe(false);
+    expect(addsClaims("Wrote C", "Wrote C3+", [], languages)).toBe(false);
+  });
+
   test("is not caught by a skill that only sits inside a longer word", () => {
     expect(adds("Cut JavaScript load time")).toBe(false);
     expect(addsClaims("Wrote C++", "Wrote C++", [], known)).toBe(false);

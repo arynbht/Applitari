@@ -44,8 +44,8 @@ type ImportFact = ImportPlace["facts"][number];
 export interface FoundResume {
   person: ImportPerson;
   places: ImportPlace[];
-  /** How many facts were left out, by why. */
-  dropped: { numbers: number; words: number; long: number };
+  /** How many places were left out, and how many facts of the others, by why. */
+  dropped: { places: number; numbers: number; words: number; long: number };
 }
 
 /**
@@ -66,24 +66,34 @@ export async function readResume(native: Native, text: string): Promise<FoundRes
 
 function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume {
   const stated = new Set(numbersIn(resume));
-  const written = new Set(wordsIn(resume));
-  const dropped = { numbers: 0, words: 0, long: 0 };
+  const ownWords = new Set(wordsIn(resume));
+  const written = writtenIn(resume);
+  const years = new Set(plain(resume).match(/(?<!\d)\d{4}(?!\d)/g));
+  const named = places.filter((place) => written(place.name));
+  const dropped = { places: places.length - named.length, numbers: 0, words: 0, long: 0 };
 
   const keeps = ({ text }: ImportFact) => {
     if (!text) return false;
     if (text.length > LONGEST_FACT) dropped.long += 1;
     else if (numbersIn(text).some((n) => !stated.has(n))) dropped.numbers += 1;
-    else if (!mostlyIn(written, text)) dropped.words += 1;
+    else if (!mostlyIn(ownWords, text)) dropped.words += 1;
     else return true;
     return false;
   };
 
+  const dated = (date: string | null) => {
+    const month = yearAndMonth(date);
+    return month && years.has(month.slice(0, 4)) ? month : null;
+  };
+
   return {
     person: detailsIn(resume, person),
-    places: places.map((place) => ({
+    places: named.map((place) => ({
       ...place,
-      started: yearAndMonth(place.started),
-      ended: yearAndMonth(place.ended),
+      role: written(place.role),
+      town: written(place.town),
+      started: dated(place.started),
+      ended: dated(place.ended),
       facts: place.facts.filter(keeps).map((fact) => ({ text: fact.text, skills: skillsIn(fact) })),
     })),
     dropped,
@@ -116,10 +126,14 @@ function skillsIn({ text, skills }: ImportFact): string[] {
 
 const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 
-/** A name, address, number or link that isn't written in the résumé was made up, so it is left empty. */
-function detailsIn(resume: string, { name, email, phone, links }: ImportPerson): ImportPerson {
+/** Gives a detail back when the résumé has it. One it doesn't have was made up, so it comes back empty. */
+function writtenIn(resume: string): (detail: string) => string {
   const whole = plain(resume);
-  const written = (detail: string) => (whole.includes(plain(detail)) ? detail.trim() : "");
+  return (detail) => (whole.includes(plain(detail)) ? detail.trim() : "");
+}
+
+function detailsIn(resume: string, { name, email, phone, links }: ImportPerson): ImportPerson {
+  const written = writtenIn(resume);
   return {
     name: written(name),
     email: written(email),

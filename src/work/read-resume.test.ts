@@ -47,7 +47,7 @@ describe("reading a résumé", () => {
 
   test("gives back my places and facts as I wrote them", async () => {
     const places = [place([fact("Baked sourdough and rye bread for twelve local cafés.", ["Sourdough"])])];
-    expect(await read(places)).toEqual({ person, places, dropped: { numbers: 0, words: 0, long: 0 } });
+    expect(await read(places)).toEqual({ person, places, dropped: { places: 0, numbers: 0, words: 0, long: 0 } });
   });
 
   test("leaves out a fact with a number my résumé doesn't state, and says so", async () => {
@@ -60,7 +60,7 @@ describe("reading a résumé", () => {
     expect(found.places[0]!.facts.map((f) => f.text)).toEqual([
       "Baked sourdough and rye bread for twelve local cafés.",
     ]);
-    expect(found.dropped).toEqual({ numbers: 1, words: 0, long: 0 });
+    expect(found.dropped).toEqual({ places: 0, numbers: 1, words: 0, long: 0 });
   });
 
   test("leaves out a fact that isn't in my own words, and says so", async () => {
@@ -73,7 +73,7 @@ describe("reading a résumé", () => {
     expect(found.places[0]!.facts.map((f) => f.text)).toEqual([
       "Trained new starters on the deck oven and the mixing schedule.",
     ]);
-    expect(found.dropped).toEqual({ numbers: 0, words: 1, long: 0 });
+    expect(found.dropped).toEqual({ places: 0, numbers: 0, words: 1, long: 0 });
   });
 
   test.each([
@@ -93,7 +93,7 @@ describe("reading a résumé", () => {
     const long = "Baked sourdough and rye bread. ".repeat(30);
     const found = await read([place([fact(long), fact(""), fact("Kept allergen records with Excel.")])]);
     expect(found.places[0]!.facts.map((f) => f.text)).toEqual(["Kept allergen records with Excel."]);
-    expect(found.dropped).toEqual({ numbers: 0, words: 0, long: 1 });
+    expect(found.dropped).toEqual({ places: 0, numbers: 0, words: 0, long: 1 });
   });
 
   test("compares short words too when a fact has no long ones", async () => {
@@ -124,6 +124,44 @@ describe("reading a résumé", () => {
       phone: "",
       links: [{ label: "Code", url: "https://code.example/robin" }],
     });
+  });
+
+  test("leaves empty a role or town my résumé doesn't have", async () => {
+    const found = await read([place([], { role: "Head Chef", town: "Bristol" })]);
+    expect(found.places[0]).toMatchObject({ role: "", town: "" });
+  });
+
+  test("leaves out a start or end whose year my résumé doesn't have", async () => {
+    const found = await read([
+      place([], { started: "2019-03", ended: "2021-06" }),
+      place([], { started: "2021-03", ended: "2023-01" }),
+    ]);
+    expect(found.places.map((p) => [p.started, p.ended])).toEqual([
+      [null, "2021-06"],
+      ["2021-03", null],
+    ]);
+  });
+
+  test("keeps a year written against its month with a dot, but not one inside a longer number", async () => {
+    native.answers = [{ person, places: [place([], { started: "2018-04", ended: "1990-01" })] }];
+    const found = await readResume(native, "Larkspur Bakery, 04.2018 to now. Call 5551990.");
+    expect(found.places[0]).toMatchObject({ started: "2018-04", ended: null });
+  });
+
+  test("leaves out a place my résumé doesn't name, with its facts, and says how many", async () => {
+    const found = await read([
+      place([fact("Kept allergen records with Excel.")]),
+      place([fact("Baked 400 loaves."), fact("Kept allergen records with Excel.")], { name: "Corner Cafe" }),
+    ]);
+    expect(found.places.map((p) => p.name)).toEqual(["Larkspur Bakery"]);
+    expect(found.dropped).toEqual({ places: 1, numbers: 0, words: 0, long: 0 });
+  });
+
+  test("doesn't mind case, spacing or how a letter is encoded", async () => {
+    const places = [place([], { name: "ACME  Corp", role: "ｂａｋｅｒ", town: "Saint\n\u00c9tienne" })];
+    native.answers = [{ person, places }];
+    const found = await readResume(native, "Acme Corp, Baker, Saint E\u0301tienne, March 2021 to now");
+    expect(found.places).toEqual(places);
   });
 
   test("says what to do when there is nothing to read, without using up a question", async () => {

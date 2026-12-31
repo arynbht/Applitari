@@ -7,6 +7,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { answersFor, approve, markSent } from "@/data/applications";
 import { insert } from "@/data/db";
 import { resumeFor } from "@/data/resumes";
+import { addSentYourself } from "@/data/sheet";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
 import { ResumeScreen } from "./resume-screen";
@@ -226,6 +227,22 @@ describe("before there is one, and after my yes", () => {
     const saved = await native.db.all("select key from saved_answers");
     expect(saved.length).toBeGreaterThan(0);
     expect(await answersFor(native, "new")).toHaveLength(saved.length);
+  });
+
+  test("says a job I applied to myself was sent outside Applitari, and offers no résumé", async () => {
+    const id = await addSentYourself(native, {
+      company: "Larkfield",
+      title: "Engineer",
+      sentOn: "2026-12-01",
+      url: "",
+      place: "",
+      pay: "",
+      posting: "",
+    });
+    show(id);
+    expect(await screen.findByText(/You sent this one outside Applitari/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See the job" }).getAttribute("href")).toBe(`#/jobs/${id}`);
+    expect(screen.queryByRole("button", { name: "Make the résumé" })).toBeNull();
   });
 
   test("says so when the job isn't there", async () => {
