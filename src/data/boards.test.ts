@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import type { Posting } from "@/domain/posting";
-import { addBoard, saveFound, type Board } from "./boards";
+import { addBoard, followedBoards, savedRules, saveFound, saveRules, stopFollowing, type Board } from "./boards";
 import { insert, update } from "./db";
 
 let app: FakeNative;
@@ -90,5 +90,26 @@ describe("jobs found on a board", () => {
 
   test("follow one board once", async () => {
     expect(await addBoard(app, { kind: "lever", token: "tidewell", company: "Again" })).toEqual(board);
+  });
+});
+
+describe("following and rules", () => {
+  test("lists what I follow, with when it was checked and what went wrong", async () => {
+    expect(await followedBoards(app.db)).toEqual([expect.objectContaining({ checkedAt: null, problem: null })]);
+    await app.db.batch([update("boards", { checked_at: "then", problem: "No answer." }, { id: board.id })]);
+    expect(await followedBoards(app.db)).toEqual([{ ...board, checkedAt: "then", problem: "No answer." }]);
+  });
+
+  test("stopping keeps the jobs", async () => {
+    await save("a");
+    await stopFollowing(app, board.id);
+    expect(await followedBoards(app.db)).toEqual([]);
+    expect(await open()).toEqual(["a"]);
+  });
+
+  test("keeps the rules I save", async () => {
+    const rules = { titles: ["engineer"], places: [], remote: false, minPay: 100000, avoid: ["Acme"] };
+    await saveRules(app, rules);
+    expect(await savedRules(app.db)).toEqual(rules);
   });
 });

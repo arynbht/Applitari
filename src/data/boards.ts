@@ -23,6 +23,26 @@ export async function addBoard({ db, now }: Native, board: Omit<Board, "id">): P
   return followed!;
 }
 
+export interface FollowedBoard extends Board {
+  checkedAt: string | null;
+  problem: string | null;
+}
+
+export function followedBoards(db: Db): Promise<FollowedBoard[]> {
+  return db.all<FollowedBoard>(
+    "select id, kind, token, company, checked_at as checkedAt, problem from boards order by company, id",
+  );
+}
+
+/** The jobs already found stay. */
+export function stopFollowing({ db }: Native, boardId: string): Promise<void> {
+  return db.batch([{ sql: "delete from boards where id = ?", params: [boardId] }]);
+}
+
+export function saveRules({ db }: Native, rules: Rules): Promise<void> {
+  return db.batch([update("settings", { value: JSON.stringify(rules) }, { key: "rules" })]);
+}
+
 export async function savedRules(db: Db): Promise<Rules> {
   const [row] = await db.all<{ value: string }>("select value from settings where key = 'rules'");
   return JSON.parse(row!.value) as Rules;
