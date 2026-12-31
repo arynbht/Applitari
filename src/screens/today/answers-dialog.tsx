@@ -43,7 +43,13 @@ export function AnswersDialog({ jobId, approved, answering, onClose }: Props) {
   const load = useCallback((n: Native) => answersToRead(n.db, jobId), [jobId]);
   const { data: answers, problem } = useLoad(load);
   /** The key of the answer being changed, or "" for one more question. A key is never empty. */
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpenOnly] = useState<string | null>(null);
+  const { forget } = answering;
+  /** What went wrong belongs to the form it happened in, so it goes with that form. */
+  const setOpen = (key: string | null) => {
+    forget();
+    setOpenOnly(key);
+  };
   const add = approved ? null : open === "" ? (
     <NewAnswer jobId={jobId} answering={answering} onDone={() => setOpen(null)} />
   ) : (
@@ -106,7 +112,7 @@ function Row({ jobId, answer, approved, changing, setChanging, answering }: RowP
       <h3 id={id}>{answer.question}</h3>
       {changing ? (
         <form className={styles.form} onSubmit={(e) => void save(e)}>
-          <TextArea label="Your answer" name="answer" defaultValue={answer.answer} rows={5} required />
+          <TextArea label="Your answer" name="answer" defaultValue={answer.answer} rows={5} required autoFocus />
           <Problem>{answering.problem}</Problem>
           <div className={styles.buttons}>
             <Button look="main" type="submit" disabled={answering.busy}>
@@ -164,8 +170,14 @@ function NewAnswer({ jobId, answering, onDone }: { jobId: string; answering: Ans
 
   return (
     <form className={styles.form} onSubmit={(e) => void save(e)}>
-      <TextField label="Their question" name="question" required />
-      <TextArea label="Your answer" name="answer" rows={4} hint="Leave it empty to have it drafted." />
+      <TextField label="Their question" name="question" required autoFocus readOnly={answering.busy} />
+      <TextArea
+        label="Your answer"
+        name="answer"
+        rows={4}
+        hint="Leave it empty to have it drafted."
+        readOnly={answering.busy}
+      />
       <Problem>{answering.problem}</Problem>
       <div className={styles.buttons}>
         <Button look="main" type="submit" disabled={answering.busy}>

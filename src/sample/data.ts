@@ -156,7 +156,7 @@ export const PLACES: SamplePlace[] = [
   },
 ];
 
-interface SampleJob {
+export interface SampleJob {
   id: string;
   company: string;
   title: string;
@@ -361,6 +361,54 @@ export const JOBS: SampleJob[] = [
     asks,
     intro: `${company} is hiring.`,
   })),
+];
+
+type Reply = "interview" | "rejected";
+type SentSample = { job: SampleJob; sentOn: string; reply?: Reply };
+
+const sent = (
+  sentOn: string,
+  [id, company, title, place]: [string, string, string, string],
+  asks: SampleJob["asks"],
+  reply?: Reply,
+): SentSample => ({
+  job: { id, company, title, place, pay: [110_000, 130_000], intro: `${company} is hiring in ${place}.`, asks },
+  sentOn,
+  reply,
+});
+
+const FAST: SampleJob["asks"][number] = ["Make slow pages fast", "Make slow pages fast", "timetable", "PostgreSQL"];
+const OFFLINE: SampleJob["asks"][number] = [
+  "Apps that work with no signal",
+  "Apps that work with no signal",
+  "stock",
+  "React",
+];
+const ALOUD: SampleJob["asks"][number] = [
+  "Pages a screen reader can use",
+  "Pages a screen reader can use",
+  "aloud",
+  "TypeScript",
+];
+const PYTHON: SampleJob["asks"][number] = ["Python services", "Python services", "tides", "Python"];
+
+/** Applications that went out before the sample's Wednesday. */
+export const SENT_JOBS: SentSample[] = [
+  sent("2026-12-07", ["penrose", "Penrose Ferries", "Backend engineer", "Portland, Maine"], [FAST, PYTHON]),
+  sent(
+    "2026-12-02",
+    ["fennick", "Fennick Health", "Web engineer", "Remote in the US"],
+    [OFFLINE, ALOUD, PYTHON],
+    "interview",
+  ),
+  sent("2026-11-26", ["osier", "Osier Library Trust", "Full-stack developer", "Providence"], [ALOUD, FAST]),
+  sent(
+    "2026-11-20",
+    ["brae", "Brae Water", "Software engineer", "Remote in the US"],
+    [OFFLINE, ALOUD, PYTHON, FAST],
+    "interview",
+  ),
+  sent("2026-11-18", ["quill", "Quill and Harbor", "Backend engineer", "Boston"], [FAST], "rejected"),
 ];
 
 export const SAVED_ANSWERS: [key: string, question: string, answer: string][] = [

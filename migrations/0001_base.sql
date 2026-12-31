@@ -365,6 +365,37 @@ begin
     and job_id in (select job_id from applications where state = 'ready');
 end;
 
+-- The rest of what a résumé says about a place, a fact's skills and the person is read when the file
+-- is made, so changing any of it takes back a yes that hasn't gone out.
+create trigger places_change_takes_back after update on places
+when (new.kind, new.name, new.role, new.town, new.started, new.ended)
+  is not (old.kind, old.name, old.role, old.town, old.started, old.ended)
+begin
+  update applications set state = 'ready', approved_at = null
+  where state in ('approved', 'filled')
+    and job_id in (select l.job_id from leaning_on l join facts f on f.id = l.fact_id where f.place_id = new.id);
+end;
+
+create trigger skills_added_take_back after insert on fact_skills
+begin
+  update applications set state = 'ready', approved_at = null
+  where state in ('approved', 'filled') and job_id in (select job_id from leaning_on where fact_id = new.fact_id);
+end;
+
+create trigger skills_removed_take_back after delete on fact_skills
+begin
+  update applications set state = 'ready', approved_at = null
+  where state in ('approved', 'filled') and job_id in (select job_id from leaning_on where fact_id = old.fact_id);
+end;
+
+create trigger person_change_takes_back after update on person
+when (new.name, new.headline, new.email, new.phone, new.place, new.links)
+  is not (old.name, old.headline, old.email, old.phone, old.place, old.links)
+begin
+  update applications set state = 'ready', approved_at = null
+  where state in ('approved', 'filled');
+end;
+
 -- Learning ------------------------------------------------------------------------------------
 
 -- Only things that were looked up and found are kept, so checked_at can't be empty.

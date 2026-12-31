@@ -1,0 +1,82 @@
+/* Across both columns of the band it sits in. */
+.part {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  min-height: 62px;
+  margin-bottom: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+
+.job {
+  display: grid;
+  align-content: center;
+  min-width: min(240px, 100%);
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.job b {
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.job:hover b {
+  text-decoration: underline;
+}
+
+.sub {
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.reply {
+  font-size: 14px;
+}
+
+.choices,
+.quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+}
+
+.choices {
+  margin-left: auto;
+}
+
+.choices button,
+.quiet button {
+  min-height: 44px;
+}
+
+.row > [role="alert"] {
+  flex-basis: 100%;
+}
+
+.today {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 680;
+}
+
+.body {
+  display: grid;
+  gap: 14px;
+}
+
+.body button {
+  justify-self: start;
+}

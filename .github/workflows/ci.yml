@@ -37,7 +37,7 @@ jobs:
     # converted_to_draft only cancels the run in progress.
     if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.action != 'converted_to_draft')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -94,3 +94,11 @@ jobs:
       - name: build
         if: steps.scope.outputs.docs != 'true'
         run: pnpm run build
+      - name: dead code
+        if: steps.scope.outputs.docs != 'true'
+        run: pnpm run deadcode
+      - name: browser tests
+        if: steps.scope.outputs.docs != 'true'
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run e2e

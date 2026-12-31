@@ -6,7 +6,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { build } from "vite";
+import { build, createServer as createVite } from "vite";
 
 const EXTENSION = join(import.meta.dirname, "../extension");
 const KEY = "a-key-for-testing";
@@ -26,7 +26,7 @@ const PERSON = {
 let context: BrowserContext;
 let door: Server;
 let heard: Question[];
-let reply: (question: Question) => Reply;
+let reply: (question: Question) => Reply | Promise<Reply>;
 let answers: Record<string, string>;
 
 async function form(name: "greenhouse" | "ashby") {
@@ -44,14 +44,15 @@ test.beforeAll(async () => {
   door = createServer((request, response) => {
     let body = "";
     request.on("data", (piece) => (body += piece));
-    request.on("end", () => {
+    const answer = async () => {
       const from = request.headers.origin ?? "";
       if (request.headers["x-vocatari-key"] !== KEY || !from.startsWith("chrome-extension://"))
         return response.writeHead(403).end();
       const question = JSON.parse(body) as Question;
       heard.push(question);
-      response.end(JSON.stringify(reply(question)));
-    });
+      response.end(JSON.stringify(await reply(question)));
+    };
+    request.on("end", () => void answer());
   });
   // The extension knows one port, which the app or another checkout's tests may hold for a while.
   await expect(async () => {
@@ -230,4 +231,46 @@ test("does nothing on a site it wasn't made for, and says when the key is wrong"
 
   const [, other] = await open("https://boards.greenhouse.io/tidewell/jobs/1", "wrong");
   await expect(other.getByRole("heading", { level: 1 })).toHaveText("Connect to Vocatari");
+});
+
+test("the app itself answers the extension: nothing before the yes, then the approved résumé and answers", async () => {
+  const vite = await createVite({
+    server: { middlewareMode: true },
+    appType: "custom",
+    logLevel: "error",
+    optimizeDeps: { noDiscovery: true },
+  });
+  const load = <T>(path: string) => vite.ssrLoadModule(path) as Promise<T>;
+  const { fakeNative } = await load<typeof import("../test/native")>("/test/native.ts");
+  const { fillSample } = await load<typeof import("../src/sample/fill")>("/src/sample/fill.ts");
+  const { approve } = await load<typeof import("../src/data/applications")>("/src/data/applications.ts");
+  const { answerExtension } = await load<typeof import("../src/work/bridge")>("/src/work/bridge.ts");
+  const { makePdf } = await load<typeof import("../src/screens/resume/download")>("/src/screens/resume/download.ts");
+  const app = await fakeNative();
+  await fillSample(app.db);
+  const address = "https://boards.greenhouse.io/tidewell/jobs/1";
+  await app.db.batch([{ sql: "update jobs set url = ? where id = 'tidewell'", params: [address] }]);
+  reply = (question) => answerExtension(app, makePdf, question) as Promise<Reply>;
+  const state = async () =>
+    (await app.db.all<{ state: string }>("select state from applications where job_id = 'tidewell'"))[0]!.state;
+
+  const [, early] = await open(address);
+  await expect(early.getByRole("heading", { level: 1 })).toHaveText("Waiting for your yes");
+  expect(await state()).toBe("ready");
+
+  await approve(app, "tidewell");
+  const [page, panel] = await open(address);
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await panel.getByLabel("Can you be on call one week in eight?").fill("Yes");
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Over to you");
+  expect(await state()).toBe("filled");
+
+  const sent = await submit(page);
+  expect(sent).toMatchObject({ first: "Ines", last: "Calder", authorized: "Yes", shift: "Yes" });
+  expect(sent).toHaveProperty("resume", expect.stringMatching(/^Ines Calder, Tidewell Energy\.pdf, \d{5,} bytes$/));
+  await panel.getByRole("button", { name: "I sent it" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Written down as sent");
+  expect(await state()).toBe("sent");
+  await vite.close();
 });

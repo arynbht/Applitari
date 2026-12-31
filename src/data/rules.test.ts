@@ -5,6 +5,7 @@ import { claimsIn, numbersIn } from "@/domain/numbers";
 import { fillSample } from "@/sample/fill";
 import { approve, markSent, takeBack } from "./applications";
 import { insert, update, type Db } from "./db";
+import { allPlaces, saveFact } from "./facts";
 
 /** The promises in migrations/0001_base.sql, attacked. */
 
@@ -149,6 +150,30 @@ describe("nothing goes out before a yes", () => {
     expect(await db.all("select id from resume_lines where fact_id = 'timetable'")).toEqual([
       { id: "palmetto-resume-timetable" },
     ]);
+  });
+
+  test.each([
+    ["the employer's name", update("places", { name: "Halden" }, { id: "halden" })],
+    ["a date", update("places", { started: "2020-01" }, { id: "halden" })],
+    ["a skill added", insert("fact_skills", { fact_id: "timetable", skill: "Go" })],
+    ["a skill taken off", { sql: "delete from fact_skills where fact_id = 'timetable'", params: [] }],
+    ["my own details", update("person", { phone: "555 0111" }, { id: 1 })],
+  ])("changing %s takes a yes back, because the résumé says it, but not once it was sent", async (_what, change) => {
+    await approve(app, "tidewell");
+    await approve(app, "palmetto");
+    await markSent(app, "palmetto");
+    await db.batch([change]);
+    expect(await state()).toBe("ready");
+    expect(await one("select state from applications where job_id = 'palmetto'")).toBe("sent");
+  });
+
+  test("saving a fact or a place as it was leaves the yes alone", async () => {
+    await approve(app, "tidewell");
+    const place = (await allPlaces(db)).find((p) => p.id === "halden")!;
+    const fact = place.facts.find((f) => f.id === "timetable")!;
+    await saveFact(app, { id: fact.id, placeId: place.id, text: fact.text, skills: fact.skills });
+    await db.batch([update("places", { name: place.name }, { id: place.id })]);
+    expect(await state()).toBe("approved");
   });
 
   test.each([{ text: "Made timetables load faster." }, { retired_at: "now" }])(

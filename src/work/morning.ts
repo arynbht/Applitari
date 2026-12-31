@@ -12,6 +12,7 @@ import { readPosting } from "./read-posting";
 const STARTS_AT_HOUR = 6;
 const MOST_READ = 10;
 const MOST_PREPARED = 5;
+const TRY_AGAIN_MS = 60 * 60 * 1000;
 const KEY = "last_morning";
 
 /** What the last look did. */
@@ -22,6 +23,8 @@ export interface Morning {
   read: number;
   prepared: number;
   problems: string[];
+  /** No board could be reached, so the same day tries again. */
+  unreached?: boolean;
 }
 
 export async function lastMorning(db: Db): Promise<Morning | null> {
@@ -41,15 +44,29 @@ function keep({ db }: Native, done: Morning): Promise<void> {
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/** Notes what went wrong. One cause, such as no connection, stops everything and is said once. */
+function noteIn(done: Morning) {
+  const causes = new Set<string>();
+  return (company: string, error: unknown) => {
+    if (!causes.has(said(error))) done.problems.push(`${company}: ${said(error)}`);
+    causes.add(said(error));
+  };
+}
+
 async function checkBoards(native: Native, done: Morning, saved: () => Promise<void>) {
-  for (const board of await followedBoards(native.db)) {
+  const note = noteIn(done);
+  const boards = await followedBoards(native.db);
+  let failed = 0;
+  for (const board of boards) {
     try {
       const { added, closed } = await checkBoard(native, board);
       done.found += added;
       done.closed += closed;
     } catch (error) {
-      done.problems.push(`${board.company}: ${said(error)}`);
+      note(board.company, error);
+      failed += 1;
     }
+    if (failed === boards.length) done.unreached = true;
     await saved();
   }
 }
@@ -70,6 +87,12 @@ async function jobsToRead(db: Db): Promise<UnreadJob[]> {
     .slice(0, MOST_READ);
 }
 
+/** Ten postings take minutes, and the person may have read or skipped one meanwhile. */
+async function stillUnread(db: Db, id: string): Promise<boolean> {
+  const rows = await db.all("select 1 from jobs where id = ? and read_at is null and skipped_at is null", [id]);
+  return rows.length > 0;
+}
+
 /** Whether Claude has done the day's share, counted the way `ask` counts it. */
 async function limitReached({ db, now }: Native): Promise<boolean> {
   const [row] = await db.all<{ reached: number }>(
@@ -81,16 +104,15 @@ async function limitReached({ db, now }: Native): Promise<boolean> {
 }
 
 async function readNewJobs(native: Native, done: Morning, saved: () => Promise<void>) {
-  // One cause, such as Claude Code not being there, fails every posting. It is said once.
-  const causes = new Set<string>();
+  const note = noteIn(done);
   for (const job of await jobsToRead(native.db)) {
     if (await limitReached(native)) return;
+    if (!(await stillUnread(native.db, job.id))) continue;
     try {
       await readPosting(native, job.id);
       done.read += 1;
     } catch (error) {
-      if (!causes.has(said(error))) done.problems.push(`${job.company}: ${said(error)}`);
-      causes.add(said(error));
+      note(job.company, error);
     }
     await saved();
   }
@@ -153,11 +175,13 @@ async function isDue({ db, now }: Native): Promise<boolean> {
   sixToday.setHours(STARTS_AT_HOUR, 0, 0, 0);
   if (now() < sixToday) return false;
   const last = await lastMorning(db);
-  return !last || new Date(last.when) < sixToday;
+  if (!last || new Date(last.when) < sixToday) return true;
+  return last.unreached === true && now().getTime() - new Date(last.when).getTime() >= TRY_AGAIN_MS;
 }
 
 /**
- * The once-a-day look, at the first call after six. It never approves, sends or skips anything.
+ * The once-a-day look, at the first call after six, and hourly while no board can be
+ * reached. It never approves, sends or skips anything.
  * Says whether it looked.
  */
 export async function morning(native: Native, changed?: () => void): Promise<boolean> {

@@ -1,6 +1,6 @@
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import { memoryDb } from "@/data/memory";
-import { fillSample, SAMPLE_NOW } from "@/sample/fill";
+import { fillSample, fillSent, SAMPLE_NOW } from "@/sample/fill";
 import type { Native } from "./native";
 
 const onlyInstalled = async (): Promise<never> => {
@@ -11,6 +11,7 @@ const onlyInstalled = async (): Promise<never> => {
 export async function sampleNative(): Promise<Native> {
   const db = await memoryDb(() => wasm);
   await fillSample(db);
+  await fillSent(db);
   return {
     sample: true,
     db,

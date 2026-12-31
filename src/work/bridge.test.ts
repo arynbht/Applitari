@@ -163,6 +163,9 @@ describe("matching an address", () => {
 
   test.each([
     "https://boards.greenhouse.io/tidewell/jobs/124",
+    "https://boards.eu.greenhouse.io/tidewell/jobs/123",
+    "https://job-boards.eu.greenhouse.io/embed/job_app?for=tidewell&token=123",
+    "https://forms.greenhouse.io/embed/job_app?for=tidewell&token=123",
     "https://boards.greenhouse.io/kestrel/jobs/123",
     "https://boards.greenhouse.io/embed/job_app?for=tidewell&token=124",
     "https://boards.greenhouse.io/embed/job_app?token=123",

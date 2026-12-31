@@ -39,18 +39,27 @@ const JOBS = `
   select j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax, p.state
   from jobs j left join applications p on p.job_id = j.id`;
 
-/** The jobs worth today's hour: read, still open, not yet sent, best fit first. */
-export async function todaysJobs(db: Db, most = 5): Promise<Job[]> {
+/**
+ * The jobs worth today's hour: read, still open, not yet sent, best fit first. The one the person
+ * has open keeps its place among them, so nothing swaps it from under their pointer.
+ */
+export async function todaysJobs(db: Db, most = 5, open: string | null = null): Promise<Job[]> {
   const jobs = await db.all<Omit<Job, "asks">>(`${JOBS}
     where j.read_at is not null and j.closed_at is null and j.skipped_at is null
       and coalesce(p.state, 'ready') in ('ready', 'approved', 'filled')
       and exists (select 1 from asks a where a.job_id = j.id)
     order by j.found_at desc, j.id`);
   const asks = await db.all<Ask>(`${ASKS} order by a.position`);
-  return jobs
+  const best = jobs
     .map((job) => ({ ...job, asks: asks.filter((a) => a.jobId === job.id) }))
-    .sort((a, b) => fit(b.asks.map((x) => x.standing)) - fit(a.asks.map((x) => x.standing)))
-    .slice(0, most);
+    .sort((a, b) => fit(b.asks.map((x) => x.standing)) - fit(a.asks.map((x) => x.standing)));
+  const pushedOut = best.slice(most).filter((job) => job.id === open);
+  return [...best.slice(0, most - pushedOut.length), ...pushedOut];
+}
+
+/** Whether the person has put in any proof yet. Nothing else works before that. */
+export async function hasProof(db: Db): Promise<boolean> {
+  return (await db.all("select 1 from facts where retired_at is null limit 1")).length > 0;
 }
 
 export interface Gap {

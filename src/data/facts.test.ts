@@ -79,7 +79,7 @@ describe("changing what I can claim", () => {
   test("takes my approval back when the words it leaned on change", async () => {
     await approve(app, "tidewell");
     const same = (await fact("timetable"))?.text ?? "";
-    await saveFact(app, { id: "timetable", placeId: "halden", text: same, skills: ["Redis"] });
+    await saveFact(app, { id: "timetable", placeId: "halden", text: same, skills: ["PostgreSQL", "Redis"] });
     expect(await state()).toBe("approved");
 
     await saveFact(app, { id: "timetable", placeId: "halden", text: "Made timetables load faster.", skills: [] });

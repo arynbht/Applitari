@@ -1,4 +1,4 @@
-import { tally, type Standing } from "@/domain/standing";
+import { fit, tally, type Standing } from "@/domain/standing";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db, type Statement } from "./db";
 import type { Ask, Job } from "./today";
@@ -50,20 +50,25 @@ export interface ListedJob extends Omit<Job, "asks"> {
   listed: number;
 }
 
-/** Every open job, newest first, with how its asks stand. */
+/**
+ * Every open job with how its asks stand: newest first, and the best match first among
+ * those that came in together.
+ */
 export async function listJobs(db: Db): Promise<ListedJob[]> {
-  const jobs = await db.all<Omit<ListedJob, "standings" | "counts">>(
+  const jobs = await db.all<Omit<ListedJob, "standings" | "counts"> & { found: string }>(
     `select ${JOB_COLUMNS}, j.read_at is not null as read, j.skipped_at is not null as skipped,
-      j.source_id is not null as listed
+      j.source_id is not null as listed, j.found_at as found
     from ${JOBS_AND_APPLICATIONS} where j.closed_at is null order by j.found_at desc, j.id`,
   );
   const asks = await db.all<{ jobId: string; standing: Standing }>(
     "select s.job_id as jobId, s.standing from ask_standing s join asks a on a.id = s.ask_id order by a.position",
   );
-  return jobs.map((job) => {
-    const standings = asks.filter((a) => a.jobId === job.id).map((a) => a.standing);
-    return { ...job, standings, counts: tally(standings) };
-  });
+  return jobs
+    .map((job) => {
+      const standings = asks.filter((a) => a.jobId === job.id).map((a) => a.standing);
+      return { ...job, standings, counts: tally(standings) };
+    })
+    .sort((a, b) => b.found.localeCompare(a.found) || fit(b.standings) - fit(a.standings));
 }
 
 interface Pasted {

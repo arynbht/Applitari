@@ -96,8 +96,8 @@ export async function savePlace({ db, now }: Native, { id, ...place }: PlaceDraf
 }
 
 /**
- * Adds a fact, or changes the one with this id, words and skills together. When the words change,
- * the database takes back any approval that leaned on the old ones.
+ * Adds a fact, or changes the one with this id, words and skills together. When either
+ * changes, the database takes back any approval that leaned on the old ones.
  */
 export async function saveFact(
   { db, now }: Native,
@@ -109,12 +109,21 @@ export async function saveFact(
   if (skills.some((s) => s.length > 60))
     throw new Error("Keep each skill to 60 characters or fewer, with commas between them.");
   const id = draft.id ?? newId();
+  const before = await db.all<{ skill: string }>("select skill from fact_skills where fact_id = ? order by rowid", [
+    id,
+  ]);
+  const sameSkills = JSON.stringify(before.map((b) => b.skill)) === JSON.stringify(skills);
   await db.batch([
     draft.id
       ? update("facts", { text }, { id })
       : insert("facts", { id, place_id: draft.placeId, text, created_at: now().toISOString() }),
-    { sql: "delete from fact_skills where fact_id = ?", params: [id] },
-    ...skills.map((skill) => insert("fact_skills", { fact_id: id, skill })),
+    // Writing the same skills again would take back approvals for nothing.
+    ...(sameSkills
+      ? []
+      : [
+          { sql: "delete from fact_skills where fact_id = ?", params: [id] },
+          ...skills.map((skill) => insert("fact_skills", { fact_id: id, skill })),
+        ]),
   ]);
 }
 

@@ -25,8 +25,9 @@ async function started() {
   });
   await followBoard(native, "boards.greenhouse.io/tidewell");
   const changed = vi.fn();
-  const stop = startBackground(native, makePdf, changed);
-  return { native, heard, stopped, changed, stop, looks: () => looks };
+  const failed = vi.fn();
+  const stop = startBackground(native, makePdf, changed, failed);
+  return { native, heard, stopped, changed, failed, stop, looks: () => looks };
 }
 
 describe("what runs by itself", () => {
@@ -51,6 +52,13 @@ describe("what runs by itself", () => {
     heard.tick!();
     await moment();
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  test("says so when the morning can't keep what it did", async () => {
+    const { native, heard, failed } = await started();
+    await native.db.batch([{ sql: "drop table settings", params: [] }]);
+    heard.tick!();
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
   });
 
   test("answers the extension and then says things changed", async () => {

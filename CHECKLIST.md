@@ -12,7 +12,7 @@ What must stay true for this repo. `[x]` passed when it was last run, `[ ]` is s
 ## cicd
 
 - [x] CI runs secrets, code and package scans, lint, types, tests and the build on every PR · stage: foundation · check: `.github/workflows/ci.yml`
-- [ ] CI builds the Windows and Mac installers · stage: hardening · check: none yet
+- [x] CI builds the Windows and Mac installers · stage: hardening · check: `.github/workflows/installers.yml`
 
 ## cloud
 
@@ -37,7 +37,7 @@ What must stay true for this repo. `[x]` passed when it was last run, `[ ]` is s
 
 ## legal
 
-- [ ] a person can export and delete everything about them · stage: live · check: none yet
+- [x] a person can export and delete everything about them · stage: live · check: `src/data/settings.test.ts`
 
 ## observability
 

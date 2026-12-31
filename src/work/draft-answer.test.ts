@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
-import { prepareAnswers } from "@/data/answers";
+import { addAnswer, prepareAnswers } from "@/data/answers";
 import { answersFor, approve } from "@/data/applications";
 import { retireFact } from "@/data/facts";
 import { fillSample } from "@/sample/fill";
@@ -27,6 +27,14 @@ test("asks Sonnet for at most 120 words, with the posting and question marked as
   expect(asked!.prompt).toMatch(/<from-a-stranger>\n[^]* at [^]*\n<\/from-a-stranger>/);
   expect(asked!.prompt).toContain(`<from-a-stranger>\n${QUESTION}\n</from-a-stranger>`);
   expect(asked!.prompt).toContain('"id":"timetable"');
+});
+
+test("never writes over an answer in my own words", async () => {
+  app.answers = [good];
+  await addAnswer(app, "tidewell", QUESTION, "The queues.");
+  await expect(draftAnswer(app, "tidewell", QUESTION)).rejects.toThrow("your own words");
+  expect(app.asked).toEqual([]);
+  expect((await drafted())?.answer).toBe("The queues.");
 });
 
 test("saves the draft with the facts it leans on", async () => {

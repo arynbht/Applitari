@@ -10,7 +10,7 @@ const SYSTEM =
   "You write a short study guide that takes one person from not having a skill to being able to show it. " +
   "Name only things you are sure exist: up to three books, each with its title, author and ISBN; up to " +
   "three courses or official tutorials, each with its title, maker, https link and whether it is free; " +
-  "a small project that builds on what this person's facts say they have done; steps over two to four " +
+  "a small project that builds on what this person's facts say they have done, in at most three short sentences; one-sentence steps over two to four " +
   "weeks, each to read, practise or make something; and five to ten review questions with their answers. " +
   "A step that reads or practises says which one book or course it uses, in uses: book1 is the first " +
   "book and course1 the first course. A step that makes something may leave uses null. Name no book, " +

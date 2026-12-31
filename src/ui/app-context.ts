@@ -16,7 +16,7 @@ export function useApp(): App {
   return app;
 }
 
-const sentence = (error: unknown) =>
+export const sentence = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Nothing was changed.";
 
 /**
@@ -64,5 +64,6 @@ export function useAct() {
     },
     [native, changed],
   );
-  return { run, busy, problem };
+  const forget = useCallback(() => setProblem(null), []);
+  return { run, busy, problem, forget };
 }

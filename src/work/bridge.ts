@@ -15,24 +15,32 @@ const question = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("sent"), jobId }),
 ]);
 
-const BOARD_HOSTS: Partial<Record<string, BoardKind>> = {
+/** Greenhouse keeps its European boards apart, so one name there is another company here. */
+const EUROPE = "greenhouse in Europe";
+type Site = BoardKind | typeof EUROPE;
+
+const BOARD_HOSTS: Partial<Record<string, Site>> = {
+  "boards.eu.greenhouse.io": EUROPE,
+  "job-boards.eu.greenhouse.io": EUROPE,
   "boards.greenhouse.io": "greenhouse",
   "job-boards.greenhouse.io": "greenhouse",
   "jobs.lever.co": "lever",
   "jobs.ashbyhq.com": "ashby",
 };
 
-const POSTING_PATHS: Record<BoardKind, RegExp> = {
-  greenhouse: /^\/([^/]+)\/jobs\/([^/]+)$/,
+const GREENHOUSE_PATH = /^\/([^/]+)\/jobs\/([^/]+)$/;
+const POSTING_PATHS: Record<Site, RegExp> = {
+  greenhouse: GREENHOUSE_PATH,
+  [EUROPE]: GREENHOUSE_PATH,
   lever: /^\/([^/]+)\/([^/]+)$/,
   ashby: /^\/([^/]+)\/([^/]+)$/,
 };
 
-const boardPosting = (kind: BoardKind, token: string, id: string) => `${kind} ${token.toLowerCase()} ${id}`;
+const boardPosting = (kind: Site, token: string, id: string) => `${kind} ${token.toLowerCase()} ${id}`;
 
 /** The posting an address on a job board leads to. Greenhouse's frame names it in the query. */
-function postingAt(kind: BoardKind, url: URL, path: string): string | null {
-  const embedded = kind === "greenhouse" && path === "/embed/job_app";
+function postingAt(kind: Site, url: URL, path: string): string | null {
+  const embedded = (kind === "greenhouse" || kind === EUROPE) && path === "/embed/job_app";
   const [, token, id] = embedded
     ? [path, url.searchParams.get("for"), url.searchParams.get("token")]
     : (POSTING_PATHS[kind].exec(path) ?? []);
@@ -49,6 +57,8 @@ function addressOf(link: string): string | null {
   const path = url.pathname.replace(/\/+$/, "").replace(/\/(apply|application)$/, "");
   const kind = BOARD_HOSTS[url.host];
   if (kind) return postingAt(kind, url, path);
+  // An embedded form on a host not known here could be any company's.
+  if (path === "/embed/job_app") return null;
   return `${url.host}${path} ${url.searchParams.get("gh_jid") ?? ""}`;
 }
 

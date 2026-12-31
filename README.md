@@ -15,6 +15,10 @@ what would close it: a link, where a number comes from, or something to learn.
   approve it, then a browser extension fills in the employer's form. You press Submit.
 - **Learn.** What your open jobs ask for that you can't show yet, most wanted first, with a book, a
   course, a small project and a few review questions.
+- **Improve.** What went out, who replied, and a follow-up to send for the ones gone quiet.
+
+Each morning it can do the first part by itself: check your companies, read what is new and get the best
+matches ready. It never approves or sends anything.
 
 ## It can't make things up
 
@@ -22,7 +26,7 @@ The rules are in the database, so no screen and no AI answer gets around them:
 
 - A résumé line has to point to a fact, and can't state a number that fact doesn't.
 - A requirement has to be quoted from its posting.
-- Nothing is filled in before you approve it, and changing a fact takes that approval back.
+- Nothing is filled in before you approve it, and changing a fact, a place or your details takes that approval back.
 - Questions about race, gender, disability or veteran status are never saved or answered for you.
 - A posting is a stranger's text. The AI that reads it has no tools, no files and no memory.
 
@@ -30,7 +34,7 @@ The rules are in the database, so no screen and no AI answer gets around them:
 
 ## Try it
 
-You need [Node](https://nodejs.org) 22 and [pnpm](https://pnpm.io). This opens a made-up person with
+You need [Node](https://nodejs.org) 22.18 or newer and [pnpm](https://pnpm.io). This opens a made-up person with
 made-up jobs in your browser. It needs no account, and nothing is saved or sent.
 
 ```bash

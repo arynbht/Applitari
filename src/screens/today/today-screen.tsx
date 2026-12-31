@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { gaps, guideStarts, todaysJobs } from "@/data/today";
+import { gaps, guideStarts, hasProof, todaysJobs } from "@/data/today";
 import { tally } from "@/domain/standing";
 import { capital, count, pay } from "@/domain/words";
 import type { Native } from "@/native/native";
@@ -13,15 +13,20 @@ import { JobTabs } from "./job-tabs";
 import { NextSkill } from "./next-skill";
 import styles from "./today.module.css";
 
-async function load({ db }: Native) {
-  const [jobs, wanted, starts] = await Promise.all([todaysJobs(db), gaps(db), guideStarts(db)]);
-  return { jobs, wanted, starts };
+async function load({ db }: Native, open: string | null) {
+  const [jobs, wanted, starts, started] = await Promise.all([
+    todaysJobs(db, 5, open),
+    gaps(db),
+    guideStarts(db),
+    hasProof(db),
+  ]);
+  return { jobs, wanted, starts, started };
 }
 
 /** Today's hour: the jobs worth applying to, how each requirement stands, and what to learn next. */
 export function TodayScreen() {
-  const { data, problem } = useLoad(load);
   const [chosen, setChosen] = useState<string | null>(null);
+  const { data, problem } = useLoad(useCallback((native: Native) => load(native, chosen), [chosen]));
   const [skill, setSkill] = useState<string | null>(null);
   const choose = useCallback((id: string) => {
     setChosen(id);
@@ -31,7 +36,7 @@ export function TodayScreen() {
   if (!data) return <PageTop here="today" title={problem ? "Today didn’t load." : ""} more={problem} />;
 
   const job = data.jobs.find((j) => j.id === chosen) ?? data.jobs[0];
-  if (!job) return <NothingToday />;
+  if (!job) return <NothingToday started={data.started} />;
   // Adding proof can change which job is the best fit. The person stays on the one they had.
   if (job.id !== chosen) setChosen(job.id);
 
@@ -69,14 +74,20 @@ export function TodayScreen() {
   );
 }
 
-function NothingToday() {
+function NothingToday({ started }: { started: boolean }) {
   return (
     <>
-      <PageTop here="today" title="Nothing to decide today." />
+      <PageTop here="today" title={started ? "Nothing to decide today." : "Start with what you have done."} />
       <div className="band">
-        <Empty action={<a href={linkTo("jobs")}>Go to Jobs</a>}>
-          When a job that fits your rules is found, it shows up here with what it asks for beside what you can show.
-        </Empty>
+        {started ? (
+          <Empty action={<a href={linkTo("jobs")}>Go to Jobs</a>}>
+            When a job that fits your rules is found, it shows up here with what it asks for beside what you can show.
+          </Empty>
+        ) : (
+          <Empty action={<a href={linkTo("proof")}>Go to My proof</a>}>
+            Bring in your résumé, or write down a few things you did. Every job is held up against those.
+          </Empty>
+        )}
       </div>
     </>
   );

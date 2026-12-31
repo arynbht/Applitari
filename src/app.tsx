@@ -9,7 +9,8 @@ import { ResumeScreen } from "./screens/resume/resume-screen";
 import { SettingsScreen } from "./screens/settings/settings-screen";
 import { LastRun } from "./screens/today/last-run";
 import { TodayScreen } from "./screens/today/today-screen";
-import { AppContext } from "./ui/app-context";
+import { AppContext, sentence } from "./ui/app-context";
+import { Problem } from "./ui/notice";
 import { useRoute, type Route } from "./ui/route";
 import { startBackground } from "./work/background";
 
@@ -31,8 +32,14 @@ export function App({ native }: { native: Native }) {
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
   const app = useMemo(() => ({ native, version, changed }), [native, version, changed]);
-  useEffect(() => startBackground(native, makePdf, changed), [native, changed]);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  useEffect(() => startBackground(native, makePdf, changed, (error) => setTrouble(sentence(error))), [native, changed]);
   const route = useRoute();
   const screen = SCREENS[route.screen] ?? SCREENS.today;
-  return <AppContext value={app}>{screen?.(route)}</AppContext>;
+  return (
+    <AppContext value={app}>
+      {screen?.(route)}
+      <Problem>{trouble}</Problem>
+    </AppContext>
+  );
 }

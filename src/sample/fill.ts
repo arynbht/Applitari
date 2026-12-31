@@ -1,7 +1,7 @@
 import { insert, update, type Db, type Statement } from "@/data/db";
 import { chooseFacts } from "@/domain/compose";
 import { questionKey } from "@/domain/questions";
-import { GUIDES, JOBS, PERSON, PLACES, SAVED_ANSWERS } from "./data";
+import { GUIDES, JOBS, PERSON, PLACES, SAVED_ANSWERS, SENT_JOBS, type SampleJob } from "./data";
 
 export type ProofKind = "link" | "file" | "person";
 
@@ -44,8 +44,8 @@ const PLACES_WITH_DATES = PLACES.map((place) => ({
   facts: place.facts.map((fact) => ({ ...fact, createdAt: at })),
 }));
 
-function jobs(): Statement[] {
-  return JOBS.flatMap((job) => {
+function jobs(some: SampleJob[]): Statement[] {
+  return some.flatMap((job) => {
     const posting = [
       `${job.title} at ${job.company}`,
       job.intro,
@@ -127,5 +127,22 @@ function guides(): Statement[] {
 }
 
 export async function fillSample(db: Db): Promise<void> {
-  await db.batch([...person(), ...jobs(), ...guides()]);
+  await db.batch([...person(), ...jobs(JOBS), ...guides()]);
+}
+
+/** Applications that already went out, for the Sent list. Their postings have closed since. */
+export async function fillSent(db: Db): Promise<void> {
+  await db.batch([
+    ...jobs(SENT_JOBS.map(({ job }) => job)),
+    ...SENT_JOBS.flatMap(({ job, sentOn, reply }) => {
+      const sentAt = `${sentOn}T15:00:00Z`;
+      const [is, application] = [{ id: job.id }, { job_id: job.id }];
+      return [
+        update("jobs", { found_at: sentAt, read_at: sentAt, closed_at: at }, is),
+        update("applications", { state: "approved", approved_at: sentAt }, application),
+        update("applications", { state: "sent", sent_at: sentAt }, application),
+        ...(reply ? [update("applications", { state: reply }, application)] : []),
+      ];
+    }),
+  ]);
 }

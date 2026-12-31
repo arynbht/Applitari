@@ -10,6 +10,7 @@ mod web;
 use bridge::Bridge;
 use db::{Db, Statement};
 use serde_json::{Map, Value};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
@@ -46,10 +47,22 @@ async fn link_look(url: String) -> Result<web::Looked, String> {
     web::look(&url).await
 }
 
+/// One of the person's own folders. Not every Linux says where they are, so then it's the usual name.
+fn own_folder(
+    app: &AppHandle,
+    known: tauri::Result<PathBuf>,
+    usual: &str,
+) -> Result<PathBuf, String> {
+    known
+        .or_else(|_| app.path().home_dir().map(|home| home.join(usual)))
+        .map_err(|_| format!("Your {usual} folder couldn't be found."))
+}
+
 /// Saves a file the app made into Downloads, beside any older one, and returns where it went.
 #[tauri::command]
 fn file_save(app: AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
-    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    let folder = own_folder(&app, app.path().download_dir(), "Downloads")?;
+    std::fs::create_dir_all(&folder).map_err(|e| format!("The file didn't save: {e}"))?;
     let clean: String = name
         .chars()
         .filter(|c| c.is_alphanumeric() || " .-_".contains(*c))
@@ -80,11 +93,8 @@ fn extension_save(app: AppHandle) -> Result<String, String> {
         .resource_dir()
         .map_err(|e| e.to_string())?
         .join("extension");
-    let folder = app
-        .path()
-        .document_dir()
-        .map_err(|e| e.to_string())?
-        .join("Vocatari extension");
+    let folder =
+        own_folder(&app, app.path().document_dir(), "Documents")?.join("Vocatari extension");
     std::fs::create_dir_all(&folder).map_err(failed)?;
     for file in std::fs::read_dir(from).map_err(failed)? {
         let file = file.map_err(failed)?;

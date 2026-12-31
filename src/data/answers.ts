@@ -129,6 +129,15 @@ export async function draftingFor(db: Db, jobId: string): Promise<{ posting: str
   return job ?? null;
 }
 
+/** Whether the person wrote this job's answer to the question themselves. */
+export async function answeredByYou(db: Db, jobId: string, question: string): Promise<boolean> {
+  const rows = await db.all("select 1 from application_answers where job_id = ? and key = ? and drafted = 0", [
+    jobId,
+    questionKey(question),
+  ]);
+  return rows.length > 0;
+}
+
 export function saveDraft(
   db: Db,
   jobId: string,

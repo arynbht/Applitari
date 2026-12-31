@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { draftingFor, factsToDraftFrom, knownSkills, saveDraft } from "@/data/answers";
+import { answeredByYou, draftingFor, factsToDraftFrom, knownSkills, saveDraft } from "@/data/answers";
 import { addsClaims } from "@/domain/compose";
 import { numbersIn } from "@/domain/numbers";
 import { isPrivate, PRIVATE_QUESTION, questionKey } from "@/domain/questions";
@@ -25,6 +25,8 @@ export async function draftAnswer(native: Native, jobId: string, question: strin
   const job = await draftingFor(native.db, jobId);
   if (!job) throw new Error("Make the résumé first.");
   if (job.state !== "ready") throw new Error("You already approved this application.");
+  if (await answeredByYou(native.db, jobId, asked))
+    throw new Error("You already answered that one in your own words. Change your answer instead.");
   const facts = await factsToDraftFrom(native.db);
   if (facts.length === 0) throw new Error("Add a fact in My proof first.");
 
@@ -62,7 +64,7 @@ async function draftFromFacts(native: Native, prompt: string, facts: Facts, know
   return second;
 }
 
-function whatIsWrong(draft: Draft, facts: Facts, known: string[]): string | null {
+export function whatIsWrong(draft: Draft, facts: Facts, known: string[]): string | null {
   const named = facts.filter((f) => draft.facts.includes(f.id));
   if (draft.facts.length === 0) return "named no fact";
   if (draft.facts.some((id) => !named.some((f) => f.id === id))) return "named a fact id that isn't in the list";

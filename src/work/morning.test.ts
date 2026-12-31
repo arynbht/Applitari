@@ -100,6 +100,28 @@ describe("when the morning runs", () => {
     expect(looks).toBe(2);
   });
 
+  test("again within the day when no board could be reached, an hour later, and says why once", async () => {
+    let online = false;
+    let looks = 0;
+    const board = () => {
+      looks++;
+      if (!online) throw new Error("Couldn’t reach the job board. Check your connection.");
+      return listing();
+    };
+    const native = await following({ tidewell: board, harbor: board });
+    await morning(native);
+    expect((await lastMorning(native.db))?.problems).toHaveLength(1);
+    native.setClock(at(9, 7, 30));
+    expect(await morning(native)).toBe(false);
+    online = true;
+    native.setClock(at(9, 8));
+    expect(await morning(native)).toBe(true);
+    expect(await lastMorning(native.db)).toMatchObject({ problems: [] });
+    native.setClock(at(9, 12));
+    expect(await morning(native)).toBe(false);
+    expect(looks).toBe(4);
+  });
+
   test("never twice at once", async () => {
     let looks = 0;
     const native = await following({ tidewell: () => (looks++, listing()) });
@@ -133,6 +155,16 @@ describe("what the morning does", () => {
     let times = 0;
     await morning(native, () => times++);
     expect(times).toBe(3);
+  });
+
+  test("leaves alone a posting I skipped while it was reading the others", async () => {
+    const native = await following();
+    await addJob(native, "a");
+    await addJob(native, "bb");
+    native.answers.push(asks, asks);
+    await morning(native, () => void native.db.batch([update("jobs", { skipped_at: "now" }, { id: "a" })]));
+    expect(await readJobs(native)).toEqual(["bb"]);
+    expect(native.answers).toHaveLength(1);
   });
 
   test("counts the jobs that closed", async () => {
