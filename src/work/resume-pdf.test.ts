@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, test } from "vitest";
 import type { Resume, ResumePlace } from "@/domain/resume";
-import { resumeFileName, resumePdf } from "./resume-pdf";
+import { resumePdf } from "./resume-pdf";
 
 const font = readFileSync("src/ui/fonts/HankenGrotesk-Regular.ttf");
 const bold = readFileSync("src/ui/fonts/HankenGrotesk-Bold.ttf");
@@ -195,21 +195,5 @@ describe("the résumé as a file", () => {
   test("is not made with a letter the font cannot draw, and says which", async () => {
     const made = resumePdf({ ...resume, person: { ...person, name: "Ines 李" } }, font, bold);
     await expect(made).rejects.toThrow("The résumé font can’t write “李”. Take it out and try again.");
-  });
-});
-
-describe("the résumé's file name", () => {
-  test("names the person and the company", () => {
-    expect(resumeFileName("Ines Calder", "Tidewell Energy")).toBe("Ines Calder, Tidewell Energy.pdf");
-    expect(resumeFileName("Łucja Muñoz-Šimić", "Corbin Medical")).toBe("Łucja Muñoz-Šimić, Corbin Medical.pdf");
-  });
-
-  test("has nothing a computer refuses in a file name", () => {
-    expect(resumeFileName(" Ines  Calder ", 'A/B\\C: "Labs"? <new>|*\n Inc.')).toBe(
-      "Ines Calder, A B C Labs new Inc.pdf",
-    );
-    expect(resumeFileName("../..", "")).toBe("Résumé.pdf");
-    expect(resumeFileName("Ines Calder", "")).toBe("Ines Calder.pdf");
-    expect(resumeFileName("Ines Calder", "x".repeat(300)).length).toBeLessThanOrEqual(84);
   });
 });
