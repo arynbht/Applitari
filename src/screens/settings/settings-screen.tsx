@@ -119,7 +119,7 @@ function Extension() {
         <li>Press “Load unpacked” and choose the folder the extension was saved in.</li>
         <li>Click Applitari among your extensions, paste the key and press “Connect”.</li>
       </ol>
-      {key ? <Key value={key} /> : null}
+      {key ? <Key key={key} value={key} /> : null}
       {key === null ? <p>The installed app makes the key when it starts.</p> : null}
       <Problem>{problem}</Problem>
     </section>

@@ -33,6 +33,7 @@ export const installed: Native = {
   saveFile: (name, bytes) => call("file_save", { name, bytes: [...bytes] }),
   saveExtension: () => call("extension_save"),
   openUrl: (url) => openUrl(url),
+  afterErase: () => call("data_erased"),
   onTick: (work) => hear("tick", work),
   onBridge: (answer) =>
     hear<{ id: string; question: unknown }>("bridge", ({ id, question }) => {

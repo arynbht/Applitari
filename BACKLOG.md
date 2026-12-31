@@ -52,3 +52,7 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 [tool] `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` needs approval in the builder, so Rust formatting wasn't checked. · seen on T-0018
 - 2026-12-31 The résumé check for names, roles, towns and details matches inside longer words, so a made-up role "Baker" is kept when the résumé only says "Bakery". · seen on T-0024
 - 2026-12-31 When a place's end date is left out because its year isn't in the résumé, the place reads "to now", as if the person were still there. · seen on T-0024
+- 2026-12-31 An application approved or filled with an empty résumé before this change still offers "Open their form" and "I sent it". Read from the code, not run. · seen on T-0021
+- 2026-12-31 A single left-out line can't be put back: only "Start again from my facts" brings lines back, though the refusal from `approve` says "Put a line back". · seen on T-0021
+- 2026-12-31 The résumé page still offers "Download the PDF" when every line is left out. Read from the code, not run. · seen on T-0021
+- 2026-12-31 src-tauri/src/db.rs: "Erase everything" leaves a `*-before-update-*.db.part` file, a partial copy of the person's data that stays if the app is killed while copying. A1 covers `.db` only. Delete it there too. Read from the code, not run. · seen on T-0019

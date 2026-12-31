@@ -25,6 +25,8 @@ const larkfield: Job = {
   asks: [],
 };
 
+const tidewell: Job = { ...larkfield, id: "tidewell", company: "Tidewell Energy", state: "ready" };
+
 let native: FakeNative;
 beforeEach(async () => {
   native = await fakeNative();
@@ -62,4 +64,16 @@ test("a job from a public list says it opens their page, and promises no filled-
   await userEvent.setup().click(screen.getByRole("button", { name: "Open their page" }));
   expect(native.opened).toEqual(["https://x.example"]);
   expect(screen.getByText(/The extension doesn’t fill anything in on Himalayas/)).toBeTruthy();
+});
+
+test("an application with an empty résumé says so, leads to the résumé and can't be approved", async () => {
+  await native.db.batch([{ sql: "delete from resume_lines where resume_id = 'tidewell-resume'" }]);
+  render(
+    <AppContext value={{ native, version: 0, changed: () => {} }}>
+      <Application job={tidewell} next={() => {}} />
+    </AppContext>,
+  );
+  expect(await screen.findByText(/Every line is left out/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open the résumé" }).getAttribute("href")).toBe("#/resume/tidewell");
+  expect(screen.queryByRole("button", { name: "Approve and apply" })).toBeNull();
 });

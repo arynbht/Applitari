@@ -10,7 +10,7 @@ mod web;
 use bridge::Bridge;
 use db::{Db, Statement};
 use serde_json::{Map, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
@@ -151,14 +151,23 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The key the extension needs, made once and kept with everything else.
-fn bridge_key(db: &Db) -> Result<String, String> {
-    let statement = |sql: &str, params: Value| -> Result<Statement, String> {
-        serde_json::from_value(serde_json::json!({ "sql": sql, "params": params }))
-            .map_err(|e| e.to_string())
+fn statement(sql: &str, params: Value) -> Result<Statement, String> {
+    serde_json::from_value(serde_json::json!({ "sql": sql, "params": params }))
+        .map_err(|e| e.to_string())
+}
+
+/// Keeps a new key for the extension, unless there is one and `replace` is false, and returns
+/// the key that is kept.
+fn keep_bridge_key(db: &Db, replace: bool) -> Result<String, String> {
+    let on_conflict = if replace {
+        "(key) do update set value = excluded.value"
+    } else {
+        "do nothing"
     };
     db.batch(&[statement(
-        "insert into settings (key, value) values ('bridge_key', ?) on conflict do nothing",
+        &format!(
+            "insert into settings (key, value) values ('bridge_key', ?) on conflict {on_conflict}"
+        ),
         serde_json::json!([format!("\"{}\"", bridge::random(32))]),
     )?])?;
     let rows = db.all(&statement(
@@ -172,8 +181,28 @@ fn bridge_key(db: &Db) -> Result<String, String> {
     serde_json::from_str(text).map_err(|e| e.to_string())
 }
 
+fn data_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+/// The key goes first, so a copy that can't be deleted doesn't leave the old key working.
+fn replace_key_and_delete_copies(db: &Db, bridge: &Bridge, folder: &Path) -> Result<(), String> {
+    bridge.change_key(keep_bridge_key(db, true)?);
+    db::delete_copies(folder)
+}
+
+/// What erasing the database leaves behind.
+#[tauri::command]
+fn data_erased(
+    app: AppHandle,
+    data: State<'_, Data>,
+    bridge: State<'_, Arc<Bridge>>,
+) -> Result<(), String> {
+    replace_key_and_delete_copies(data.open()?, &bridge, &data_folder(&app)?)
+}
+
 fn open_data(app: &AppHandle) -> Result<Db, String> {
-    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let folder = data_folder(app)?;
     std::fs::create_dir_all(&folder)
         .map_err(|e| format!("Your data folder couldn't be made: {e}"))?;
     let file = folder.join("applitari.db");
@@ -190,7 +219,7 @@ fn open_data(app: &AppHandle) -> Result<Db, String> {
 fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     tray(app.handle())?;
     let opened = open_data(app.handle()).and_then(|db| {
-        let key = bridge_key(&db)?;
+        let key = keep_bridge_key(&db, false)?;
         Ok((db, key))
     });
     let (db, key) = match opened {
@@ -257,11 +286,55 @@ pub fn run() {
             link_look,
             file_save,
             extension_save,
-            bridge_answer
+            bridge_answer,
+            data_erased
         ])
         .run(tauri::generate_context!());
     if let Err(error) = built {
         eprintln!("Applitari couldn't start: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderMap;
+
+    fn lets_in(bridge: &Bridge, key: &str) -> bool {
+        let mut headers = HeaderMap::new();
+        headers.insert("origin", "chrome-extension://abc".parse().unwrap());
+        headers.insert(
+            "host",
+            format!("127.0.0.1:{}", bridge::PORT).parse().unwrap(),
+        );
+        headers.insert("x-applitari-key", key.parse().unwrap());
+        bridge.allowed(&headers)
+    }
+
+    #[test]
+    fn after_erasing_only_a_new_key_lets_the_extension_in() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Db::open(&folder.path().join("applitari.db")).unwrap();
+        let old = keep_bridge_key(&db, false).unwrap();
+        let bridge = Bridge::new(old.clone(), Box::new(|_| ()));
+        assert!(lets_in(&bridge, &old));
+        replace_key_and_delete_copies(&db, &bridge, folder.path()).unwrap();
+        // Kept in settings, so it is still the key after the app is opened again.
+        let new = keep_bridge_key(&db, false).unwrap();
+        assert_ne!(new, old);
+        assert!(lets_in(&bridge, &new));
+        assert!(!lets_in(&bridge, &old));
+    }
+
+    #[test]
+    fn a_copy_that_cannot_be_reached_still_leaves_the_old_key_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Db::open(&folder.path().join("applitari.db")).unwrap();
+        let bridge = Bridge::new("old".into(), Box::new(|_| ()));
+        let missing = folder.path().join("missing");
+        let error = replace_key_and_delete_copies(&db, &bridge, &missing).unwrap_err();
+        assert!(error.contains("couldn't be read"), "{error}");
+        assert!(!lets_in(&bridge, "old"));
     }
 }
