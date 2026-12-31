@@ -5,6 +5,7 @@ use rusqlite::types::{ToSqlOutput, Value as Sql, ValueRef};
 use rusqlite::{Connection, ErrorCode, params_from_iter};
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use std::error::Error;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -17,6 +18,39 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 const STILL_OPEN: &str = "Vocatari, this app under its old name, is still open. Quit it from its icon near the clock, close this window, then open Applitari again.";
+
+/// A whole copy of a file that is about to be updated, beside it, so a wrong step can be undone.
+/// It is written under another name first: an earlier copy stays until the new one is on the disk.
+fn copy_before_update(db: &Connection, path: &Path, done: usize) -> Answer<()> {
+    if done == 0 || done >= MIGRATIONS.len() {
+        return Ok(());
+    }
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let copy = path.with_file_name(format!("{stem}-before-update-{done}.db"));
+    let part = copy.with_extension("db.part");
+    write_copy(db, &part, &copy).map_err(|e| {
+        // The reason the copy failed matters more than a leftover that can't be removed.
+        let _ = std::fs::remove_file(&part);
+        format!(
+            "Your data couldn't be copied before the update, so nothing was changed. Check that the disk has room, then open Applitari again: {e}"
+        )
+    })
+}
+
+fn write_copy(db: &Connection, part: &Path, copy: &Path) -> Result<(), Box<dyn Error>> {
+    // Left by a copy that was cut off, and `vacuum into` won't write over it.
+    if part.exists() {
+        std::fs::remove_file(part)?;
+    }
+    db.execute("vacuum into ?1", [part.to_string_lossy()])?;
+    // SQLite doesn't wait for this copy to reach the disk.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(part)?
+        .sync_all()?;
+    std::fs::rename(part, copy)?;
+    Ok(())
+}
 
 pub struct Db(Mutex<Connection>);
 
@@ -104,17 +138,18 @@ pub fn bring_over(old: &Path, new: &Path) -> Answer<()> {
 
 impl Db {
     pub fn open(path: &Path) -> Answer<Self> {
-        Self::prepare(Connection::open(path).map_err(said)?)
+        Self::prepare(Connection::open(path).map_err(said)?, path)
     }
 
-    fn prepare(mut db: Connection) -> Answer<Self> {
-        db.pragma_update(None, "journal_mode", "wal")
-            .map_err(said)?;
-        db.pragma_update(None, "foreign_keys", true).map_err(said)?;
+    fn prepare(mut db: Connection, path: &Path) -> Answer<Self> {
         add_functions(&db)?;
         let done: usize = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(said)?;
+        copy_before_update(&db, path, done)?;
+        db.pragma_update(None, "journal_mode", "wal")
+            .map_err(said)?;
+        db.pragma_update(None, "foreign_keys", true).map_err(said)?;
         for (i, sql) in MIGRATIONS.iter().enumerate().skip(done) {
             let tx = db.transaction().map_err(said)?;
             tx.execute_batch(sql).map_err(said)?;
@@ -168,6 +203,7 @@ impl Db {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::io::{Seek, SeekFrom, Write};
 
     fn run(sql: &str, params: Value) -> Statement {
         serde_json::from_value(json!({ "sql": sql, "params": params })).unwrap()
@@ -297,6 +333,130 @@ mod tests {
             rows("select id, source_id, remote, public_list, first_posted_at from jobs"),
             json!([{ "id": "j", "source_id": "7", "remote": 1, "public_list": null, "first_posted_at": null }])
         );
+    }
+
+    /// A file as an older app left it, one step in, with a job in it.
+    fn an_older_file(path: &Path) {
+        let old = Connection::open(path).unwrap();
+        add_functions(&old).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.execute_batch(
+            "pragma user_version = 1;
+            insert into jobs (id, company, title, posting, found_at) values ('j', 'Tidewell', 'Engineer', '', 'now');",
+        )
+        .unwrap();
+    }
+
+    fn companies_and_version(path: &Path) -> (String, usize) {
+        Connection::open(path)
+            .unwrap()
+            .query_row(
+                "select company, user_version from jobs, pragma_user_version",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+    }
+
+    fn files_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn keeps_a_copy_of_an_older_file_before_updating_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("applitari.db");
+        an_older_file(&path);
+        // The job is only in the write-ahead log while this other connection stays open.
+        let other = Connection::open(&path).unwrap();
+        other.pragma_update(None, "journal_mode", "wal").unwrap();
+        other
+            .execute("update jobs set company = 'Ferry line'", [])
+            .unwrap();
+        drop(Db::open(&path).unwrap());
+        let copy = folder.path().join("applitari-before-update-1.db");
+        assert_eq!(companies_and_version(&copy), ("Ferry line".to_owned(), 1));
+        assert_eq!(
+            companies_and_version(&path),
+            ("Ferry line".to_owned(), MIGRATIONS.len())
+        );
+    }
+
+    #[test]
+    fn makes_no_copy_of_a_new_file_or_one_that_is_up_to_date() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("applitari.db");
+        drop(with_a_fact(&path));
+        drop(Db::open(&path).unwrap());
+        assert_eq!(files_in(folder.path()), ["applitari.db"]);
+    }
+
+    #[test]
+    fn changes_nothing_when_the_copy_cannot_be_written() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("applitari.db");
+        an_older_file(&path);
+        // A folder with something in it can't be replaced by the copy.
+        let in_the_way = folder.path().join("applitari-before-update-1.db");
+        std::fs::create_dir_all(in_the_way.join("kept")).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let error = Db::open(&path).err().unwrap();
+        assert!(
+            error.starts_with(
+                "Your data couldn't be copied before the update, so nothing was changed."
+            ),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(
+            files_in(folder.path()),
+            ["applitari-before-update-1.db", "applitari.db"]
+        );
+    }
+
+    #[test]
+    fn keeps_the_last_copy_until_a_new_one_is_whole() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("applitari.db");
+        let copy = folder.path().join("applitari-before-update-1.db");
+        an_older_file(&copy);
+        an_older_file(&path);
+        let (page, size): (u64, u64) = Connection::open(&path)
+            .unwrap()
+            .query_row(
+                "select rootpage, page_size from sqlite_schema, pragma_page_size where name = 'jobs'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        // A damaged page stops the copy part of the way through.
+        let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start((page - 1) * size)).unwrap();
+        file.write_all(&vec![0xff; size as usize]).unwrap();
+        drop(file);
+        let error = Db::open(&path).err().unwrap();
+        assert!(error.starts_with("Your data couldn't be copied"), "{error}");
+        assert_eq!(companies_and_version(&copy), ("Tidewell".to_owned(), 1));
+    }
+
+    #[test]
+    fn replaces_an_earlier_copy_with_the_new_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("applitari.db");
+        let copy = folder.path().join("applitari-before-update-1.db");
+        an_older_file(&copy);
+        an_older_file(&path);
+        Connection::open(&path)
+            .unwrap()
+            .execute("update jobs set company = 'Ferry line'", [])
+            .unwrap();
+        drop(Db::open(&path).unwrap());
+        assert_eq!(companies_and_version(&copy), ("Ferry line".to_owned(), 1));
     }
 
     #[test]
