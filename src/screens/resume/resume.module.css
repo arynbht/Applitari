@@ -1,0 +1,164 @@
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.note {
+  margin-top: 10px;
+  color: var(--pale);
+  overflow-wrap: anywhere;
+}
+
+.note:empty {
+  margin-top: 0;
+}
+
+.asked {
+  margin-top: 16px;
+}
+
+.locked {
+  max-width: 75ch;
+  margin-bottom: 12px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 650;
+}
+
+/* The résumé is a document: what the PDF holds, black on white. */
+.page {
+  max-width: 820px;
+  padding: 40px 32px;
+  border-radius: 8px;
+  background: white;
+  color: black;
+  overflow-wrap: anywhere;
+}
+
+.page section {
+  margin-top: 24px;
+}
+
+.person,
+.page h2,
+.place > h3,
+.place > p,
+.page section > p {
+  padding: 0 8px;
+}
+
+.name {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.headline {
+  font-size: 17px;
+}
+
+.page h2 {
+  margin-bottom: 4px;
+}
+
+.place {
+  margin-top: 10px;
+}
+
+.place h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 1fr 88px;
+  gap: 16px;
+  align-items: start;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+
+.words {
+  display: list-item;
+  margin-left: 16px;
+  list-style: disc;
+}
+
+.line[aria-expanded="true"] {
+  background: var(--band);
+}
+
+@media (hover: hover) {
+  .line:hover {
+    background: var(--band);
+  }
+}
+
+.mark,
+.standing {
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mark {
+  padding: 2px 6px;
+}
+
+.standing {
+  justify-self: start;
+  padding: 4px 10px;
+}
+
+.proven {
+  background: var(--mint);
+}
+
+.word {
+  background: var(--butter);
+}
+
+.behind {
+  display: grid;
+  gap: 12px;
+  margin: 2px 0 12px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--band);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: 20px 8px;
+  }
+
+  .line {
+    grid-template-columns: 1fr 76px;
+    gap: 8px;
+  }
+
+  .behind {
+    padding: 12px;
+  }
+}

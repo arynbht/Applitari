@@ -90,6 +90,16 @@ export async function resumeFor(db: Db, jobId: string): Promise<Resume | null> {
   return { person: await personOnTop(db), places, skills: [...new Set(named)] };
 }
 
+/** Who a job's résumé is for, and how far its application is. */
+export async function resumeJob(db: Db, jobId: string) {
+  const [job] = await db.all<{ company: string; title: string; state: string }>(
+    `select j.company, j.title, coalesce(a.state, 'ready') as state
+    from jobs j left join applications a on a.job_id = j.id where j.id = ?`,
+    [jobId],
+  );
+  return job ?? null;
+}
+
 export async function rewordLine(db: Db, lineId: string, text: string): Promise<void> {
   const words = text.trim();
   if (words.length < 1 || words.length > 600) throw new Error("A line needs between 1 and 600 characters.");
