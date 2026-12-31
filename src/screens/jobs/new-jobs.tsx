@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { prepareAnswers } from "@/data/answers";
 import { skip } from "@/data/applications";
 import { bringBack, type ListedJob } from "@/data/jobs";
-import { makeResume } from "@/data/resumes";
+import { prepareApplication } from "@/data/prepare";
 import { hideCompany } from "@/data/searches";
 import { isAboutTheCompany } from "@/domain/doubts";
 import { capital, count } from "@/domain/words";
@@ -38,10 +37,7 @@ export function NewJobs({ jobs, reading }: { jobs: ListedJob[]; reading: Reading
   };
   const make = async (job: ListedJob) => {
     setAt(job.id);
-    const made = await run(async (n) => {
-      await makeResume(n, job.id);
-      await prepareAnswers(n, job.id);
-    });
+    const made = await run((n) => prepareApplication(n, job.id));
     if (made) window.location.assign(linkTo("resume", job.id));
   };
   const problemOf = (job: ListedJob) =>
