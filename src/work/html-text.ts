@@ -25,8 +25,7 @@ function character(written: string, name: string): string {
   return code <= 0x10ffff ? String.fromCodePoint(code) : written;
 }
 
-export const decodeEntities = (text: string): string =>
-  text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, character);
+export const decodeEntities = (text: string): string => text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, character);
 
 /** Trims each line and leaves at most one blank line between them. */
 export const tidyLines = (text: string): string =>
