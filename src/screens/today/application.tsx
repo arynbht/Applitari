@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
+import { prepareAnswers } from "@/data/answers";
 import { answersFor, approve, markSent, skip, takeBack } from "@/data/applications";
+import { makeResume } from "@/data/resumes";
 import type { Job } from "@/data/today";
 import { list } from "@/domain/words";
 import type { Native } from "@/native/native";
@@ -7,6 +9,7 @@ import { useAct, useApp, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Problem } from "@/ui/notice";
 import { linkTo } from "@/ui/route";
+import { AnswersDialog, useAnswering } from "./answers-dialog";
 import styles from "./application.module.css";
 
 const YOURS = "Gender, race, disability and veteran status are left to you.";
@@ -18,6 +21,8 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
   const load = useCallback((n: Native) => answersFor(n, job.id), [job.id]);
   const answers = useLoad(load).data ?? [];
   const [opened, setOpened] = useState(false);
+  const [reading, setReading] = useState(false);
+  const answering = useAnswering();
 
   const drafts = answers.filter((a) => a.drafted).length;
   const parts = list([
@@ -31,6 +36,26 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     setOpened(true);
     void run((n) => n.openUrl(job.url));
   };
+  const make = async () => {
+    const made = await run(async (n) => {
+      await makeResume(n, job.id);
+      await prepareAnswers(n, job.id);
+    });
+    if (made) window.location.hash = linkTo("resume", job.id);
+  };
+  const read = (
+    <Button look="text" onClick={() => setReading(true)}>
+      Read the answers
+    </Button>
+  );
+  const dialog = reading ? (
+    <AnswersDialog
+      jobId={job.id}
+      approved={job.state !== "ready"}
+      answering={answering}
+      onClose={() => setReading(false)}
+    />
+  ) : null;
 
   if (job.state === "approved" || job.state === "filled") {
     return (
@@ -39,7 +64,8 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
         <p>
           {native.sample && opened
             ? "In the installed app, their form is open in your browser now, and the extension is filling it in."
-            : "Their form opens in your browser and the extension fills it in. It stops at anything new, and you press their Submit button."}
+            : "Their form opens in your browser and the extension fills it in. It stops at anything new, and you press their Submit button."}{" "}
+          {read}
         </p>
         <div className={styles.buttons}>
           <Button look="main" onClick={openForm} disabled={busy}>
@@ -53,6 +79,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
           </Button>
         </div>
         <Problem>{problem}</Problem>
+        {dialog}
       </section>
     );
   }
@@ -63,9 +90,9 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
         <h2>Nothing is ready to send yet</h2>
         <p>First Vocatari puts together a résumé for this job from your facts. You read it before anything goes out.</p>
         <div className={styles.buttons}>
-          <a className={styles.main} href={linkTo("resume", job.id)}>
+          <Button look="main" onClick={() => void make()} disabled={busy}>
             Make the résumé
-          </a>
+          </Button>
           <Button onClick={() => void run((n) => skip(n, job.id))} disabled={busy}>
             Skip
           </Button>
@@ -79,10 +106,10 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     <section className={styles.part}>
       <h2>Ready when you are</h2>
       <p>
-        It sends {parts}. {YOURS}
+        It sends {parts}. {read}. {YOURS}
       </p>
       <div className={styles.buttons}>
-        <Button look="main" onClick={() => void run((n) => approve(n, job.id))} disabled={busy}>
+        <Button look="main" onClick={() => void run((n) => approve(n, job.id))} disabled={busy || answering.busy}>
           Approve and apply
         </Button>
         <a className={styles.second} href={linkTo("resume", job.id)}>
@@ -98,7 +125,8 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
           Skip
         </Button>
       </div>
-      <Problem>{problem}</Problem>
+      <Problem>{problem ?? (reading ? null : answering.problem)}</Problem>
+      {dialog}
     </section>
   );
 }
