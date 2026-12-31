@@ -49,6 +49,7 @@ const RESUME = [
   "Baked sourdough and rye bread for local cafes.",
   "Trained new starters on the deck oven.",
   "Saturday Market, Stallholder",
+  "Corner Cafe",
 ].join("\n");
 
 const fact = (text: string) => ({ text, skills: [] });
@@ -153,6 +154,15 @@ describe("bringing in my résumé", () => {
     ]);
     expect(dialog().getByText("Two lines were left out because their numbers aren’t in your résumé.")).toBeTruthy();
     expect(dialog().getByText("One line was left out because it isn’t in your résumé’s own words.")).toBeTruthy();
+  });
+
+  test.each([
+    [["Harbour Deli"], "One place was left out because its name isn’t in your résumé."],
+    [["Harbour Deli", "Mill Kitchen"], "Two places were left out because their names aren’t in your résumé."],
+  ])("says how many places were left out: %j", async (madeUp, sentence) => {
+    await read([place("Larkspur Bakery", fact(BREAD)), ...madeUp.map((name) => place(name, fact(STARTERS)))]);
+    expect(dialog().getByText(sentence)).toBeTruthy();
+    expect(dialog().queryByRole("heading", { name: "Harbour Deli" })).toBeNull();
   });
 
   test("still offers my details when no places were found", async () => {
