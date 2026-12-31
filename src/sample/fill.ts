@@ -1,4 +1,6 @@
 import { insert, update, type Db, type Statement } from "@/data/db";
+import { chooseFacts } from "@/domain/compose";
+import { questionKey } from "@/domain/questions";
 import { GUIDES, JOBS, PERSON, PLACES, SAVED_ANSWERS } from "./data";
 
 export type ProofKind = "link" | "file" | "person";
@@ -37,6 +39,11 @@ function person(): Statement[] {
   ];
 }
 
+const PLACES_WITH_DATES = PLACES.map((place) => ({
+  ...place,
+  facts: place.facts.map((fact) => ({ ...fact, createdAt: at })),
+}));
+
 function jobs(): Statement[] {
   return JOBS.flatMap((job) => {
     const posting = [
@@ -45,7 +52,7 @@ function jobs(): Statement[] {
       "What we ask for:",
       ...job.asks.map(([quote]) => `${quote}.`),
     ].join("\n");
-    const matched = [...new Set(job.asks.flatMap(([, , fact]) => fact ?? []))];
+    const chosen = chooseFacts(PLACES_WITH_DATES, new Set(job.asks.flatMap(([, , fact]) => fact ?? [])));
     const resume = `${job.id}-resume`;
     return [
       insert("jobs", {
@@ -66,7 +73,7 @@ function jobs(): Statement[] {
         ...(fact ? [insert("matches", { ask_id: `${job.id}-${i}`, fact_id: fact, chosen_by: "claude" })] : []),
       ]),
       insert("resumes", { id: resume, job_id: job.id, created_at: at }),
-      ...matched.map((fact, i) =>
+      ...chosen.map((fact, i) =>
         insert("resume_lines", {
           id: `${resume}-${fact}`,
           resume_id: resume,
@@ -83,7 +90,7 @@ function jobs(): Statement[] {
         ? [
             insert("application_answers", {
               job_id: job.id,
-              key: "extra",
+              key: questionKey(job.extra[0]),
               question: job.extra[0],
               answer: job.extra[1],
               fact_ids: JSON.stringify(job.extra[2]),

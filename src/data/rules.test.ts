@@ -123,7 +123,7 @@ describe("nothing goes out before a yes", () => {
       line("late", "tides", "Wrote a service in Python"),
       update("resume_lines", { text: "Wrote things" }, { id: "tidewell-resume-tides" }),
       { sql: "delete from resume_lines where resume_id = 'tidewell-resume'" },
-      update("application_answers", { answer: "No" }, { job_id: "tidewell", key: "extra" }),
+      update("application_answers", { answer: "No" }, { job_id: "tidewell", key: "why do you want to work here" }),
       update("applications", { resume_id: "ashgrove-resume" }, { job_id: "tidewell" }),
     ];
     for (const change of changes) await expect(db.batch([change]), change.sql).rejects.toThrow(/approved/);

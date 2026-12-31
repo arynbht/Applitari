@@ -71,19 +71,3 @@ export function resumePdf(resume: Resume, font: Uint8Array, bold: Uint8Array): P
   ];
   return writePages(resume.person.name, groups, { regular: font, bold });
 }
-
-/** "Ines Calder, Tidewell Energy.pdf", without what a computer refuses in a file name. */
-export function resumeFileName(person: string, company: string): string {
-  const safe = (part: string) => {
-    const allowed = part
-      .normalize("NFC")
-      .replace(/[\p{Cc}<>:"/\\|?*]/gu, " ")
-      .replace(/\s+/g, " ");
-    return [...allowed]
-      .slice(0, 39)
-      .join("")
-      .replace(/^[ .]+|[ .]+$/g, "");
-  };
-  const name = [safe(person), safe(company)].filter(Boolean).join(", ");
-  return `${name || "Résumé"}.pdf`;
-}
