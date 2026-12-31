@@ -8,8 +8,18 @@ import { formText } from "@/ui/form";
 import { Problem } from "@/ui/notice";
 import styles from "./jobs.module.css";
 
+export type Typed = Record<string, string>;
+
+interface Props {
+  /** What was typed before the window was last closed. */
+  typed: Typed;
+  onType: (typed: Typed) => void;
+  onClose: () => void;
+  onSaved: (id: string) => void;
+}
+
 /** A posting the person came across, saved as they paste it. */
-export function PasteJob({ onClose, onSaved }: { onClose: () => void; onSaved: (id: string) => void }) {
+export function PasteJob({ typed, onType, onClose, onSaved }: Props) {
   const { run, busy, problem } = useAct();
 
   async function save(event: SyntheticEvent<HTMLFormElement>) {
@@ -29,11 +39,21 @@ export function PasteJob({ onClose, onSaved }: { onClose: () => void; onSaved: (
 
   return (
     <Dialog title="Paste a posting" onClose={onClose}>
-      <form className={styles.form} onSubmit={(event) => void save(event)}>
-        <TextField label="Company" name="company" autoFocus />
-        <TextField label="Job title" name="title" />
-        <TextField label="Link" name="url" inputMode="url" hint="Where you apply, if you have it." />
-        <TextArea label="The posting" name="posting" rows={8} />
+      <form
+        className={styles.form}
+        onSubmit={(event) => void save(event)}
+        onChange={(event) => onType(Object.fromEntries(new FormData(event.currentTarget)) as Typed)}
+      >
+        <TextField label="Company" name="company" defaultValue={typed.company} autoFocus />
+        <TextField label="Job title" name="title" defaultValue={typed.title} />
+        <TextField
+          label="Link"
+          name="url"
+          defaultValue={typed.url}
+          inputMode="url"
+          hint="Where you apply, if you have it."
+        />
+        <TextArea label="The posting" name="posting" defaultValue={typed.posting} rows={8} />
         <Problem>{problem}</Problem>
         <Button look="main" type="submit" disabled={busy}>
           Save and read it

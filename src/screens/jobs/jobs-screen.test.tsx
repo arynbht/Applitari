@@ -65,7 +65,19 @@ describe("the list of open jobs", () => {
   test("says how many are open and how many are ready for me", async () => {
     show();
     expect(await jobRows()).toHaveLength(11);
-    expect(headline()).toBe("Eleven open jobs. Eleven are ready for you.");
+    expect(headline()).toBe("Eleven open jobs. All are ready for you.");
+  });
+
+  test("shows the first forty of a long list, then all of them", async () => {
+    await native.db.batch(
+      Array.from({ length: 60 }, (_, i) =>
+        insert("jobs", { id: `many-${i}`, company: "Quillon", title: "Engineer", posting: "Run it.", found_at: "z" }),
+      ),
+    );
+    const user = show();
+    expect(await jobRows()).toHaveLength(40);
+    await user.click(screen.getByRole("button", { name: "Show all 71 jobs" }));
+    expect(await jobRows()).toHaveLength(71);
   });
 
   test("leaves out closed jobs, and doesn't call a skipped one ready", async () => {
@@ -142,6 +154,17 @@ describe("pasting a posting", () => {
     expect((await dialog.findByRole("alert")).textContent).toBe("Say what the job is called.");
     expect(dialog.getByRole<HTMLInputElement>("textbox", { name: "Company" }).value).toBe("Larkspur");
     expect(native.asked).toHaveLength(0);
+  });
+
+  test("still has what I typed after I close it by mistake", async () => {
+    const user = show();
+    const company = () =>
+      within(screen.getByRole("dialog")).getByRole<HTMLInputElement>("textbox", { name: "Company" });
+    await user.click(await screen.findByRole("button", { name: "Paste a posting" }));
+    await user.type(company(), "Larkspur");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Paste a posting" }));
+    expect(company().value).toBe("Larkspur");
   });
 
   test("offers to read a job a company listed that nobody has read", async () => {

@@ -65,12 +65,14 @@ function Fields({ rules }: { rules: Rules }) {
       <TextArea
         label="Job titles"
         name="titles"
+        rows={2}
         defaultValue={rules.titles.join("\n")}
         hint="One on each line. A title needs one of them. Empty means any title."
       />
       <TextArea
         label="Places"
         name="places"
+        rows={2}
         defaultValue={rules.places.join("\n")}
         hint="One on each line. Empty means anywhere."
       />
@@ -88,6 +90,7 @@ function Fields({ rules }: { rules: Rules }) {
       <TextArea
         label="Companies to avoid"
         name="avoid"
+        rows={2}
         defaultValue={rules.avoid.join("\n")}
         hint="One on each line."
       />
