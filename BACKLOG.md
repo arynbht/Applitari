@@ -18,3 +18,6 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 `makeResume` with no usable facts makes an empty résumé and a `ready` application; it could instead say to add proof first. · seen on T-0003
 - 2026-12-31 [tool] `pnpm deadcode` fails on files and exports this card doesn't touch (`src/domain/posting.ts`, `reword`, `span`, `SelectField`, two dependencies), so `pnpm check` can't pass yet. · seen on T-0003
 - 2026-12-31 `addsClaims` reads "Python3+" (a version followed by "+") as another name than "Python", so that wording is still saved on a fact without Python. · seen on T-0003
+- 2026-12-31 The installed app's PDF import may fail on an older system webview: the `pdfjs-dist` build the card names needs `Promise.try`, and the person would see "That file couldn’t be read as a PDF". The `legacy` build is the likely fix. Not tried in a webview. · seen on T-0002
+- 2026-12-31 Bringing in the same résumé twice adds every place and fact again. · seen on T-0002
+- 2026-12-31 A place's name, role, town and dates from Claude aren't checked against the résumé; only facts, skills and personal details are. · seen on T-0002

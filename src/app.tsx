@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { Native } from "./native/native";
 import { JobsScreen } from "./screens/jobs/jobs-screen";
 import { LearnScreen } from "./screens/learn/learn-screen";
+import { ImportResume } from "./screens/proof/import-resume";
 import { ProofScreen } from "./screens/proof/proof-screen";
 import { ResumeScreen } from "./screens/resume/resume-screen";
 import { SettingsScreen } from "./screens/settings/settings-screen";
@@ -13,7 +14,7 @@ const SCREENS: Record<string, (route: Route) => ReactNode> = {
   today: () => <TodayScreen />,
   jobs: ({ id }) => <JobsScreen key={id} id={id} />,
   learn: ({ id }) => <LearnScreen key={id} id={id} />,
-  proof: () => <ProofScreen />,
+  proof: () => <ProofScreen importer={<ImportResume />} />,
   resume: ({ id }) => <ResumeScreen key={id} jobId={id} />,
   settings: () => <SettingsScreen />,
 };
