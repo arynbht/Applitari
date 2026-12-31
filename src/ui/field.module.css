@@ -21,7 +21,7 @@
 }
 
 .field textarea {
-  min-height: 108px;
+  min-height: 76px;
   line-height: 1.45;
   resize: vertical;
 }

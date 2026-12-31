@@ -11,12 +11,15 @@ import { Companies } from "./companies";
 import { JobPage } from "./job-page";
 import { JobRow } from "./job-row";
 import styles from "./jobs.module.css";
-import { PasteJob } from "./paste-job";
+import { PasteJob, type Typed } from "./paste-job";
 import { RulesForm } from "./rules-form";
 
 export function JobsScreen({ id }: { id: string | null }) {
   return id === null ? <JobList /> : <JobPage id={id} />;
 }
+
+/** One large employer can bring hundreds. */
+const FIRST_SHOWN = 40;
 
 const load = ({ db }: Native) => listJobs(db);
 
@@ -25,6 +28,8 @@ function JobList() {
   const { data: jobs, problem } = useLoad(load);
   const reading = useReading();
   const [pasting, setPasting] = useState(false);
+  const [typed, setTyped] = useState<Typed>({});
+  const [all, setAll] = useState(false);
 
   if (!jobs) return <PageTop here="jobs" title={problem ? "Your jobs didn’t load." : ""} more={problem} />;
 
@@ -43,7 +48,7 @@ function JobList() {
           <>
             <div className={styles.actions}>{paste}</div>
             <ul aria-label="Open jobs">
-              {jobs.map((job) => (
+              {(all ? jobs : jobs.slice(0, FIRST_SHOWN)).map((job) => (
                 <JobRow
                   key={job.id}
                   job={job}
@@ -54,6 +59,9 @@ function JobList() {
                 />
               ))}
             </ul>
+            {all || jobs.length <= FIRST_SHOWN ? null : (
+              <Button onClick={() => setAll(true)}>Show all {jobs.length} jobs</Button>
+            )}
           </>
         )}
         <Problem>{problem}</Problem>
@@ -64,9 +72,12 @@ function JobList() {
       </div>
       {pasting ? (
         <PasteJob
+          typed={typed}
+          onType={setTyped}
           onClose={() => setPasting(false)}
           onSaved={(id) => {
             setPasting(false);
+            setTyped({});
             reading.read(id);
           }}
         />
@@ -86,12 +97,17 @@ function useReading() {
   return { read, jobId, busy, problem };
 }
 
+function readyOf(ready: number, open: number): string {
+  if (ready === 1) return open === 1 ? "It is" : "One is";
+  return ready === open ? "All are" : `${capital(count(ready))} are`;
+}
+
 function headline(jobs: ListedJob[]) {
   const open = jobs.length;
   if (open === 0) return { title: "No open jobs yet." };
   const ready = jobs.filter((j) => j.state === "ready" && !j.skipped).length;
   return {
     title: `${capital(count(open))} open ${open === 1 ? "job" : "jobs"}.`,
-    good: ready === 0 ? null : `${capital(count(ready))} ${ready === 1 ? "is" : "are"} ready for you.`,
+    good: ready === 0 ? null : `${readyOf(ready, open)} ready for you.`,
   };
 }

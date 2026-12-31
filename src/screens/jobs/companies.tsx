@@ -20,7 +20,9 @@ export function Companies() {
     <section className={styles.part} aria-labelledby="companies">
       <h2 id="companies">Companies you follow</h2>
       <Follow />
-      {boards?.length === 0 ? <p>Add a company’s careers link, then check it for jobs.</p> : null}
+      {boards?.length === 0 ? (
+        <p>Paste the link of a careers page on Greenhouse, Lever or Ashby. Most companies use one of them.</p>
+      ) : null}
       <ul>
         {boards?.map((board) => (
           <Company key={board.id} board={board} />
@@ -43,7 +45,7 @@ function Follow() {
   return (
     <form className={styles.form} onSubmit={(event) => void follow(event)}>
       <div className={styles.follow}>
-        <TextField label="Careers link" name="link" inputMode="url" />
+        <TextField label="Careers link" name="link" inputMode="url" placeholder="https://jobs.lever.co/company" />
         <Button type="submit" disabled={busy}>
           Follow
         </Button>
