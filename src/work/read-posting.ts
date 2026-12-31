@@ -12,10 +12,14 @@ const LONGEST_SKILL = 60;
 const SYSTEM =
   "You read one job posting and list what it asks of a person: three to seven asks, the ones that " +
   `matter most. For each, give text, the ask in under ${LONGEST_ASK} characters; quote, the words of ` +
-  "the posting it comes from, copied exactly; skill, a short name such as Terraform, or empty when the " +
-  "ask isn't one skill; must, true when the posting requires it and false when it is nice to have; and " +
+  "the posting it comes from, copied exactly; skill, the one tool, language or field to learn for it, " +
+  "by its usual name in one to three words, such as Terraform or Python, or empty when it isn't something " +
+  "to study, such as clear writing; must, true when the posting requires it and false when it is nice to have; and " +
   "factId, the id of the one fact of this person's that answers it, or null. A match needs the fact to " +
-  "show the ask, not merely sound close. No match is a good answer.";
+  "show the ask, not merely sound close. No match is a good answer. A fact that shows " +
+  "part of an ask doesn't match it: a small project doesn't show years of running a service. When the posting " +
+  "wants one tool and another, give each its own ask with the same quote. When it takes one or the other, " +
+  "keep a single ask, and let skill be the one this person has a fact for, or else the first.";
 
 const answer = z.object({
   asks: z.array(
@@ -36,8 +40,9 @@ export async function readPosting(native: Native, jobId: string): Promise<void> 
   const { db } = native;
   const [job] = await db.all<{ posting: string }>("select posting from jobs where id = ?", [jobId]);
   if (!job) throw new Error("That job isn’t here any more.");
-  const facts = await db.all<{ id: string; text: string }>(
-    "select id, text from facts where retired_at is null order by created_at, rowid",
+  const facts = await db.all<{ id: string; text: string; skills: string }>(
+    "select id, text, (select coalesce(group_concat(skill, ', '), '') from fact_skills where fact_id = id) as skills " +
+      "from facts where retired_at is null order by created_at, rowid",
   );
   const { asks } = await ask(native, {
     purpose: "Read a posting",
