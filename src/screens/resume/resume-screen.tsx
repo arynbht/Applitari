@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { prepareApplication } from "@/data/prepare";
 import { makeResume, resumeFor, resumeJob } from "@/data/resumes";
 import { resumeFileName, type Resume, type ResumeLine as Line, type ResumePlace } from "@/domain/resume";
 import { capital, count, span } from "@/domain/words";
@@ -71,7 +72,7 @@ function NoResume({ jobId, company }: { jobId: string; company: string }) {
       <div className="band">
         <Empty
           action={
-            <Button look="main" onClick={() => void run((n) => makeResume(n, jobId))} disabled={busy}>
+            <Button look="main" onClick={() => void run((n) => prepareApplication(n, jobId))} disabled={busy}>
               Make the résumé
             </Button>
           }
