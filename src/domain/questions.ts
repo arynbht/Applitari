@@ -3,31 +3,167 @@
 export const PRIVATE_QUESTION =
   "Vocatari never saves or drafts answers to questions like this, so answer it on the form yourself.";
 
+/** Matches any of these as whole words. Each may be a pattern. */
+const words = (...any: string[]) => new RegExp(String.raw`\b(?:${any.join("|")})\b`);
+
+/** 13 to 99, in digits or in words. A smaller number is more often years of experience. */
+const AN_AGE =
+  "(?:1[3-9]|[2-9][0-9]|(?:thir|four|fif|six|seven|eigh|nine)teen|" +
+  "(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: (?:one|two|three|four|five|six|seven|eight|nine))?)";
+const YEARS = "(?:years?|yrs?)";
+const THAN = "(?:over|under|above|below|at least|at most|older than|younger than|more than|less than)";
+const YOU_ARE = "(?:are you|you are|youre|am i|i am|im|must be)";
+const NOT_AN_AGE = "(?! (?:hours?|hrs?|minutes?|days?|weeks?|months?|miles?|km|percent|people)\\b)";
+
 /** Each is matched against a question's key, so it is lower case with single spaces. */
 const PRIVATE = [
   // Race, ethnicity and national origin
-  /\b(races?|racial|ethnic|ethnicit(y|ies)|hispanic|latino|latina|latinx)\b/,
-  /\b(black|white|asian|african|nationalit(y|ies)|national origins?)\b/,
+  /racial|ethnic|indigen|caucasian/,
+  words("races?", "hispanics?", "latin(?:o|a|x|e)s?", "latin americans?", "chican[oa]s?", "mestiz[oa]s?"),
+  words("blacks?", "whites?", "asians?", "africans?", "afro", "arabs?", "indians?", "middle eastern", "caribbean"),
+  words("native (?:americans?|hawaiians?|alaskans?)", "alaskan? natives?", "are you (?:a )?native$", "hawaiians?"),
+  words("islanders?", "samoans?", "chamorros?", "first nations?", "aboriginals?", "maoris?", "inuit", "metis"),
+  words(
+    "gypsy",
+    "gypsies",
+    "roma",
+    "romany",
+    "irish travellers?",
+    "tribal",
+    "(?:enrolled|what|which|a) tribe",
+    "castes?",
+  ),
+  words("(?:person|people|man|men|woman|women) of colou?r", "bipoc", "skin colou?r", "minorit(?:y|ies)"),
+  words("under ?represented", "protected (?:class|classes|groups?|category|categories|characteristics?)"),
+  words("nationalit(?:y|ies)", "national origins?", "countr(?:y|ies) of origin", "ancestr(?:y|al)", "ancestors?"),
+  words("heritage", "(?:of|by) (?!gradient )(?:\\w+ )?descent"),
+  // Many of these are languages too: "Do you speak Chinese?" is fine, and so is citizenship.
+  words(
+    `(?:${YOU_ARE}|identify as|identity) (?:an? )?(?:chinese|japanese|korean|vietnamese|filipin[oa]|thai|pakistani|` +
+      "bangladeshi|sri lankan|nepali|taiwanese|indonesian|malaysian|mexican|cuban|puerto rican|dominican|brazilian|" +
+      "colombian|spanish|portuguese|italian|french|german|dutch|greek|polish|russian|ukrainian|english|scottish|" +
+      "welsh|irish|british|american|canadian|australian|nigerian|ghanaian|kenyan|ethiopian|somali|egyptian|" +
+      "moroccan|lebanese|syrian|iraqi|iranian|persian|afghan|turkish|israeli|palestinian)(?! (?:speak|citizen))",
+  ),
   // Gender, pronouns and orientation
-  /\b(genders?|sex|sexes|sexual|sexuality|males?|females?|man|men|woman|women|transgender|non ?binary)\b/,
-  /\b(pronouns?|orientations?|lgbt\w*|gay|lesbian|bisexual|heterosexual|homosexual|queer)\b/,
-  // Disability and veteran status
-  /\b(disab\w+|handicap\w*|veterans?|military|armed (forces|services))\b/,
+  /gender|sexual|lgb/,
+  words("sex", "sexes", "intersex", "males?", "females?", "m[ae]n", "wom[ae]n", "masculine", "feminine", "pregnan\\w+"),
+  words(
+    "trans",
+    "trans(?:man|men|woman|women|masc|femme?)",
+    "are you cis",
+    "non ?binary",
+    "enby",
+    "two ?spirit(?:ed)?",
+  ),
+  words(
+    "pronouns?",
+    "she her",
+    "he him",
+    "they them",
+    "orientations?",
+    "(?:are you|identify as|or) bi$",
+    "hetero",
+    "homo",
+  ),
+  words("gays?", "lesbians?", "queer", "straight", "aromantic", "mrs"),
+  // Disability and health
+  /disab|handicap|impair|neurodiver/,
+  words("deaf", "deafblind", "blind", "hard of hearing", "hearing loss", "wheelchairs?", "amputees?", "paraly[sz]ed"),
+  words("chronic", "illness(?:es)?", "medical (?:conditions?|history|issues?|problems?)", "medications?"),
+  words("diagnosed with", "mental health", "(?:have|had) (?:(?:a|any) )?(?:diseases?|cancer)"),
+  words("health (?:conditions?|problems?|issues?|history)", "(?:physical|mental) (?:conditions?|limitations?)"),
+  words("autis\\w+", "neurotypical", "adhd", "dyslexi\\w+", "epilep\\w+", "diabet\\w+", "hiv", "ptsd", "bipolar"),
+  words(
+    "cc ?305",
+    "special needs",
+    "learning difficult(?:y|ies)",
+    "(?:reasonable|need|require|any) (?:an )?accommodations?",
+  ),
+  // Military service
+  /veteran/,
+  words("military", "armed (?:forces?|services?)", "uniformed services?", "army", "navy", "naval", "air ?force"),
+  words("marines", "marine corps", "are you a marine", "coast ?guard", "space force", "national guard", "guardsm[ae]n"),
+  words(
+    "reservists?",
+    "in the (?:reserves?|guard|forces)",
+    "raf",
+    "active duty",
+    "enlisted",
+    "soldiers?",
+    "national service",
+  ),
+  words(
+    "service ?(?:members?|m[ae]n|wom[ae]n)",
+    "(?:ever|you) served$",
+    "discharged",
+    "dd ?214",
+    "wartime",
+    "in combat",
+  ),
+  words("vets", "(?:a|protected|disabled|war|army|navy|era|us) vet", "vet status"),
   // Age and birth date
-  /\b(ages?|aged|birth|birthdays?|birthdates?|born|how old|d ?o ?b)\b/,
-  /\b(over|under|above|below|least|older than|younger than) (16|18|21)\b/,
-  /\b(16|18|21)( years?)?( old| of age)?( or| and)? (older|over|above|plus)\b|\b(16|18|21) years? old\b/,
+  /birth/,
+  words("ages?", "aged", "born", "how old", "old enough", "d ?o ?b", "elderly", "senior citizens?", "are you a minor"),
+  words("(?:over|under|above|below|least|older than|younger than) (?:16|18|21)"),
+  words(`(?:16|18|21)(?: ${YEARS})?(?: old)? plus`),
+  words(`${AN_AGE}(?: ${YEARS})?(?: old| of age)?(?: or| and)? (?:older|younger|over|under|above|below)`),
+  words(`${AN_AGE} (?:${YEARS} (?:old|young)|y ?o)`),
+  words(`${YOU_ARE} (?:(?:currently|now|already) )?(?:(?:${THAN}|between) )?${AN_AGE}${NOT_AN_AGE}`),
+  words("in (?:your|my) (?:(?:early|mid|late) )?(?:teens|[2-9]0 ?s|(?:twen|thir|for|fif|six|seven|eigh|nine)ties)"),
+  words(`turn(?:ed|ing)? ${AN_AGE}`, `^${THAN} ${AN_AGE}$`),
   // Religion
-  /\b(religions?|religious|faiths?|church(es)?|mosques?|synagogues?)\b/,
+  /religio|christian|muslim|islam|jewish|hindu|buddhis|atheis/,
+  words("faiths?", "creed", "church(?:es)?", "mosques?", "synagogues?", "temples?", "gurdwaras?", "worship", "god"),
+  words("pray(?:s|ers?|ing)?", "sabbath", "bible", "quran", "koran", "torah", "hijabs?", "turbans?", "spiritual\\w*"),
+  words("catholic\\w*", "protestants?", "orthodox", "evangelicals?", "baptists?", "methodists?", "lutherans?"),
+  words("presbyterians?", "anglicans?", "episcopal\\w*", "pentecostals?", "mormons?", "latter day saints?"),
+  words("jehovahs?", "adventists?", "quakers?", "amish", "mennonites?", "moslems?", "sunni", "shia", "shiite", "sufi"),
+  words("jews?", "judaism", "sikh\\w*", "jains?", "jainism", "bahai", "zoroastrian\\w*", "taois\\w+", "shinto"),
+  words("pagans?", "wicca\\w*", "rastafari\\w*", "scientolog\\w+", "unitarians?"),
+  // "Cloud-agnostic" is about software.
+  words(`(?:${YOU_ARE}|as|or) (?:an )?agnostic`, "^agnostic"),
   // Criminal record
-  /\b(criminal|crimes?|convicted|convictions?|felony|felonies|misdemeanou?rs?|arrests?|arrested|offen[cs]es?|prisons?|jail)\b/,
-  // Passwords
-  /\b(passwords?|passcodes?|pins?)\b/,
+  /convict|felon|misdemean|arrest|prison|incarcerat/,
+  words("criminals?", "crimes?", "offen[cs]es?", "offenders?", "jail\\w*", "parole\\w*", "probation(?! period)"),
+  words(
+    "guilty",
+    "no contest",
+    "nolo contendere",
+    "indict(?:ed|ments?)",
+    "charged with",
+    "(?:pending|criminal) charges?",
+  ),
+  words(
+    "expunged",
+    "outstanding warrants?",
+    "police (?:records?|cautions?)",
+    "cautioned",
+    "in custody",
+    "br(?:oken|eak|oke) (?:the|any|a) laws?",
+    "dui",
+    "dwi",
+    "court martial\\w*",
+  ),
+  // Passwords and other ways in
+  /password|passcode|passphrase/,
+  words("pass (?:words?|codes?|phrases?)", "passwd", "pwd", "pins?", "maiden name", "otp", "secret (?:word|answer)"),
+  words(
+    "(?:security|secret) (?:questions?|answers?|codes?)",
+    "(?:access|verification|one time|two factor|recovery) codes?",
+  ),
   // Government numbers
-  /\b(social security|social insurance|s ?s ?ns?|sins?|itins?|national insurance|passports?|taxpayer|aadhaar)\b/,
-  /\b(tax|national|government)( issued)? (ids?|identification|identity|numbers?)\b/,
-  /\bstate( issued)? (ids?|identification)\b/,
-  /\b(drivers?|driving) licen[cs]e (number|no)\b/,
+  /passport|social ?security/,
+  words("social insurance", "s ?s ?ns?", "sins?", "itins?", "national insurance", "ni (?:number|no)", "nino"),
+  words("^social$", "^a number$", "pan (?:card|number)", "ein"),
+  words("(?:your|my) social$", "taxpayers?", "aadhaa?r", "tins?", "utr", "nric", "cpf", "curp", "bsn", "dni", "tfn"),
+  words("(?:tax|national|government|state|voter)(?: issued)? (?:ids?|identification|identity)", "voter registration"),
+  words("(?:tax|national|government|nhs|medicare|medicaid|vat)(?: file| reference)? (?:numbers?|no)"),
+  words("(?:id|identity|identification) (?:cards?|numbers?|no)", "alien", "uscis", "i ?94"),
+  words("(?:green card|resident card|visa|immigration|residence permit|work permit) (?:numbers?|no|id)"),
+  words("licen[cs]e (?:numbers?|no|id)"),
+  // On its own it is a box for the number. "Do you have a driver's license?" is not.
+  /^(your )?(drivers?|driving) licen[cs]e$/,
 ];
 
 /** One key for a question however it is typed: case, punctuation, "*" and "(required)" aside. */
@@ -43,7 +179,23 @@ export function questionKey(text: string): string {
 
 /** True for what is never saved, answered or sent to Claude. When unsure, a question is private. */
 export function isPrivate(text: string): boolean {
-  // A key drops "+", which is all that says "18+" asks about age.
-  const key = questionKey(text.replace(/\+/g, " plus "));
-  return PRIVATE.some((pattern) => pattern.test(key));
+  // A key drops "+" and "#", which are all that say "40+" is an age and "license #" a number.
+  const spelled = withoutAccents(text).replace(/\+/g, " plus ").replace(/#/g, " number ");
+  return [spelled, splitFieldName(spelled)].some((asked) => {
+    const key = questionKey(asked);
+    return PRIVATE.some((pattern) => pattern.test(key));
+  });
+}
+
+function withoutAccents(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "");
+}
+
+/** "dateOfBirth" as "date Of Birth", "SSNLast4" as "SSN Last 4". */
+function splitFieldName(text: string): string {
+  return text
+    .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
+    .replace(/(\p{L})(\p{N})/gu, "$1 $2")
+    .replace(/(\p{N})(\p{L})/gu, "$1 $2");
 }
