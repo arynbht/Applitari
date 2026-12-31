@@ -2,6 +2,7 @@
   "name": "applitari",
   "version": "0.1.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "A job search you can run in an hour a day, where every line on the résumé points to proof.",
   "author": "Aryan Bhatia",
   "type": "module",
