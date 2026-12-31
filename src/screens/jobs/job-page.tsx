@@ -24,6 +24,7 @@ const STATE: Record<ApplicationState, string> = {
   approved: "You approved it.",
   filled: "Their form is filled in.",
   sent: "You sent it.",
+  heard: "They wrote back.",
   interview: "You have an interview.",
   offer: "They made an offer.",
   rejected: "They turned it down.",

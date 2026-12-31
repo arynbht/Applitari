@@ -12,20 +12,25 @@ interface Props {
   more?: ReactNode;
   /** What sits between the navigation and the headline. */
   above?: ReactNode;
+  /** What sits at the end of the headline's row, and under it on a phone. */
+  beside?: ReactNode;
   children?: ReactNode;
 }
 
 /** The blue field every page starts with: navigation, a headline, and what the page is about. */
-export function PageTop({ here, title, good, more, above, children }: Props) {
+export function PageTop({ here, title, good, more, above, beside, children }: Props) {
   return (
     <div className="field">
       <TopBar here={here} />
       {above}
       <div className={styles.say}>
-        <h1 className={styles.title}>
-          <span>{title}</span> {good ? <span className={styles.good}>{good}</span> : null}
-        </h1>
-        {more ? <p className={styles.more}>{more}</p> : null}
+        <div>
+          <h1 className={styles.title}>
+            <span>{title}</span> {good ? <span className={styles.good}>{good}</span> : null}
+          </h1>
+          {more ? <p className={styles.more}>{more}</p> : null}
+        </div>
+        {beside}
       </div>
       {children}
     </div>

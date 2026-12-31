@@ -23,6 +23,8 @@ async function factsTheJobAsksFor(db: Db, jobId: string): Promise<Set<string>> {
 
 /** Makes the job's résumé from the facts' own words, or remakes its lines. */
 export async function makeResume({ db, now }: Native, jobId: string): Promise<void> {
+  const [outside] = await db.all("select 1 from applications where job_id = ? and outside = 1", [jobId]);
+  if (outside) throw new Error("You sent this one yourself, so its résumé isn’t made here.");
   const places = await placesWithFacts(db);
   const words = new Map(places.flatMap((p) => p.facts).map((f) => [f.id, f.text]));
   const chosen = chooseFacts(places, await factsTheJobAsksFor(db, jobId));

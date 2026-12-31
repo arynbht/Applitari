@@ -1,7 +1,8 @@
+import type { SentState } from "@/domain/applied";
 import { fit, type Standing } from "@/domain/standing";
 import type { Db } from "./db";
 
-export type ApplicationState = "ready" | "approved" | "filled" | "sent" | "interview" | "offer" | "rejected";
+export type ApplicationState = "ready" | "approved" | "filled" | SentState;
 
 export interface Ask {
   id: string;

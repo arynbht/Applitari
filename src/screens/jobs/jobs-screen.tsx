@@ -13,7 +13,6 @@ import { JobRow } from "./job-row";
 import styles from "./jobs.module.css";
 import { PasteJob, type Typed } from "./paste-job";
 import { RulesForm } from "./rules-form";
-import { SentJobs } from "./sent-jobs";
 
 export function JobsScreen({ id }: { id: string | null }) {
   return id === null ? <JobList /> : <JobPage id={id} />;
@@ -68,7 +67,6 @@ function JobList() {
         <Problem>{problem}</Problem>
       </PageTop>
       <div className={`band ${styles.low}`}>
-        <SentJobs />
         <Companies />
         <RulesForm />
       </div>

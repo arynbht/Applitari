@@ -1,0 +1,10 @@
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 14px;
+}
+
+.fields > :first-child {
+  grid-column: 1 / -1;
+}

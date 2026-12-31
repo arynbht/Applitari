@@ -9,7 +9,10 @@ use std::path::Path;
 use std::sync::Mutex;
 
 /// Each file runs once, in order. Add new ones at the end and never change an old one.
-const MIGRATIONS: &[&str] = &[include_str!("../../migrations/0001_base.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../../migrations/0001_base.sql"),
+    include_str!("../../migrations/0002_applied.sql"),
+];
 
 pub struct Db(Mutex<Connection>);
 
@@ -55,6 +58,25 @@ fn to_json(value: ValueRef<'_>) -> Value {
     }
 }
 
+/// The two functions the schema's rules call.
+fn add_functions(db: &Connection) -> Answer<()> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    for (name, read) in [
+        (
+            "numbers_in",
+            crate::numbers::numbers_in as fn(&str) -> Vec<String>,
+        ),
+        ("claims_in", crate::numbers::claims_in),
+    ] {
+        db.create_scalar_function(name, 1, flags, move |ctx| {
+            let text = ctx.get::<Option<String>>(0)?.unwrap_or_default();
+            Ok(Value::from(read(&text)).to_string())
+        })
+        .map_err(said)?;
+    }
+    Ok(())
+}
+
 impl Db {
     pub fn open(path: &Path) -> Answer<Self> {
         Self::prepare(Connection::open(path).map_err(said)?)
@@ -64,20 +86,7 @@ impl Db {
         db.pragma_update(None, "journal_mode", "wal")
             .map_err(said)?;
         db.pragma_update(None, "foreign_keys", true).map_err(said)?;
-        let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
-        for (name, read) in [
-            (
-                "numbers_in",
-                crate::numbers::numbers_in as fn(&str) -> Vec<String>,
-            ),
-            ("claims_in", crate::numbers::claims_in),
-        ] {
-            db.create_scalar_function(name, 1, flags, move |ctx| {
-                let text = ctx.get::<Option<String>>(0)?.unwrap_or_default();
-                Ok(Value::from(read(&text)).to_string())
-            })
-            .map_err(said)?;
-        }
+        add_functions(&db)?;
         let done: usize = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(said)?;
@@ -165,6 +174,39 @@ mod tests {
         assert_eq!(
             json!(rows),
             json!([{ "text": "Cut waits by 40%", "one": 1, "none": null }])
+        );
+    }
+
+    #[test]
+    fn an_older_file_keeps_its_applications_and_their_answers() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("vocatari.db");
+        let old = Connection::open(&path).unwrap();
+        add_functions(&old).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.execute_batch(
+            "pragma user_version = 1;
+            insert into jobs (id, company, title, posting, found_at) values ('j', 'Tidewell', 'Engineer', '', 'now');
+            insert into resumes (id, job_id, created_at) values ('r', 'j', 'now');
+            insert into applications (job_id, resume_id) values ('j', 'r');
+            insert into application_answers (job_id, key, question, answer) values ('j', 'start', 'Start?', 'May');
+            update applications set state = 'approved', approved_at = 'then';
+            update applications set state = 'sent', sent_at = 'then';
+            update applications set state = 'interview';",
+        )
+        .unwrap();
+        drop(old);
+        let rows = Db::open(&path)
+            .unwrap()
+            .all(&run(
+                "select a.state, a.resume_id, a.outside, a.heard_at is not null as heard, n.answer
+                from applications a join application_answers n on n.job_id = a.job_id",
+                json!([]),
+            ))
+            .unwrap();
+        assert_eq!(
+            json!(rows),
+            json!([{ "state": "interview", "resume_id": "r", "outside": 0, "heard": 1, "answer": "May" }])
         );
     }
 

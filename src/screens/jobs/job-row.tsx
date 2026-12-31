@@ -12,6 +12,7 @@ const STATE: Record<ApplicationState, string> = {
   approved: "Approved",
   filled: "Form filled in",
   sent: "Sent",
+  heard: "Heard back",
   interview: "Interview",
   offer: "Offer",
   rejected: "Turned down",

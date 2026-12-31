@@ -161,7 +161,8 @@ export interface SampleJob {
   company: string;
   title: string;
   place: string;
-  pay: [number, number];
+  /** Null when the posting gives none. */
+  pay: [number, number] | null;
   intro: string;
   /** The words in the posting, the short form, the matching fact, and the skill it names. */
   asks: [quote: string, text: string, fact: string | null, skill: string][];
@@ -363,20 +364,6 @@ export const JOBS: SampleJob[] = [
   })),
 ];
 
-type Reply = "interview" | "rejected";
-type SentSample = { job: SampleJob; sentOn: string; reply?: Reply };
-
-const sent = (
-  sentOn: string,
-  [id, company, title, place]: [string, string, string, string],
-  asks: SampleJob["asks"],
-  reply?: Reply,
-): SentSample => ({
-  job: { id, company, title, place, pay: [110_000, 130_000], intro: `${company} is hiring in ${place}.`, asks },
-  sentOn,
-  reply,
-});
-
 const FAST: SampleJob["asks"][number] = ["Make slow pages fast", "Make slow pages fast", "timetable", "PostgreSQL"];
 const OFFLINE: SampleJob["asks"][number] = [
   "Apps that work with no signal",
@@ -388,28 +375,205 @@ const ALOUD: SampleJob["asks"][number] = [
   "Pages a screen reader can use",
   "Pages a screen reader can use",
   "aloud",
-  "TypeScript",
+  "Accessibility",
 ];
 const PYTHON: SampleJob["asks"][number] = ["Python services", "Python services", "tides", "Python"];
+const FHIR: SampleJob["asks"][number] = ["FHIR health records", "FHIR health records", null, "FHIR"];
+
+/** What Claude would write for an interview, by the ask it is about, in the shape it answers in. */
+export const WORDED: Record<
+  string,
+  { question: string; fact: string; start: string; then: string; missing: string } | undefined
+> = {
+  "Apps that work with no signal": {
+    question: "How does an app keep working with no signal?",
+    fact: "stock",
+    start: "You built the stock app that shop staff use on their phones.",
+    then: "Keep working with no signal.",
+    missing: "What happened to changes made with no signal once it came back.",
+  },
+  "Pages a screen reader can use": {
+    question: "How do you test a page for blind users?",
+    fact: "aloud",
+    start: "You wrote a browser add-on that reads a page aloud in the order that makes sense.",
+    then: "Make sense to people who can’t see the screen. They tested it.",
+    missing: "How many people tested it. Look it up, or say you don’t know.",
+  },
+  "Python services": {
+    question: "Tell us about a service you wrote in Python.",
+    fact: "tides",
+    start: "You made a free tide and weather page for small boats, with a Python service behind it.",
+    then: "Load on a slow connection.",
+    missing: "How many people use Tidebook. Look it up, or say you don’t know.",
+  },
+  "Make slow pages fast": {
+    question: "Tell us about something slow that you made fast.",
+    fact: "timetable",
+    start: "You cut the time a sailing timetable takes to load by 60%.",
+    then: "Show the same sailings, from queries you rewrote and a cache for the rest.",
+    missing: "",
+  },
+  "FHIR health records": {
+    question: "Have you worked with FHIR health records?",
+    fact: "tickets",
+    start: "you kept an old and a new ticket system in step until every boat had switched over.",
+    then: "",
+    missing: "",
+  },
+};
+
+/** Follow-ups Claude would draft, by the company they are for. */
+export const FOLLOW_UPS: Record<string, { answer: string; facts: string[] }> = {
+  "Osier Library Trust": {
+    answer:
+      "Hello, I applied for the full-stack developer job and I’m still keen. Pages that everyone can use matter to me: I wrote a browser add-on that reads a page aloud in the order that makes sense, tested with people who can’t see the screen. Is there anything else you’d like to see from me?",
+    facts: ["aloud"],
+  },
+  "Merrowdale Schools": {
+    answer:
+      "Hello, I applied for the backend engineer job and I’m still interested. I made a free tide and weather page for small boats, with a Python service behind it, and I’d enjoy doing that kind of work for schools. Is there anything else I can send you?",
+    facts: ["tides"],
+  },
+};
+
+interface SampleInterview {
+  day: string;
+  at: string;
+  minutes: number;
+  how: "video" | "phone" | "in person";
+  /** What they really asked, for one that is over. */
+  asked?: string[];
+}
+
+export interface SentSample {
+  job: SampleJob;
+  sentOn: string;
+  reply?: { is: "interview" | "rejected"; first: string; last: string };
+  followedOn?: string;
+  /** Taken down since. */
+  closed?: boolean;
+  /** The sign-in page, and the name used there. */
+  site?: [url: string, as: string];
+  statusUrl?: string;
+  contact?: string;
+  notes?: string;
+  interviews?: SampleInterview[];
+  /** The asks whose answer was said aloud, and when. */
+  said?: { asks: string[]; on: string };
+  toAsk?: string[];
+}
+
+const sent = (
+  sentOn: string,
+  [id, company, title, place]: [string, string, string, string],
+  pay: SampleJob["pay"],
+  asks: SampleJob["asks"],
+  more: Omit<SentSample, "job" | "sentOn"> = {},
+): SentSample => ({
+  job: { id, company, title, place, pay, intro: `${company} is hiring in ${place}.`, asks },
+  sentOn,
+  ...more,
+});
 
 /** Applications that went out before the sample's Wednesday. */
 export const SENT_JOBS: SentSample[] = [
-  sent("2026-12-07", ["penrose", "Penrose Ferries", "Backend engineer", "Portland, Maine"], [FAST, PYTHON]),
+  sent(
+    "2026-12-07",
+    ["penrose", "Penrose Ferries", "Backend engineer", "Portland, Maine"],
+    [110_000, 130_000],
+    [FAST, PYTHON],
+  ),
   sent(
     "2026-12-02",
     ["fennick", "Fennick Health", "Web engineer", "Remote in the US"],
-    [OFFLINE, ALOUD, PYTHON],
-    "interview",
+    [125_000, 145_000],
+    [OFFLINE, ALOUD, PYTHON, FAST, FHIR],
+    {
+      reply: { is: "interview", first: "2026-12-08", last: "2026-12-08" },
+      site: ["https://jobs.fennick.example", PERSON.email],
+      statusUrl: "https://jobs.fennick.example/applications",
+      contact: "hiring@fennick.example",
+      interviews: [{ day: "2026-12-14", at: "10:00", minutes: 45, how: "video" }],
+      said: { asks: ["Apps that work with no signal", "Pages a screen reader can use"], on: "2026-12-08" },
+      toAsk: [
+        "Where do people lose signal when they use your app today?",
+        "Who tests your pages with a screen reader now, and how often?",
+        "How much of the first month is FHIR, and who would I learn it from?",
+      ],
+    },
   ),
-  sent("2026-11-26", ["osier", "Osier Library Trust", "Full-stack developer", "Providence"], [ALOUD, FAST]),
+  sent(
+    "2026-11-28",
+    ["merrowdale", "Merrowdale Schools", "Backend engineer", "Remote in the US"],
+    null,
+    [PYTHON, FAST],
+    { site: ["https://merrowdale.example", "ines.calder"], statusUrl: "https://merrowdale.example/status" },
+  ),
+  sent(
+    "2026-11-26",
+    ["osier", "Osier Library Trust", "Full-stack developer", "Providence"],
+    [105_000, 120_000],
+    [ALOUD, FAST],
+    {
+      closed: true,
+      site: ["https://jobs.osier.example", PERSON.email],
+      statusUrl: "https://jobs.osier.example/status",
+    },
+  ),
+  sent(
+    "2026-11-23",
+    ["larkspur", "Larkspur Maps", "Frontend engineer", "Remote in the US"],
+    [115_000, 135_000],
+    [ALOUD, FAST, graphql],
+    {
+      followedOn: "2026-12-04",
+      site: ["https://larkspur.example", PERSON.email],
+      statusUrl: "https://larkspur.example/status",
+    },
+  ),
   sent(
     "2026-11-20",
     ["brae", "Brae Water", "Software engineer", "Remote in the US"],
+    [120_000, 140_000],
     [OFFLINE, ALOUD, PYTHON, FAST],
-    "interview",
+    {
+      closed: true,
+      reply: { is: "interview", first: "2026-11-27", last: "2026-12-04" },
+      notes: "The first one was with the person who leads the team. The second is with two of the engineers.",
+      interviews: [
+        {
+          day: "2026-12-03",
+          at: "11:00",
+          minutes: 30,
+          how: "phone",
+          asked: [
+            "How did you find out which part of the timetable was slow?",
+            "What do you do when two people disagree about how to build something?",
+          ],
+        },
+        { day: "2026-12-17", at: "13:00", minutes: 60, how: "video" },
+      ],
+      said: { asks: ["Apps that work with no signal", "Make slow pages fast"], on: "2026-12-02" },
+      toAsk: ["Which of your pages are slow today, and who notices first?", "Where do your crews lose signal?"],
+    },
   ),
-  sent("2026-11-18", ["quill", "Quill and Harbor", "Backend engineer", "Boston"], [FAST], "rejected"),
+  sent("2026-11-18", ["quill", "Quill and Harbor", "Backend engineer", "Boston"], [125_000, 140_000], [FAST], {
+    closed: true,
+    reply: { is: "rejected", first: "2026-11-30", last: "2026-11-30" },
+    site: ["https://quill.example", PERSON.email],
+    statusUrl: "https://quill.example/status",
+  }),
+  sent(
+    "2026-11-12",
+    ["copperwick", "Copperwick Savings", "Data engineer", "Boston"],
+    [130_000, 150_000],
+    [PYTHON, terraform],
+    { closed: true, reply: { is: "rejected", first: "2026-11-16", last: "2026-11-16" } },
+  ),
 ];
+
+/** A form that was filled in the day before, and may or may not have been sent. */
+export const FILLED = { jobId: "corbin", on: "2026-12-08" };
 
 export const SAVED_ANSWERS: [key: string, question: string, answer: string][] = [
   [

@@ -1,6 +1,6 @@
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import { memoryDb } from "@/data/memory";
-import { fillSample, fillSent, SAMPLE_NOW } from "@/sample/fill";
+import { fillSample, fillSent, SAMPLE_NOW, writtenAlready } from "@/sample/fill";
 import type { Native } from "./native";
 
 const onlyInstalled = async (): Promise<never> => {
@@ -18,7 +18,7 @@ export async function sampleNative(): Promise<Native> {
     now: () => new Date(SAMPLE_NOW),
     claudeVersion: onlyInstalled,
     saveExtension: onlyInstalled,
-    askClaude: onlyInstalled,
+    askClaude: async (question) => writtenAlready(question) ?? onlyInstalled(),
     readBoard: onlyInstalled,
     look: async () => ({ opens: true, title: "" }),
     async saveFile(name, bytes) {

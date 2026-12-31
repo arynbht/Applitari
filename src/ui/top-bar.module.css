@@ -33,6 +33,10 @@
   margin-left: auto;
 }
 
+.narrow {
+  display: none;
+}
+
 @media (hover: hover) {
   .nav a:hover {
     color: #fff;
@@ -40,8 +44,13 @@
 }
 
 @media (max-width: 760px) {
-  .brand {
+  .brand,
+  .wide {
     display: none;
+  }
+
+  .narrow {
+    display: inline;
   }
 
   .nav {
@@ -51,7 +60,7 @@
   }
 
   .nav a {
-    padding: 12px 9px;
+    padding: 12px 8px;
   }
 
   .nav .settings {

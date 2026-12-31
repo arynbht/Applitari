@@ -51,14 +51,14 @@ export interface ListedJob extends Omit<Job, "asks"> {
 }
 
 /**
- * Every open job with how its asks stand: newest first, and the best match first among
- * those that came in together.
+ * Every open job not applied to yet, with how its asks stand: newest first, and the best match
+ * first among those that came in together.
  */
 export async function listJobs(db: Db): Promise<ListedJob[]> {
   const jobs = await db.all<Omit<ListedJob, "standings" | "counts"> & { found: string }>(
     `select ${JOB_COLUMNS}, j.read_at is not null as read, j.skipped_at is not null as skipped,
       j.source_id is not null as listed, j.found_at as found
-    from ${JOBS_AND_APPLICATIONS} where j.closed_at is null order by j.found_at desc, j.id`,
+    from ${JOBS_AND_APPLICATIONS} where j.closed_at is null and p.sent_at is null order by j.found_at desc, j.id`,
   );
   const asks = await db.all<{ jobId: string; standing: Standing }>(
     "select s.job_id as jobId, s.standing from ask_standing s join asks a on a.id = s.ask_id order by a.position",
@@ -79,7 +79,7 @@ interface Pasted {
   posting: string;
 }
 
-function webAddress(typed: string): string {
+export function webAddress(typed: string): string {
   const bare = typed.trim().replace(/^https?:\/\//i, "");
   if (/^[a-z][\w+.-]*:(?!\d)/i.test(bare)) throw new Error("Use a web address that starts with https://.");
   return bare && `https://${bare}`;

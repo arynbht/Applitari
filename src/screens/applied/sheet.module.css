@@ -1,0 +1,513 @@
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.buttons > button {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+.saved:empty {
+  display: none;
+}
+
+.saved {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* White down to the bottom of the blue part. A wide sheet scrolls inside this, not the page. */
+.around {
+  position: relative;
+  overflow-x: auto;
+  margin-bottom: -24px;
+  border-radius: 8px 8px 0 0;
+  background: #fff;
+}
+
+.around :focus-visible,
+.items :focus-visible {
+  outline-color: var(--field);
+  outline-offset: -3px;
+}
+
+.sheet {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.sheet thead th {
+  padding: 0;
+  border-bottom: 2px solid var(--field);
+  text-align: left;
+  vertical-align: top;
+}
+
+.sheet thead button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px 4px;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sheet svg {
+  flex: none;
+  width: 9px;
+  height: 6px;
+  fill: none;
+  stroke: var(--sub);
+  stroke-width: 1.6;
+}
+
+.sheet [data-up] {
+  transform: scaleY(-1);
+}
+
+.sheet thead small {
+  display: block;
+  padding: 0 10px 7px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.sheet tbody :is(td, th) {
+  height: 56px;
+  padding: 0;
+  border-bottom: 1px solid #cdd7f0;
+  border-left: 1px solid #dfe6f7;
+  font-weight: 400;
+  text-align: left;
+}
+
+.sheet tbody th {
+  border-left: 0;
+}
+
+.sheet tbody th .cell,
+.sheet thead th:first-child button {
+  padding-left: 16px;
+}
+
+.sheet tbody td > :is(a, button:not(.cell), .nothing) {
+  margin-left: 10px;
+}
+
+.sheet .add td {
+  height: 50px;
+}
+
+.sheet tbody .add td > button {
+  min-height: 44px;
+  margin-left: 16px;
+}
+
+.sheet .noRows {
+  padding: 0 16px;
+  color: var(--sub);
+}
+
+/* A cell to read. Pressing it turns it into boxes. */
+.cell {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 55px;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.cell b {
+  font-weight: 680;
+}
+
+.cell small,
+.item small {
+  display: block;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.cell em {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+
+.quietly {
+  width: auto;
+  min-height: 24px;
+  padding: 0;
+}
+
+.quietly em {
+  position: static;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  color: var(--sub);
+  font-size: 13px;
+  font-style: normal;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nothing {
+  color: var(--sub);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 680;
+}
+
+.sheet button[class*="text"] {
+  min-height: 24px;
+  font-size: 14px;
+}
+
+.login {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 10px;
+}
+
+.login > :first-child {
+  flex: 1;
+}
+
+.login > .cell {
+  padding-right: 0;
+}
+
+.stack {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  padding: 0 10px;
+}
+
+.stack > .cell:not(.quietly) {
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+}
+
+.wrong {
+  color: var(--wrong);
+  font-size: 13px;
+}
+
+.state {
+  display: inline-block;
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.talk {
+  background: var(--field);
+  color: #fff;
+}
+
+.out {
+  box-shadow: inset 0 0 0 1.5px var(--field);
+}
+
+.silent {
+  padding: 1.5px 7.5px;
+  border: 1.5px dashed var(--sub);
+}
+
+.no {
+  background: var(--band);
+  color: var(--sub);
+}
+
+.editing {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 55px;
+  padding: 4px 0;
+  background: #fff;
+  box-shadow: inset 0 0 0 3px var(--field);
+}
+
+/* A narrow cell opens over its neighbour, so a date or a list fits. */
+.sheet .editing {
+  width: max(100%, 168px);
+}
+
+.editing :is(input, select, textarea) {
+  width: 100%;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  resize: vertical;
+}
+
+.editing :is(input, select, textarea):focus-visible {
+  outline: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 4px;
+}
+
+.editing :is(input, select, textarea) + :is(input, select, textarea) {
+  border-top: 1px solid var(--edge);
+}
+
+.editing small {
+  padding: 0 10px;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.editing small[role="alert"] {
+  color: var(--wrong);
+}
+
+.low {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 28px 48px;
+}
+
+.sub {
+  margin-top: 4px;
+  color: var(--sub);
+}
+
+.notShown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 4px;
+}
+
+.notShown button {
+  min-height: 44px;
+}
+
+.prose {
+  display: grid;
+  gap: 10px;
+}
+
+.prose p {
+  max-width: 62ch;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 10px;
+}
+
+.columns label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.columns input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--field);
+}
+
+.items > li {
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.item > :first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.item b {
+  display: block;
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.noItems {
+  color: var(--pale);
+}
+
+.opened {
+  padding: 0 14px 8px;
+}
+
+.opened > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 2px 0;
+  border-top: 1px solid #cdd7f0;
+}
+
+.opened dt {
+  flex: none;
+  width: 88px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.opened dd {
+  flex: 1;
+}
+
+.opened dd > small {
+  display: block;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+@media (hover: hover) {
+  .sheet .cell:not(.quietly):hover {
+    background: var(--band);
+  }
+
+  .sheet thead button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Shown when it can be used, so a full sheet stays quiet. The keyboard brings it back. */
+  .sheet .quietly {
+    position: absolute;
+    top: calc(100% - 4px);
+    left: 10px;
+    opacity: 0;
+  }
+
+  .sheet tr:hover .quietly,
+  .sheet .quietly:focus-visible {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .low {
+    grid-template-columns: 1fr;
+  }
+
+  .buttons {
+    width: 100%;
+    margin-bottom: 6px;
+  }
+
+  .buttons > button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .cell {
+    gap: 12px;
+    min-height: 44px;
+    padding: 5px 0;
+  }
+
+  .cell > :not(em) {
+    flex: 1;
+  }
+
+  .cell em {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+    font-style: normal;
+    font-weight: 680;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .login {
+    flex-wrap: wrap;
+    gap: 0 16px;
+    padding: 0;
+  }
+
+  .login > :first-child {
+    flex-basis: 100%;
+  }
+
+  .stack {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0;
+  }
+
+  .stack > .cell:not(.quietly) {
+    width: 100%;
+    margin: 0;
+  }
+
+  .link {
+    min-height: 44px;
+  }
+
+  .editing :is(input, select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
