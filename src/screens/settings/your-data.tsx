@@ -10,7 +10,7 @@ import styles from "./settings.module.css";
 
 async function saveExport({ db, now, saveFile }: Native): Promise<string> {
   const text = JSON.stringify(await exportAll(db), null, 2);
-  return saveFile(`vocatari-${now().toISOString().slice(0, 10)}.json`, new TextEncoder().encode(text));
+  return saveFile(`applitari-${now().toISOString().slice(0, 10)}.json`, new TextEncoder().encode(text));
 }
 
 /** The way out: everything in one file, or everything gone. */
@@ -28,7 +28,7 @@ export function YourData() {
   return (
     <section className={styles.part} aria-labelledby={id}>
       <h2 id={id}>Your data</h2>
-      <p>The export is one JSON file with everything Vocatari keeps about you, except the extension’s key.</p>
+      <p>The export is one JSON file with everything Applitari keeps about you, except the extension’s key.</p>
       <div className={styles.buttons}>
         <Button onClick={() => void save()} disabled={busy}>
           Export everything
@@ -52,7 +52,7 @@ export function YourData() {
           onErased={() => {
             setErasing(false);
             setNote(
-              "Everything is erased. Before you use the extension again, quit Vocatari from its tray icon and open it, then copy the new key.",
+              "Everything is erased. Before you use the extension again, quit Applitari from its tray icon and open it, then copy the new key.",
             );
           }}
         />

@@ -99,7 +99,7 @@ describe("a list that refuses", () => {
   test("because it had enough is left alone for an hour, and I'm told", async () => {
     reply = () => ({ status: 429, body: "" });
     const { problem, reached } = await look();
-    expect(problem).toMatch(/^Himalayas has had enough questions for now, so Vocatari stopped asking\./);
+    expect(problem).toMatch(/^Himalayas has had enough questions for now, so Applitari stopped asking\./);
     expect(reached).toBe(true);
     expect(asked).toHaveLength(1);
     expect(await himalayas()).toMatchObject({ problem });
@@ -123,7 +123,7 @@ describe("a list that refuses", () => {
 
   test("with something unreadable, or no connection, is a sentence", async () => {
     reply = () => ({ status: 200, body: "<html>" });
-    expect(await look()).toMatchObject({ reached: true, problem: "Himalayas sent a list Vocatari can’t read." });
+    expect(await look()).toMatchObject({ reached: true, problem: "Himalayas sent a list Applitari can’t read." });
     reply = () => {
       throw new Error("Couldn't reach Himalayas. Check your connection.");
     };

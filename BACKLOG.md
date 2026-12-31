@@ -40,3 +40,8 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 A posting that can never be read is tried every morning, and takes one of the ten places and one of the day's Claude questions each time. · seen on T-0015
 - 2026-12-31 After "Erase everything" the installed app still accepts the old extension key until it is quit from the tray, because `src-tauri` reads the key once at start. The screen says to quit. · seen on T-0012
 - 2026-12-31 Claude's question history and application events have no time limit; they stay until everything is erased. · seen on T-0012
+- 2026-12-31 In "Paste a posting" the keyboard starts on Close and not on Company, because `autoFocus` runs before the window opens. · seen on the job search
+- 2026-12-31 "Make the résumé" on a job's page and on the résumé screen doesn't bring in saved answers; Today and the new rows do. · seen on the job search
+- 2026-12-31 `#/resume/<id>` of a job applied to outside the app still offers "Make the résumé", then refuses. · seen on Applied
+- 2026-12-31 [tool] `scripts/shots.mjs` reads its folder from a variable named after another project. · seen on Applied
+- 2026-12-31 An interview that is coming up doesn't show on Today. Where it goes has to be decided. · seen on interview practice

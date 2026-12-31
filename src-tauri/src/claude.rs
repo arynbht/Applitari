@@ -1,5 +1,5 @@
 //! Asks the Claude Code already installed on this computer, signed in as the person.
-//! Vocatari never sees that sign-in. Claude gets no tools, no settings, no files and no memory:
+//! Applitari never sees that sign-in. Claude gets no tools, no settings, no files and no memory:
 //! only the text it is sent, and it can answer only in the shape it is given.
 
 use serde::{Deserialize, Serialize};
@@ -123,7 +123,7 @@ fn read(stdout: &[u8]) -> Result<Value, String> {
         });
     }
     match reply["structured_output"].take() {
-        Value::Null => Err("Claude answered in a shape Vocatari can't read. Try again.".into()),
+        Value::Null => Err("Claude answered in a shape Applitari can't read. Try again.".into()),
         answer => Ok(answer),
     }
 }

@@ -1,4 +1,4 @@
-//! The part of Vocatari that isn't a screen: the database file, the person's own Claude Code,
+//! The part of Applitari that isn't a screen: the database file, the person's own Claude Code,
 //! the job boards, the browser extension, the tray and the clock.
 
 mod bridge;
@@ -102,7 +102,7 @@ fn extension_save(app: AppHandle) -> Result<String, String> {
         .map_err(|e| e.to_string())?
         .join("extension");
     let folder =
-        own_folder(&app, app.path().document_dir(), "Documents")?.join("Vocatari extension");
+        own_folder(&app, app.path().document_dir(), "Documents")?.join("Applitari extension");
     std::fs::create_dir_all(&folder).map_err(failed)?;
     for file in std::fs::read_dir(from).map_err(failed)? {
         let file = file.map_err(failed)?;
@@ -126,10 +126,10 @@ fn show(app: &AppHandle) {
 }
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Vocatari", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Applitari", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::new()
-        .tooltip("Vocatari")
+        .tooltip("Applitari")
         .menu(&Menu::with_items(app, &[&open, &quit])?)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "quit" => app.exit(0),
@@ -166,7 +166,15 @@ fn bridge_key(db: &Db) -> Result<String, String> {
 fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let folder = app.path().app_data_dir()?;
     std::fs::create_dir_all(&folder)?;
-    let db = Db::open(&folder.join("vocatari.db"))?;
+    let file = folder.join("applitari.db");
+    // The app was called Vocatari, and kept everything under that name.
+    db::bring_over(
+        &folder
+            .with_file_name("tech.arynbht.vocatari")
+            .join("vocatari.db"),
+        &file,
+    )?;
+    let db = Db::open(&file)?;
     let handle = app.handle().clone();
     let bridge = Bridge::new(
         bridge_key(&db)?,
@@ -220,7 +228,7 @@ pub fn run() {
         ])
         .run(tauri::generate_context!());
     if let Err(error) = built {
-        eprintln!("Vocatari couldn't start: {error}");
+        eprintln!("Applitari couldn't start: {error}");
         std::process::exit(1);
     }
 }

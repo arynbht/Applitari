@@ -53,7 +53,7 @@ async function approvedJob(
 }
 
 describe("a page's reply", () => {
-  test("says there is nothing for a job Vocatari doesn't have", async () => {
+  test("says there is nothing for a job Applitari doesn't have", async () => {
     expect(await page("https://jobs.example/unheard-of")).toEqual({ state: "none" });
   });
 
@@ -274,7 +274,7 @@ test.each([
   await approve(app, "tidewell");
   const before = await savedAnswers(app.db);
   expect(await say(question)).toEqual({
-    problem: "Vocatari didn’t understand the extension. Save it again from Settings.",
+    problem: "Applitari didn’t understand the extension. Save it again from Settings.",
   });
   expect(await stateOf("tidewell")).toBe("approved");
   expect(await savedAnswers(app.db)).toEqual(before);

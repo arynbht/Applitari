@@ -78,6 +78,35 @@ fn add_functions(db: &Connection) -> Answer<()> {
     Ok(())
 }
 
+/// Brings a database kept under another path to a new one, once. A file that is already there is
+/// never written over. The old one goes only after the new one is whole.
+pub fn bring_over(old: &Path, new: &Path) -> Answer<()> {
+    if new.exists() || !old.exists() {
+        return Ok(());
+    }
+    let failed = |e: std::io::Error| format!("Your data couldn't be moved to its new place: {e}");
+    let part = new.with_extension("part");
+    if part.exists() {
+        std::fs::remove_file(&part).map_err(failed)?;
+    }
+    let from = Connection::open(old).map_err(said)?;
+    add_functions(&from)?;
+    let to = part
+        .to_str()
+        .ok_or("The data folder has a name that can't be read.")?;
+    // Takes in what is still in the journal too, which copying the file would leave behind.
+    from.execute("vacuum into ?1", [to]).map_err(said)?;
+    drop(from);
+    std::fs::rename(&part, new).map_err(failed)?;
+    for end in ["", "-wal", "-shm"] {
+        let mut name = old.as_os_str().to_owned();
+        name.push(end);
+        // An older version that is still open can hold on to it. The new file is whole either way.
+        let _ = std::fs::remove_file(name);
+    }
+    Ok(())
+}
+
 impl Db {
     pub fn open(path: &Path) -> Answer<Self> {
         Self::prepare(Connection::open(path).map_err(said)?)
@@ -163,7 +192,7 @@ mod tests {
     #[test]
     fn keeps_what_was_saved_and_runs_each_migration_once() {
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("vocatari.db");
+        let path = folder.path().join("applitari.db");
         drop(with_a_fact(&path));
         let rows = Db::open(&path)
             .unwrap()
@@ -179,9 +208,36 @@ mod tests {
     }
 
     #[test]
+    fn brings_a_file_over_once_and_never_over_another() {
+        let folder = tempfile::tempdir().unwrap();
+        let old = folder.path().join("vocatari.db");
+        let new = folder.path().join("applitari.db");
+        let facts = |db: &Db| json!(db.all(&run("select text from facts", json!([]))).unwrap());
+        bring_over(&old, &new).unwrap();
+        assert!(!new.exists());
+
+        // Left open, so what was saved is still in the journal and not in the file.
+        let open = with_a_fact(&old);
+        bring_over(&old, &new).unwrap();
+        drop(open);
+        assert!(!old.exists());
+        let db = Db::open(&new).unwrap();
+        assert_eq!(facts(&db), json!([{ "text": "Cut waits by 40%" }]));
+        let done = db.all(&run("pragma user_version", json!([]))).unwrap();
+        assert_eq!(json!(done), json!([{ "user_version": MIGRATIONS.len() }]));
+
+        db.batch(&[run("update facts set text = 'Newer'", json!([]))])
+            .unwrap();
+        drop(with_a_fact(&old));
+        bring_over(&old, &new).unwrap();
+        assert!(old.exists());
+        assert_eq!(facts(&db), json!([{ "text": "Newer" }]));
+    }
+
+    #[test]
     fn an_older_file_keeps_its_applications_and_their_answers() {
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("vocatari.db");
+        let path = folder.path().join("applitari.db");
         let old = Connection::open(&path).unwrap();
         add_functions(&old).unwrap();
         old.execute_batch(MIGRATIONS[0]).unwrap();
@@ -214,7 +270,7 @@ mod tests {
     #[test]
     fn an_older_file_keeps_its_rules_as_the_first_search_and_its_jobs() {
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("vocatari.db");
+        let path = folder.path().join("applitari.db");
         let old = Connection::open(&path).unwrap();
         add_functions(&old).unwrap();
         old.execute_batch(MIGRATIONS[0]).unwrap();
@@ -247,7 +303,7 @@ mod tests {
     #[test]
     fn refuses_a_number_the_fact_does_not_have_and_undoes_the_whole_batch() {
         let folder = tempfile::tempdir().unwrap();
-        let db = with_a_fact(&folder.path().join("vocatari.db"));
+        let db = with_a_fact(&folder.path().join("applitari.db"));
         let line = |id: &str, at: i64, text: &str| {
             run(
                 "insert into resume_lines (id, resume_id, fact_id, position, text) values (?, 'r', 'f', ?, ?)",

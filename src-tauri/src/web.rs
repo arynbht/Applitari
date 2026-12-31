@@ -1,4 +1,4 @@
-//! The only places Vocatari goes on the web by itself: three job boards' public lists, one public
+//! The only places Applitari goes on the web by itself: three job boards' public lists, one public
 //! list of remote jobs, and a look at whether a link opens. No website is read through an account.
 
 use serde::{Deserialize, Serialize};
@@ -51,7 +51,7 @@ fn client(
     may_follow: impl Fn(&Url) -> bool + Send + Sync + 'static,
 ) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("Vocatari")
+        .user_agent("Applitari")
         .timeout(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() > 5 || !may_follow(attempt.url()) {

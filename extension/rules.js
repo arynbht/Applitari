@@ -1,9 +1,9 @@
 // Made from src/domain/questions.ts by "pnpm extension". Change it there, not here.
-globalThis.vocatariRules = (() => {
-  /** The questions a job form asks: which are the same one, and which Vocatari won't touch. */
+globalThis.applitariRules = (() => {
+  /** The questions a job form asks: which are the same one, and which Applitari won't touch. */
 
   const PRIVATE_QUESTION =
-    "Vocatari never saves or drafts answers to questions like this, so answer it on the form yourself.";
+    "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.";
 
   /** Matches any of these as whole words. Each may be a pattern. */
   const words = (...any) => new RegExp(String.raw`\b(?:${any.join("|")})\b`);

@@ -219,7 +219,7 @@ describe("the extension", () => {
     const user = await open();
     expect(extension().getAllByRole("listitem")).toHaveLength(3);
     await press(user, "Save the extension");
-    expect(await extension().findByText("Saved in Documents/Vocatari extension")).toBeTruthy();
+    expect(await extension().findByText("Saved in Documents/Applitari extension")).toBeTruthy();
   });
 
   test("shows the key and copies it", async () => {
@@ -237,7 +237,7 @@ describe("my data", () => {
     await native.db.batch([insert("settings", { key: "bridge_key", value: '"abc123"' })]);
     const user = await open();
     await press(user, "Export everything");
-    expect(await screen.findByText("Saved as vocatari-2026-12-09.json")).toBeTruthy();
+    expect(await screen.findByText("Saved as applitari-2026-12-09.json")).toBeTruthy();
     const [file] = native.saved;
     const text = new TextDecoder().decode(file!.bytes);
     expect(JSON.parse(text)).toMatchObject({ person: [{ name: "Ines Calder" }] });

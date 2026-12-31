@@ -9,7 +9,7 @@ import { capital } from "@/domain/words";
 import type { BoardKind, Native } from "@/native/native";
 import { decodeEntities, htmlText, tidyLines } from "./html-text";
 
-const UNREADABLE = "The job board sent a list Vocatari can’t read.";
+const UNREADABLE = "The job board sent a list Applitari can’t read.";
 const WHICH_LINKS =
   "Paste a careers link from boards.greenhouse.io, job-boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com.";
 

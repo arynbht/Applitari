@@ -1,10 +1,10 @@
-# Vocatari
+# Applitari
 
 A job search you can run in about an hour a day, where every line on the résumé points to proof.
 
 ![A job's five requirements beside the evidence for each: three proven, one on the person's word, one still to learn](design/today.png)
 
-Most job tools give you a score. Vocatari takes a posting apart into what it asks for and puts your own
+Most job tools give you a score. Applitari takes a posting apart into what it asks for and puts your own
 evidence next to each one. Where the two meet, you have shown it. Where they don't, the gap tells you
 what would close it: a link, where a number comes from, or something to learn.
 
@@ -60,7 +60,7 @@ pnpm build:app
 ```
 
 It uses the [Claude Code](https://claude.com/product/claude-code) you already have, signed in as you, for
-reading postings and wording. Vocatari never sees that sign-in. Everything it knows about you is in one
+reading postings and wording. Applitari never sees that sign-in. Everything it knows about you is in one
 file on your computer.
 
 ## How it is built

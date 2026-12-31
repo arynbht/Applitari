@@ -62,7 +62,7 @@ impl Bridge {
             .iter()
             .any(|s| read("origin").starts_with(s));
         let to_here = read(header::HOST.as_str()) == format!("127.0.0.1:{PORT}");
-        from_extension && to_here && same(read("x-vocatari-key"), &self.key)
+        from_extension && to_here && same(read("x-applitari-key"), &self.key)
     }
 
     /// The screens' answer to one question.
@@ -128,7 +128,7 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("origin", "chrome-extension://abc".parse().unwrap());
         headers.insert("host", format!("127.0.0.1:{PORT}").parse().unwrap());
-        headers.insert("x-vocatari-key", "right".parse().unwrap());
+        headers.insert("x-applitari-key", "right".parse().unwrap());
         change(&mut headers);
         ask(State(bridge), headers, r#"{"type":"hello"}"#.into()).await
     }
@@ -141,8 +141,8 @@ mod tests {
     #[tokio::test]
     async fn anyone_else_is_turned_away() {
         for (name, value) in [
-            ("x-vocatari-key", "wrong"),
-            ("x-vocatari-key", ""),
+            ("x-applitari-key", "wrong"),
+            ("x-applitari-key", ""),
             ("origin", "https://jobs.example"),
             ("host", "evil.example:47615"),
         ] {

@@ -1,4 +1,4 @@
-# Vocatari
+# Applitari
 
 A job search app a person installs. Read `CONSTRAINTS.md` before writing code and `DESIGN.md` before
 touching a screen.

@@ -14,7 +14,7 @@ export type Place = (typeof PLACES)[number]["screen"] | "settings";
 export function TopBar({ here }: { here: Place }) {
   return (
     <header className={styles.bar}>
-      <b className={styles.brand}>Vocatari</b>
+      <b className={styles.brand}>Applitari</b>
       <nav aria-label="Main" className={styles.nav}>
         {PLACES.map(({ screen, label, ...place }) => (
           <a

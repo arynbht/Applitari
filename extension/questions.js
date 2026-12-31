@@ -1,7 +1,7 @@
 // What a form's plain fields ask for. Which questions are the same, and which are private, comes
 // from rules.js.
-globalThis.vocatariQuestions = (() => {
-  const { questionKey: key, isPrivate } = globalThis.vocatariRules;
+globalThis.applitariQuestions = (() => {
+  const { questionKey: key, isPrivate } = globalThis.applitariRules;
 
   const DETAILS = [
     ["first", /^(legal |preferred )?first name$/],

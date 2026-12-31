@@ -37,7 +37,7 @@ export const installed: Native = {
   onBridge: (answer) =>
     hear<{ id: string; question: unknown }>("bridge", ({ id, question }) => {
       void answer(question)
-        .catch((error: unknown) => ({ problem: error instanceof Error ? error.message : "Vocatari couldn't answer." }))
+        .catch((error: unknown) => ({ problem: error instanceof Error ? error.message : "Applitari couldn't answer." }))
         .then((reply) => call("bridge_answer", { id, answer: reply }));
     }),
 };

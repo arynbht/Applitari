@@ -34,7 +34,7 @@ function refusal(list: ListKind, status: number, now: Date): Refused {
   const { name } = LISTS[list];
   return status === 429
     ? new Refused(
-        `${name} has had enough questions for now, so Vocatari stopped asking. Look again in an hour, or leave it until the morning.`,
+        `${name} has had enough questions for now, so Applitari stopped asking. Look again in an hour, or leave it until the morning.`,
         new Date(now.getTime() + HOUR_MS),
       )
     : new Refused(`${name} answered with an error (${status}). It may work later.`);

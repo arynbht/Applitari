@@ -218,7 +218,7 @@ describe("where it looked and what it left out", () => {
   });
 
   test("shows what a list said when it wouldn't answer", async () => {
-    const problem = "Himalayas has had enough questions for now, so Vocatari stopped asking.";
+    const problem = "Himalayas has had enough questions for now, so Applitari stopped asking.";
     await native.db.batch([update("looks", { problem }, { source: "himalayas" })]);
     show();
     expect((await part(/^Where it looked/)).getByText(problem)).toBeTruthy();

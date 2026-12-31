@@ -6,7 +6,7 @@ The rules this codebase holds to. A change that breaks one is wrong even when it
 
 - Every résumé line points to a fact, and states no number the fact doesn't. A drafted answer
   names the facts it leans on, and the same rule holds.
-- Vocatari never invents evidence. Claude may choose between the person's facts and reword them.
+- Applitari never invents evidence. Claude may choose between the person's facts and reword them.
   It can't add one. When Claude's wording fails a check, use the fact's own words.
 - A requirement is quoted from its posting. "Proven", "Your word" and "Not yet" are worked out by
   the database (`ask_standing`) and never stored.

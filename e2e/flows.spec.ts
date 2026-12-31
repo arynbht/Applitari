@@ -49,7 +49,7 @@ test("finishing a guide's project closes the gap in every job that asked @phone"
   await expect(page.getByRole("heading", { level: 1 })).toContainText("The gap is closed.");
 
   await page.getByRole("link", { name: "Learn" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Kubernetes comes first.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("GraphQL comes first.");
   await page.getByRole("link", { name: "My proof" }).click();
   await expect(page.getByText("Described the Tidebook server in Terraform.")).toBeVisible();
 });

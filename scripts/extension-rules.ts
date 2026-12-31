@@ -12,7 +12,7 @@ export async function extensionRules() {
   const source = await readFile(file("src/domain/questions.ts"), "utf8");
   const code = stripTypeScriptTypes(source).replace(/^export /gm, "");
   const wrapped = `// Made from src/domain/questions.ts by "pnpm extension". Change it there, not here.
-globalThis.vocatariRules = (() => {
+globalThis.applitariRules = (() => {
 ${code}
 return { questionKey, isPrivate };
 })();`;

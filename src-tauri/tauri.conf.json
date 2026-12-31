@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Vocatari",
+  "productName": "Applitari",
   "version": "../package.json",
-  "identifier": "tech.arynbht.vocatari",
+  "identifier": "tech.arynbht.applitari",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build",
@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Vocatari", "width": 1366, "height": 860, "minWidth": 380, "minHeight": 560 }],
+    "windows": [{ "title": "Applitari", "width": 1366, "height": 860, "minWidth": 380, "minHeight": 560 }],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
     }

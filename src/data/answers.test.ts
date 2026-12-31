@@ -39,7 +39,7 @@ test("keeps the answers about C++ and C# apart", async () => {
 
 test("never saves an answer to a private question", async () => {
   await expect(saveAnswer(app, "What is your gender?", "x")).rejects.toThrow(
-    "Vocatari never saves or drafts answers to questions like this, so answer it on the form yourself.",
+    "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.",
   );
   expect(await savedAnswers(app.db)).toHaveLength(SAVED_ANSWERS.length);
 });

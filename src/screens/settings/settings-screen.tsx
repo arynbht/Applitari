@@ -117,7 +117,7 @@ function Extension() {
       <ol className={styles.steps}>
         <li>In Chrome, open chrome://extensions and turn on Developer mode.</li>
         <li>Press “Load unpacked” and choose the folder the extension was saved in.</li>
-        <li>Click Vocatari among your extensions, paste the key and press “Connect”.</li>
+        <li>Click Applitari among your extensions, paste the key and press “Connect”.</li>
       </ol>
       {key ? <Key value={key} /> : null}
       {key === null ? <p>The installed app makes the key when it starts.</p> : null}

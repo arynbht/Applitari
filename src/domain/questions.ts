@@ -1,7 +1,7 @@
-/** The questions a job form asks: which are the same one, and which Vocatari won't touch. */
+/** The questions a job form asks: which are the same one, and which Applitari won't touch. */
 
 export const PRIVATE_QUESTION =
-  "Vocatari never saves or drafts answers to questions like this, so answer it on the form yourself.";
+  "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.";
 
 /** Matches any of these as whole words. Each may be a pattern. */
 const words = (...any: string[]) => new RegExp(String.raw`\b(?:${any.join("|")})\b`);

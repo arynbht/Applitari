@@ -103,7 +103,7 @@ async function replyToPage(native: Native, makePdf: MakePdf, url: string) {
 async function record(native: Native, what: "filled" | "sent", jobId: string) {
   const open = await openApplications(native.db);
   if (!open.some((job) => job.jobId === jobId && job.state !== "ready")) {
-    throw new Error("That application isn’t approved and waiting to go out. Check it in Vocatari.");
+    throw new Error("That application isn’t approved and waiting to go out. Check it in Applitari.");
   }
   await (what === "filled" ? markFilled : markSent)(native, jobId);
   return { ok: true };
@@ -115,7 +115,7 @@ async function record(native: Native, what: "filled" | "sent", jobId: string) {
  */
 export async function answerExtension(native: Native, makePdf: MakePdf, asked: unknown): Promise<unknown> {
   const read = question.safeParse(asked);
-  if (!read.success) return { problem: "Vocatari didn’t understand the extension. Save it again from Settings." };
+  if (!read.success) return { problem: "Applitari didn’t understand the extension. Save it again from Settings." };
   const said = read.data;
   if (said.type === "page") return replyToPage(native, makePdf, said.url);
   if (said.type === "learned") {

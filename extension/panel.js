@@ -1,4 +1,4 @@
-// The side panel. It asks Vocatari what to do on this page, and does only that.
+// The side panel. It asks Applitari what to do on this page, and does only that.
 const DOOR = "http://127.0.0.1:47615/ask";
 const $ = (id) => document.getElementById(id);
 
@@ -13,7 +13,7 @@ function make(tag, props = {}, ...children) {
   return element;
 }
 
-function show({ job = "Vocatari", title, note = "", button, main = [] }) {
+function show({ job = "Applitari", title, note = "", button, main = [] }) {
   $("job").textContent = job;
   $("title").textContent = title;
   $("note").textContent = note;
@@ -31,14 +31,14 @@ async function ask(question) {
   try {
     answer = await fetch(DOOR, {
       method: "POST",
-      headers: { "x-vocatari-key": key },
+      headers: { "x-applitari-key": key },
       body: JSON.stringify(question),
     });
   } catch {
-    throw new Error("Vocatari isn't open on this computer. Start it, then look again.");
+    throw new Error("Applitari isn't open on this computer. Start it, then look again.");
   }
   if (answer.status === 403) throw new NoKey();
-  if (!answer.ok) throw new Error("Vocatari took too long to answer. Look again.");
+  if (!answer.ok) throw new Error("Applitari took too long to answer. Look again.");
   const reply = await answer.json();
   if (reply.problem) throw new Error(reply.problem);
   return reply;
@@ -63,7 +63,7 @@ function askForKey() {
   const form = make(
     "form",
     {},
-    make("label", {}, "The key from Vocatari's Settings", input),
+    make("label", {}, "The key from Applitari's Settings", input),
     make("button", { textContent: "Connect" }),
   );
   form.onsubmit = async (event) => {
@@ -72,8 +72,8 @@ function askForKey() {
     await look();
   };
   show({
-    title: "Connect to Vocatari",
-    note: "Open Vocatari, go to Settings, and copy the key for this browser.",
+    title: "Connect to Applitari",
+    note: "Open Applitari, go to Settings, and copy the key for this browser.",
     main: [form],
   });
 }
@@ -104,15 +104,15 @@ const look = () =>
     const job = await ask({ type: "page", url: page.url });
     if (job.state === "none")
       return show({
-        title: "This job isn't in Vocatari yet",
-        note: "Paste its posting into Vocatari, and get your résumé ready there first.",
+        title: "This job isn't in Applitari yet",
+        note: "Paste its posting into Applitari, and get your résumé ready there first.",
         button: again,
       });
     if (job.state === "waiting")
       return show({
         job: job.company,
         title: "Waiting for your yes",
-        note: "Read the résumé and the answers in Vocatari and approve them. Then I can fill this in.",
+        note: "Read the résumé and the answers in Applitari and approve them. Then I can fill this in.",
         button: again,
       });
     show({
@@ -150,7 +150,7 @@ function newQuestion(job, { question, options }) {
   form.onsubmit = (event) => {
     event.preventDefault();
     void safely(async () => {
-      justThisTime[globalThis.vocatariQuestions.key(question)] = input.value;
+      justThisTime[globalThis.applitariQuestions.key(question)] = input.value;
       if (keep.checked) await ask({ type: "learned", question, answer: input.value });
       await fill(job);
     });
@@ -169,7 +169,7 @@ const sent = (job) => [
       show({
         job: job.company,
         title: "Written down as sent",
-        note: "Vocatari will tell you if it goes quiet for ten days.",
+        note: "Applitari will tell you if it goes quiet for ten days.",
         button: ["Look at another page", () => look()],
       });
     }),

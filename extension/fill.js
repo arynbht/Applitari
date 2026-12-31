@@ -1,6 +1,6 @@
 // Fills in what the person has already answered, reports the rest, and never presses Submit.
 (() => {
-  const { key, isPrivate, details, detail } = globalThis.vocatariQuestions;
+  const { key, isPrivate, details, detail } = globalThis.applitariQuestions;
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const words = (element) => element?.innerText?.trim() || element?.textContent?.trim() || "";
   const shown = (element) => element.offsetParent !== null || element.type === "file";

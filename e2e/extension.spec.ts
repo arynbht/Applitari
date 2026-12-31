@@ -46,7 +46,7 @@ test.beforeAll(async () => {
     request.on("data", (piece) => (body += piece));
     const answer = async () => {
       const from = request.headers.origin ?? "";
-      if (request.headers["x-vocatari-key"] !== KEY || !from.startsWith("chrome-extension://"))
+      if (request.headers["x-applitari-key"] !== KEY || !from.startsWith("chrome-extension://"))
         return response.writeHead(403).end();
       const question = JSON.parse(body) as Question;
       heard.push(question);
@@ -60,7 +60,7 @@ test.beforeAll(async () => {
     await once(door, "listening");
   }).toPass({ timeout: 60_000 });
 
-  context = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "vocatari-")), {
+  context = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "applitari-")), {
     channel: "chromium",
     args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   });
@@ -230,7 +230,7 @@ test("does nothing on a site it wasn't made for, and says when the key is wrong"
   await expect(page.getByLabel("Full name")).toHaveValue("");
 
   const [, other] = await open("https://boards.greenhouse.io/tidewell/jobs/1", "wrong");
-  await expect(other.getByRole("heading", { level: 1 })).toHaveText("Connect to Vocatari");
+  await expect(other.getByRole("heading", { level: 1 })).toHaveText("Connect to Applitari");
 });
 
 test("the app itself answers the extension: nothing before the yes, then the approved résumé and answers", async () => {

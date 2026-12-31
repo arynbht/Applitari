@@ -134,7 +134,7 @@ describe("an answer that is wrong or hostile", () => {
   test.each(["", "<html>", "[]", "null", '{"jobs":{}}', '{"jobs":[{"name":"renamed"}]}'])(
     "in another shape says so: %j",
     (body) => {
-      expect(() => readHimalayas(body, NOW)).toThrow("Himalayas sent a list Vocatari can’t read.");
+      expect(() => readHimalayas(body, NOW)).toThrow("Himalayas sent a list Applitari can’t read.");
     },
   );
 });

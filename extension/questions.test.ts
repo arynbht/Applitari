@@ -5,7 +5,7 @@ import "./rules.js";
 import "./questions.js";
 
 declare global {
-  var vocatariQuestions: {
+  var applitariQuestions: {
     key: (text: string) => string;
     isPrivate: (text: string) => boolean;
     details: (person: object) => Record<string, string>;
@@ -13,7 +13,7 @@ declare global {
   };
 }
 
-const { isPrivate, details, detail } = globalThis.vocatariQuestions;
+const { isPrivate, details, detail } = globalThis.applitariQuestions;
 
 const person = {
   name: "Ana María Ruiz",
@@ -66,7 +66,7 @@ test.each(["Do you manage people?", "What languages do you speak?", "Why us?", "
 );
 
 test("a question has one key however it is typed", () => {
-  const { key } = globalThis.vocatariQuestions;
+  const { key } = globalThis.applitariQuestions;
   const same = ["Need visa sponsorship? *", "need visa  sponsorship (required)", "Need visa sponsorship ✱"];
   expect(new Set(same.map(key))).toEqual(new Set(["need visa sponsorship"]));
 });

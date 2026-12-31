@@ -102,7 +102,7 @@ const isPast = ({ expiryDate }: ListedJob, now: Date) => expiryDate !== undefine
 
 /** One answer as postings. An entry without its link, company or title is left out, and so is an expired one. */
 export function readHimalayas(body: string, now: Date): ListedPosting[] {
-  const unreadable = "Himalayas sent a list Vocatari can’t read.";
+  const unreadable = "Himalayas sent a list Applitari can’t read.";
   let listed: unknown[];
   try {
     listed = answer.parse(JSON.parse(body)).jobs;

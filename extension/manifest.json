@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Vocatari",
+  "name": "Applitari",
   "version": "0.1.0",
-  "description": "Fills in a job application you approved in Vocatari, and stops before Submit.",
+  "description": "Fills in a job application you approved in Applitari, and stops before Submit.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "activeTab", "sidePanel"],
   "host_permissions": [
@@ -13,7 +13,7 @@
   ],
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "panel.html" },
-  "action": { "default_title": "Open Vocatari" },
+  "action": { "default_title": "Open Applitari" },
   "icons": { "128": "icon.png" },
   "content_scripts": [
     {

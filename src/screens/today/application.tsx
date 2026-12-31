@@ -96,7 +96,9 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     return (
       <section className={styles.part}>
         <h2>Nothing is ready to send yet</h2>
-        <p>First Vocatari puts together a résumé for this job from your facts. You read it before anything goes out.</p>
+        <p>
+          First Applitari puts together a résumé for this job from your facts. You read it before anything goes out.
+        </p>
         <div className={styles.buttons}>
           <Button look="main" onClick={() => void make()} disabled={busy}>
             Make the résumé

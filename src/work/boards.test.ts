@@ -167,7 +167,7 @@ describe("a board's list", () => {
     ["ashby", '{"jobs":1}'],
     ["ashby", '{"jobs":[{"name":"renamed"}]}'],
   ])("in another shape says so (%s %s)", (kind, json) => {
-    expect(() => readPostings(kind, json, NOW)).toThrow("The job board sent a list Vocatari can’t read.");
+    expect(() => readPostings(kind, json, NOW)).toThrow("The job board sent a list Applitari can’t read.");
   });
 });
 
@@ -253,7 +253,7 @@ describe("checking a board", () => {
     await expect(checkBoard(app, board)).rejects.toThrow("can’t read");
     expect(await jobs(app)).toEqual([{ title: "Engineer", closedAt: null }]);
     expect(await state(app)).toEqual([
-      { checkedAt: "2026-12-09T15:00:00.000Z", problem: "The job board sent a list Vocatari can’t read." },
+      { checkedAt: "2026-12-09T15:00:00.000Z", problem: "The job board sent a list Applitari can’t read." },
     ]);
     reply = () => greenhouse();
     expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 1 });
