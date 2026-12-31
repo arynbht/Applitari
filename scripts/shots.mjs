@@ -8,7 +8,19 @@ import { preview, build } from "vite";
 const [folder = process.env.OPERATARI_SHOTS_DIR ?? "shots", ...asked] = process.argv.slice(2);
 const screens = asked.length
   ? asked
-  : ["today", "jobs", "jobs/tidewell", "learn", "learn/Terraform", "proof", "resume/tidewell", "settings"];
+  : [
+      "today",
+      "jobs",
+      "jobs/tidewell",
+      "applied",
+      "sheet",
+      "interview/fennick",
+      "learn",
+      "learn/Terraform",
+      "proof",
+      "resume/tidewell",
+      "settings",
+    ];
 const sizes = { laptop: { width: 1366, height: 820 }, phone: { width: 390, height: 844 } };
 
 mkdirSync(folder, { recursive: true });

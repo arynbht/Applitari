@@ -30,7 +30,8 @@ test("nothing opens or goes out until it is approved, and a yes can be taken bac
 });
 
 test("every screen fits its window @phone", async ({ page }) => {
-  for (const screen of ["today", "jobs", "learn", "learn/Terraform", "proof", "resume/tidewell", "settings"]) {
+  const screens = ["today", "jobs", "applied", "sheet", "interview/fennick", "learn", "learn/Terraform", "proof"];
+  for (const screen of [...screens, "resume/tidewell", "settings"]) {
     await page.goto(`/#/${screen}`);
     await expect(page.getByRole("heading", { level: 1 })).not.toBeEmpty();
     const spill = await page.evaluate(

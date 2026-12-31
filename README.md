@@ -15,7 +15,10 @@ what would close it: a link, where a number comes from, or something to learn.
   approve it, then a browser extension fills in the employer's form. You press Submit.
 - **Learn.** What your open jobs ask for that you can't show yet, most wanted first, with a book, a
   course, a small project and a few review questions.
-- **Improve.** What went out, who replied, and a follow-up to send for the ones gone quiet.
+- **Follow.** What went out, who replied, and a follow-up to send for the ones gone quiet. The same list
+  is a sheet you can change in place and download. It keeps where you sign in, never the password.
+- **Prepare.** For an interview, questions from that posting's own words beside what you can say to each,
+  and practice out loud. Nothing is recorded.
 
 Each morning it can do the first part by itself: check your companies, read what is new and get the best
 matches ready. It never approves or sends anything.
