@@ -8,11 +8,11 @@ const LONGEST_POSTING = 60_000;
 
 /**
  * A match needs a fact, so "none of my facts answers this" is kept in settings, one key for each
- * job and quote.
+ * ask of a job. One quote can hold several asks, so the key has the skill and text too.
  */
 const NONE_CHOSEN = "no_match:";
 /** That key for one ask, from NONE_CHOSEN and the ask's row. */
-const KEY_OF_ASK = "? || job_id || ':' || quote";
+const KEY_OF_ASK = "? || job_id || ':' || json_array(quote, skill, text)";
 
 const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax, p.state`;
 const JOBS_AND_APPLICATIONS = "jobs j left join applications p on p.job_id = j.id";
@@ -86,19 +86,20 @@ export async function addPasted({ db, now }: Native, pasted: Pasted): Promise<st
   return id;
 }
 
+function keepNone(askId: string): Statement {
+  return {
+    sql: `insert into settings (key, value) select ${KEY_OF_ASK}, 'true' from asks where id = ?
+      on conflict (key) do nothing`,
+    params: [NONE_CHOSEN, askId],
+  };
+}
+
 /** The person's own answer to which fact shows an ask, or that none does. */
 export async function chooseFact({ db }: Native, askId: string, factId: string | null): Promise<void> {
   const [ask] = await db.all("select 1 from asks where id = ?", [askId]);
   if (!ask) throw new Error("That requirement has changed. Open the job again.");
   if (factId === null) {
-    await db.batch([
-      { sql: "delete from matches where ask_id = ?", params: [askId] },
-      {
-        sql: `insert into settings (key, value) select ${KEY_OF_ASK}, 'true' from asks where id = ?
-          on conflict (key) do nothing`,
-        params: [NONE_CHOSEN, askId],
-      },
-    ]);
+    await db.batch([{ sql: "delete from matches where ask_id = ?", params: [askId] }, keepNone(askId)]);
     return;
   }
   const [fact] = await db.all("select 1 from facts where id = ? and retired_at is null", [factId]);
@@ -125,60 +126,106 @@ export interface ReadAsk {
   factId: string | null;
 }
 
-/** The same requirement, though a second reading may cut its quote longer or shorter. */
-const overlap = (a: string, b: string) => a.includes(b) || b.includes(a);
+/** What tells one ask of a posting from another. */
+type Asked = Pick<ReadAsk, "quote" | "skill" | "text">;
+
+/** An ask the person answered themselves. `noneKey` is where an answer of none is kept. */
+type Choice = Asked & Pick<ReadAsk, "must" | "factId"> & { noneKey?: string };
+
+type Laid = ReadAsk & { yours: boolean };
+
+/** A second reading may cut a quote longer or shorter. */
+const sameQuote = (a: Asked, b: Asked) => a.quote.includes(b.quote) || b.quote.includes(a.quote);
+const sameText = (a: Asked, b: Asked) => a.text === b.text;
+const sameSkill = (a: Asked, b: Asked) => a.skill !== "" && a.skill.toLowerCase() === b.skill.toLowerCase();
+const anyAsk = () => true;
 
 /**
- * Lays what the person chose over a new reading. An ask they chose a fact for stays, even when the
- * new reading leaves it out, as long as the posting still says it.
+ * Finds which ask of a new reading each choice was made for: the one with its text, else with its
+ * skill, else the only one its quote can mean. A choice that could be for several is given to none.
  */
-async function withChoices(db: Db, jobId: string, read: ReadAsk[]): Promise<(ReadAsk & { yours: boolean })[]> {
-  const chosen = await db.all<ReadAsk>(
+function pairChoices(choices: Choice[], read: ReadAsk[], before: Asked[]): Map<ReadAsk, Choice> {
+  const pairs = new Map<ReadAsk, Choice>();
+  for (const alike of [sameText, sameSkill, anyAsk]) {
+    const only = (asks: Asked[], of: Asked) => asks.filter((a) => sameQuote(a, of) && alike(a, of)).length === 1;
+    for (const choice of choices) {
+      if ([...pairs.values()].includes(choice)) continue;
+      const found = read.find((r) => !pairs.has(r) && sameQuote(r, choice) && alike(r, choice));
+      if (!found || !only(read, choice) || !only(before, found)) continue;
+      const otherSkill = found.skill && choice.skill && !sameSkill(found, choice);
+      if (alike === anyAsk && otherSkill) continue;
+      pairs.set(found, choice);
+    }
+  }
+  return pairs;
+}
+
+/** What the person chose for a job's asks: a fact, or that none of their facts answers. */
+async function choicesFor(db: Db, jobId: string): Promise<Choice[]> {
+  const facts = await db.all<Choice>(
     `select a.text, a.quote, a.skill, a.must, m.fact_id as factId
     from asks a join matches m on m.ask_id = a.id join facts f on f.id = m.fact_id
     where a.job_id = ? and m.chosen_by = 'you' and f.retired_at is null order by a.position`,
     [jobId],
   );
   const prefix = `${NONE_CHOSEN}${jobId}:`;
-  const none = await db.all<{ quote: string }>(
-    "select substr(key, length(?) + 1) as quote from settings where instr(key, ?) = 1",
+  const none = await db.all<{ noneKey: string; ask: string }>(
+    "select key as noneKey, substr(key, length(?) + 1) as ask from settings where instr(key, ?) = 1",
     [prefix, prefix],
   );
+  return [
+    ...facts,
+    ...none.map(({ noneKey, ask }) => {
+      const [quote, skill, text] = JSON.parse(ask) as [string, string, string];
+      return { quote, skill, text, must: false, factId: null, noneKey };
+    }),
+  ];
+}
 
-  const waiting = new Set(chosen);
-  const take = (quote: string) => {
-    const left = [...waiting];
-    const same =
-      left.find((c) => c.quote === quote) ??
-      left.find((c) => overlap(c.quote, quote) && !read.some((r) => r.quote === c.quote));
-    if (same) waiting.delete(same);
-    return same;
-  };
+/** Every ask the job is known to have had, each one once. */
+async function asksBefore(db: Db, jobId: string, choices: Choice[]): Promise<Asked[]> {
+  const rows = await db.all<Asked>("select quote, skill, text from asks where job_id = ?", [jobId]);
+  return [...new Map([...rows, ...choices].map((a) => [JSON.stringify([a.quote, a.text]), a])).values()];
+}
+
+/**
+ * Lays what the person chose over a new reading. An ask they chose a fact for stays, even when the
+ * new reading leaves it out, as long as the posting still says it. `movedKeys` are the answers of
+ * none that now belong to an ask of the new reading.
+ */
+async function withChoices(db: Db, jobId: string, read: ReadAsk[]): Promise<{ asks: Laid[]; movedKeys: string[] }> {
+  const choices = await choicesFor(db, jobId);
+  const pairs = pairChoices(choices, read, await asksBefore(db, jobId, choices));
   const asks = read.map((ask) => {
-    const mine = take(ask.quote);
-    if (mine) return { ...ask, factId: mine.factId, yours: true };
-    if (none.some((n) => overlap(n.quote, ask.quote))) return { ...ask, factId: null, yours: true };
-    return { ...ask, yours: false };
+    const mine = pairs.get(ask);
+    return mine ? { ...ask, factId: mine.factId, yours: true } : { ...ask, yours: false };
   });
+  const paired = [...pairs.values()];
   const [job] = await db.all<{ posting: string }>("select posting from jobs where id = ?", [jobId]);
-  const stillQuoted = [...waiting].filter((ask) => job!.posting.includes(ask.quote));
-  return [...asks, ...stillQuoted.map((ask) => ({ ...ask, yours: true }))];
+  const stillQuoted = choices.filter((c) => c.factId !== null && !paired.includes(c) && job!.posting.includes(c.quote));
+  return {
+    asks: [...asks, ...stillQuoted.map((ask) => ({ ...ask, yours: true }))],
+    movedKeys: paired.flatMap((c) => c.noneKey ?? []),
+  };
 }
 
 function askRows(jobId: string) {
-  return ({ factId, yours, ...ask }: ReadAsk & { yours: boolean }, i: number): Statement[] => {
+  return ({ factId, yours, ...ask }: Laid, i: number): Statement[] => {
     const id = newId();
     const row = insert("asks", { ...ask, id, job_id: jobId, position: i + 1 });
-    if (factId === null) return [row];
-    return [row, insert("matches", { ask_id: id, fact_id: factId, chosen_by: yours ? "you" : "claude" })];
+    if (factId !== null) {
+      return [row, insert("matches", { ask_id: id, fact_id: factId, chosen_by: yours ? "you" : "claude" })];
+    }
+    return yours ? [row, keepNone(id)] : [row];
   };
 }
 
 /** Saves a reading of a job's posting over the last one, all of it or none of it. */
 export async function saveReading({ db, now }: Native, jobId: string, read: ReadAsk[]): Promise<void> {
-  const asks = await withChoices(db, jobId, read);
+  const { asks, movedKeys } = await withChoices(db, jobId, read);
   await db.batch([
     { sql: "delete from asks where job_id = ?", params: [jobId] },
+    ...movedKeys.map((key) => ({ sql: "delete from settings where key = ?", params: [key] })),
     ...asks.flatMap(askRows(jobId)),
     update("jobs", { read_at: now().toISOString() }, { id: jobId }),
   ]);

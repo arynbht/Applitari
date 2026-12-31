@@ -227,6 +227,67 @@ test("can still be read after the posting drops the words of an ask the person c
   ]);
 });
 
+const BOTH = "You write services in Go.";
+const goAsk = (factId: string | null = null) => asked(BOTH, factId, { text: "Knows Go", skill: "Go" });
+const webAsk = (factId: string | null = null) => asked(BOTH, factId, { text: "Builds services", skill: "" });
+const answered = async () => (await job()).asks.map(({ text, factId }) => [text, factId]);
+const askCalled = async (text: string) => (await job()).asks.find((a) => a.text === text)!.id;
+
+test("reading again keeps a chosen fact on its own ask when one sentence asks for two things", async () => {
+  await read(goAsk(), webAsk());
+  await chooseFact(app, await askCalled("Builds services"), postgres);
+  await read(goAsk(), webAsk());
+  expect(await answered()).toEqual([
+    ["Knows Go", null],
+    ["Builds services", postgres],
+  ]);
+});
+
+test("saying no fact answers one ask leaves the others from the same sentence alone", async () => {
+  await read(goAsk(go), webAsk(postgres));
+  await chooseFact(app, await askCalled("Builds services"), null);
+  await read(goAsk(go), webAsk(postgres));
+  expect(await answered()).toEqual([
+    ["Knows Go", go],
+    ["Builds services", null],
+  ]);
+});
+
+test("choosing a fact for one ask keeps none for another from the same sentence", async () => {
+  await read(goAsk(), webAsk());
+  await chooseFact(app, await askCalled("Builds services"), null);
+  await chooseFact(app, await askCalled("Knows Go"), go);
+  await read(goAsk(), webAsk(postgres));
+  expect(await answered()).toEqual([
+    ["Knows Go", go],
+    ["Builds services", null],
+  ]);
+});
+
+test("a chosen fact doesn't move to the other ask of its sentence when Claude leaves its own out", async () => {
+  await read(goAsk(), webAsk());
+  await chooseFact(app, await askCalled("Builds services"), postgres);
+  await read(goAsk(), asked(PG));
+  expect(await answered()).toEqual([
+    ["Knows Go", null],
+    [PG, null],
+    ["Builds services", postgres],
+  ]);
+});
+
+test("a choice of none follows a reworded ask, and can still be changed to a fact", async () => {
+  await read(goAsk(go), asked(PG));
+  await chooseFact(app, await askCalled("Knows Go"), null);
+  await read(asked(BOTH, go, { text: "Go services", skill: "Go" }), asked(PG));
+  await chooseFact(app, await askCalled("Go services"), postgres);
+  await retireFact(app, postgres);
+  await read(goAsk(go), asked(PG));
+  expect(await answered()).toEqual([
+    ["Knows Go", go],
+    [PG, null],
+  ]);
+});
+
 test("says so when the job is gone, without asking Claude", async () => {
   await expect(readPosting(app, "no-such-job")).rejects.toThrow("That job isn’t here any more.");
   expect(app.asked).toEqual([]);
