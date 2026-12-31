@@ -1,0 +1,116 @@
+import { z } from "zod";
+import { saveAnswer } from "@/data/answers";
+import { answersFor, markFilled, markSent, openApplications, type OpenApplication } from "@/data/applications";
+import { resumeFor } from "@/data/resumes";
+import { resumeFileName, type Resume } from "@/domain/resume";
+import type { BoardKind, Native } from "@/native/native";
+
+type MakePdf = (resume: Resume) => Promise<Uint8Array>;
+
+const jobId = z.string().min(1).max(100);
+const question = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("page"), url: z.url({ protocol: /^https$/ }).max(4000) }),
+  z.strictObject({ type: z.literal("learned"), question: z.string().max(2000), answer: z.string().max(10_000) }),
+  z.strictObject({ type: z.literal("filled"), jobId }),
+  z.strictObject({ type: z.literal("sent"), jobId }),
+]);
+
+const BOARD_HOSTS: Partial<Record<string, BoardKind>> = {
+  "boards.greenhouse.io": "greenhouse",
+  "job-boards.greenhouse.io": "greenhouse",
+  "jobs.lever.co": "lever",
+  "jobs.ashbyhq.com": "ashby",
+};
+
+const POSTING_PATHS: Record<BoardKind, RegExp> = {
+  greenhouse: /^\/([^/]+)\/jobs\/([^/]+)$/,
+  lever: /^\/([^/]+)\/([^/]+)$/,
+  ashby: /^\/([^/]+)\/([^/]+)$/,
+};
+
+const boardPosting = (kind: BoardKind, token: string, id: string) => `${kind} ${token.toLowerCase()} ${id}`;
+
+/** The posting an address on a job board leads to. Greenhouse's frame names it in the query. */
+function postingAt(kind: BoardKind, url: URL, path: string): string | null {
+  const embedded = kind === "greenhouse" && path === "/embed/job_app";
+  const [, token, id] = embedded
+    ? [path, url.searchParams.get("for"), url.searchParams.get("token")]
+    : (POSTING_PATHS[kind].exec(path) ?? []);
+  return token && id ? boardPosting(kind, token, id) : null;
+}
+
+/**
+ * What two addresses of one job have in common. A company's own site can tell its Greenhouse jobs
+ * apart only by `gh_jid`, so that much of the query counts.
+ */
+function addressOf(link: string): string | null {
+  if (!URL.canParse(link)) return null;
+  const url = new URL(link);
+  const path = url.pathname.replace(/\/+$/, "").replace(/\/(apply|application)$/, "");
+  const kind = BOARD_HOSTS[url.host];
+  if (kind) return postingAt(kind, url, path);
+  return `${url.host}${path} ${url.searchParams.get("gh_jid") ?? ""}`;
+}
+
+/** A page is at the address it has, and at the one without its query, for a job saved without one. */
+function addressesOfPage(link: string): string[] {
+  return [link, link.split("?")[0]!].map(addressOf).filter((address) => address !== null);
+}
+
+function isAt(job: OpenApplication, addresses: string[]): boolean {
+  const { boardKind, boardToken, sourceId } = job;
+  const onBoard = boardKind && boardToken && sourceId ? boardPosting(boardKind, boardToken, sourceId) : null;
+  return [onBoard, addressOf(job.url)].some((own) => own !== null && addresses.includes(own));
+}
+
+function base64(bytes: Uint8Array): string {
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+}
+
+/** What the form is filled with: the résumé and answers of the application the person approved. */
+async function approvedReply(native: Native, makePdf: MakePdf, { jobId, company, title }: OpenApplication) {
+  const resume = (await resumeFor(native.db, jobId))!;
+  const answers = await answersFor(native, jobId);
+  return {
+    state: "approved",
+    jobId,
+    company,
+    title,
+    person: resume.person,
+    answers: Object.fromEntries(answers.map((a) => [a.key, a.answer])),
+    file: { name: resumeFileName(resume.person.name, company), data: base64(await makePdf(resume)) },
+  };
+}
+
+async function replyToPage(native: Native, makePdf: MakePdf, url: string) {
+  const addresses = addressesOfPage(url);
+  const job = (await openApplications(native.db)).find((open) => isAt(open, addresses));
+  if (!job) return { state: "none" };
+  if (job.state === "ready") return { state: "waiting", company: job.company };
+  return approvedReply(native, makePdf, job);
+}
+
+async function record(native: Native, what: "filled" | "sent", jobId: string) {
+  const open = await openApplications(native.db);
+  if (!open.some((job) => job.jobId === jobId && job.state !== "ready")) {
+    throw new Error("That application isn’t approved and waiting to go out. Check it in Vocatari.");
+  }
+  await (what === "filled" ? markFilled : markSent)(native, jobId);
+  return { ok: true };
+}
+
+/**
+ * Answers one question from the browser extension, which decides nothing itself. A refusal is
+ * thrown as a sentence for the person, and `onBridge` passes it on.
+ */
+export async function answerExtension(native: Native, makePdf: MakePdf, asked: unknown): Promise<unknown> {
+  const read = question.safeParse(asked);
+  if (!read.success) return { problem: "Vocatari didn’t understand the extension. Save it again from Settings." };
+  const said = read.data;
+  if (said.type === "page") return replyToPage(native, makePdf, said.url);
+  if (said.type === "learned") {
+    await saveAnswer(native, said.question, said.answer);
+    return { ok: true };
+  }
+  return record(native, said.type, said.jobId);
+}

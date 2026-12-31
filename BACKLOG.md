@@ -31,3 +31,6 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 src/data/facts.ts: `addLink` keeps an `http://` address, which the database then refuses with a technical error instead of a sentence. · seen on T-0014
 - 2026-12-31 The marks for how asks stand are styled twice, in src/screens/today/job-tabs.module.css and src/screens/jobs/jobs.module.css; make them one part in src/ui. · seen on T-0008
 - 2026-12-31 Jobs found on a followed company stay unread until the person presses "Read it" on each one. · seen on T-0008
+- 2026-12-31 `src/work/bridge.ts` and `src/work/boards.ts` each list the job board hosts; export one list. · seen on T-0013
+- 2026-12-31 After "Stop following", a Greenhouse job whose posting is on the company's own site no longer matches its form, because the board's name went with the board. Read from the code, not run. · seen on T-0013
+- 2026-12-31 The extension panel says "This job isn't in Vocatari yet" for a job already sent, or one with no résumé yet. · seen on T-0013
