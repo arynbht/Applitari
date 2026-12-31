@@ -54,7 +54,7 @@ export function NextSkill({ wanted, starts, chosen, choose }: Props) {
             ) : null}
             {guide.practise ? (
               <li>
-                <b>Practise</b> {guide.practise}
+                <b>Practice</b> {guide.practise}
               </li>
             ) : null}
             <li>

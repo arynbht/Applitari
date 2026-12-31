@@ -15,7 +15,16 @@ function listen(changed: () => void) {
 
 export function parseRoute(hash: string): Route {
   const [screen = "", id] = hash.replace(/^#\/?/, "").split("/");
-  return { screen: screen || "today", id: id ? decodeURIComponent(id) : null };
+  return { screen: screen || "today", id: id ? decoded(id) : null };
+}
+
+/** An address typed by hand can hold a "%" that means nothing. */
+function decoded(id: string): string {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
 }
 
 export const linkTo = (screen: string, id?: string): string =>

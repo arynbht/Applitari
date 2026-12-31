@@ -31,6 +31,14 @@ export function markSent({ db, now }: Native, jobId: string): Promise<void> {
   return db.batch([update("applications", { state: "sent", sent_at: now().toISOString() }, { job_id: jobId })]);
 }
 
+/** Skipping takes back a yes that hasn't gone out, so nothing fills in the form of a skipped job. */
 export function skip({ db, now }: Native, jobId: string): Promise<void> {
-  return db.batch([update("jobs", { skipped_at: now().toISOString() }, { id: jobId })]);
+  return db.batch([
+    update("jobs", { skipped_at: now().toISOString() }, { id: jobId }),
+    {
+      sql: `update applications set state = 'ready', approved_at = null
+        where job_id = ? and state in ('approved', 'filled')`,
+      params: [jobId],
+    },
+  ]);
 }

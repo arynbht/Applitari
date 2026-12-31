@@ -56,6 +56,35 @@ export async function guideFor(db: Db, skill: string): Promise<Guide | null> {
   };
 }
 
+/** The companies behind each gap in the open jobs, in the order of their names. */
+export function companiesAsking(db: Db): Promise<{ skill: string; company: string }[]> {
+  return db.all<{ skill: string; company: string }>(`
+    select distinct a.skill, j.company
+    from asks a join ask_standing s on s.ask_id = a.id join jobs j on j.id = a.job_id
+    where s.standing = 'gap' and a.skill <> '' and j.closed_at is null and j.skipped_at is null
+    order by j.company`);
+}
+
+/** Every guide made, with how many of its questions are due on `today`. */
+export function guidesMade(db: Db, today: string): Promise<{ skill: string; finished: number; due: number }[]> {
+  return db.all(
+    `select skill, finished_at is not null as finished,
+      (select count(*) from review_cards c where c.skill = guides.skill and c.due_on <= ?) as due
+    from guides order by skill`,
+    [today],
+  );
+}
+
+/** How many open jobs ask for the skill, whether or not the person can show it. */
+export async function jobsAsking(db: Db, skill: string): Promise<number> {
+  const [found] = await db.all<{ jobs: number }>(
+    `select count(distinct a.job_id) as jobs from asks a join jobs j on j.id = a.job_id
+    where lower(a.skill) = lower(?) and j.closed_at is null and j.skipped_at is null`,
+    [skill],
+  );
+  return found?.jobs ?? 0;
+}
+
 export interface GuideDraft {
   project: string;
   steps: { week: number; kind: Step["kind"]; text: string; resourceId: string | null }[];
@@ -216,6 +245,15 @@ export function dueCards(db: Db, skill: string, today: string): Promise<ReviewCa
     "select id, question, answer from review_cards where skill = ? and due_on <= ? order by due_on, rowid",
     [skill, today],
   );
+}
+
+/** The day the next question comes back after `today`, or nothing when none is waiting. */
+export async function nextDue(db: Db, skill: string, today: string): Promise<string | null> {
+  const [next] = await db.all<{ due: string | null }>(
+    "select min(due_on) as due from review_cards where skill = ? and due_on > ?",
+    [skill, today],
+  );
+  return next?.due ?? null;
 }
 
 export async function answerCard({ db, now }: Native, cardId: string, right: boolean): Promise<void> {
