@@ -61,7 +61,9 @@ export async function buildGuide(native: Native, skill: string): Promise<void> {
   const found = await lookUp(native, offered);
   if (found.length === 0) throw new Error("Claude named no book or course that could be found, so try again.");
   const { writes, ids } = resourceWrites(native, name, found);
-  await saveGuide(native, name, draftFrom(offered, ids), writes);
+  const draft = draftFrom(offered, ids);
+  if (draft.steps.length === 0) throw new Error("Claude gave no steps that could be used, so try again.");
+  await saveGuide(native, name, draft, writes);
 }
 
 async function askForGuide(native: Native, skill: string): Promise<Offered> {
@@ -98,7 +100,7 @@ async function findBook(native: Native, book: Offered["books"][number], referenc
   if (!isIsbn(isbn)) return null;
   const url = `https://openlibrary.org/isbn/${isbn}`;
   const page = await opened(native, url);
-  if (!page || !shareAWord(page.title.replace(/\|\s*Open Library\s*$/i, ""), book.title)) return null;
+  if (!page || !isTitleOf(page.title.replace(/\|\s*Open Library\s*$/i, ""), book.title)) return null;
   return { reference, kind: "book", title: book.title, author: book.author, url, isbn, free: false };
 }
 
@@ -119,11 +121,15 @@ function isIsbn(isbn: string): boolean {
   return false;
 }
 
-/** Whether two titles have a word of four letters or more in common. */
-function shareAWord(a: string, b: string): boolean {
-  const longWords = (text: string) => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
-  const inA = new Set(longWords(a));
-  return longWords(b).some((word) => inA.has(word));
+const LITTLE_WORDS = new Set("a an and by for from in into of on or the to up with your edition".split(" "));
+
+/** Whether a page's title holds more than half the words of a book's, leaving out its subtitle. */
+function isTitleOf(page: string, book: string): boolean {
+  const wordsOf = (text: string) =>
+    (text.toLowerCase().match(/[\p{L}\p{N}+#]+/gu) ?? []).filter((w) => !LITTLE_WORDS.has(w));
+  const onPage = new Set(wordsOf(page));
+  const title = wordsOf(book.split(":")[0]!);
+  return title.filter((word) => onPage.has(word)).length > title.length / 2;
 }
 
 /**

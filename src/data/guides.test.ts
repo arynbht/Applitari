@@ -32,6 +32,10 @@ describe("a guide", () => {
     expect(await guideFor(app.db, "Kubernetes")).toBeNull();
   });
 
+  test("says so when a step to tick is gone", async () => {
+    await expect(finishStep(app, "gone", true)).rejects.toThrow("That step isn’t here any more.");
+  });
+
   test("remembers a step ticked and unticked", async () => {
     const second = async () => (await guideFor(app.db, "Terraform"))!.steps[1]!.done;
     await finishStep(app, "Terraform-step-1", true);
