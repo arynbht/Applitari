@@ -1,4 +1,4 @@
-import type { Posting, Rules } from "./posting";
+import type { Posting, Search } from "./posting";
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -12,21 +12,33 @@ const written = (list: string[]) => list.filter((words) => words.trim());
 
 const saysOneOf = (text: string, list: string[]) => written(list).some((words) => says(text, words));
 
-const allows = (text: string, list: string[]) => written(list).length === 0 || saysOneOf(text, list);
+type Judged = Pick<Posting, "title" | "place" | "remote" | "payMin" | "payMax">;
 
-function paysEnough({ payMin, payMax }: Posting, least: number | null): boolean {
+function isWhere(posting: Judged, { places, remote }: Search): boolean {
+  if (written(places).length === 0 && !remote) return true;
+  return (remote && posting.remote) || saysOneOf(posting.place, places);
+}
+
+function paysEnough({ payMin, payMax }: Judged, least: number | null): boolean {
   const most = payMax ?? payMin;
   return least === null || most === null || most >= least;
 }
 
-export const isAvoided = (company: string, { avoid }: Rules): boolean => saysOneOf(company, avoid);
-
-/** Whether the person will consider this job, by their own rules. */
-export function fits(posting: Posting, company: string, rules: Rules): boolean {
+/** Whether a job is what this search is looking for. */
+export function fits(posting: Judged, search: Search): boolean {
   return (
-    allows(posting.title, rules.titles) &&
-    ((rules.remote && posting.remote) || allows(posting.place, rules.places)) &&
-    paysEnough(posting, rules.minPay) &&
-    !isAvoided(company, rules)
+    (written(search.titles).length === 0 || saysOneOf(posting.title, search.titles)) &&
+    isWhere(posting, search) &&
+    paysEnough(posting, search.minPay)
   );
 }
+
+export const fitsAny = (posting: Judged, searches: Search[]): boolean =>
+  searches.some((search) => fits(posting, search));
+
+/** Whether the company is one the person said never to show. */
+export const isAvoided = (company: string, neverShow: string[]): boolean => saysOneOf(company, neverShow);
+
+/** How many of the person's own skills a posting names: a guess at the fit before anyone reads it. */
+export const skillsNamed = (text: string, skills: string[]): number =>
+  written(skills).filter((skill) => says(text, skill)).length;

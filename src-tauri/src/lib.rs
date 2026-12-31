@@ -43,6 +43,14 @@ async fn board_read(board: web::Board, token: String) -> Result<String, String> 
 }
 
 #[tauri::command]
+async fn list_read(
+    list: web::List,
+    question: web::ListQuestion,
+) -> Result<web::ListAnswer, String> {
+    web::list(list, &question).await
+}
+
+#[tauri::command]
 async fn link_look(url: String) -> Result<web::Looked, String> {
     web::look(&url).await
 }
@@ -204,6 +212,7 @@ pub fn run() {
             claude_find,
             claude_ask,
             board_read,
+            list_read,
             link_look,
             file_save,
             extension_save,

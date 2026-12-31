@@ -3,10 +3,12 @@ import { skip } from "@/data/applications";
 import { allPlaces } from "@/data/facts";
 import { bringBack, chooseFact, jobById } from "@/data/jobs";
 import type { ApplicationState, Ask } from "@/data/today";
+import { longDate } from "@/domain/dates";
+import { isList, LISTS } from "@/domain/lists";
 import { STANDING_LABEL, tally } from "@/domain/standing";
-import { capital, count, pay } from "@/domain/words";
+import { capital, count, payOf } from "@/domain/words";
 import type { Native } from "@/native/native";
-import { useAct, useLoad } from "@/ui/app-context";
+import { useAct, useApp, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { MarkedText } from "@/ui/marked-text";
@@ -15,6 +17,7 @@ import { PageTop } from "@/ui/page-top";
 import { linkTo } from "@/ui/route";
 import { readPosting } from "@/work/read-posting";
 import styles from "./job-page.module.css";
+import { WhyDoubted } from "./why-doubted";
 import { PostingText } from "./posting-text";
 
 type Job = NonNullable<Awaited<ReturnType<typeof jobById>>>;
@@ -61,6 +64,7 @@ function BackToJobs() {
 }
 
 function OneJob({ job }: { job: Job }) {
+  const { native } = useApp();
   const [chosen, setChosen] = useState<string | null>(null);
   const [changing, setChanging] = useState<Ask | null>(null);
   const heading = useId();
@@ -76,8 +80,14 @@ function OneJob({ job }: { job: Job }) {
 
   return (
     <>
-      <PageTop here="jobs" above={<BackToJobs />} title={`${job.title} at ${job.company}.`} more={summary(job)}>
+      <PageTop
+        here="jobs"
+        above={<BackToJobs />}
+        title={`${job.title} at ${job.company}.`}
+        more={summary(job, native.now())}
+      >
         <Actions job={job} />
+        <WhyDoubted job={job} />
         {job.asks.length > 0 ? (
           <ul className={styles.rows} aria-label="What they ask">
             {job.asks.map((ask, i) => (
@@ -124,8 +134,14 @@ function Unread({ job }: { job: Job }) {
   );
 }
 
-function summary(job: Job): string {
-  const facts = [job.place, pay(job.payMin, job.payMax)].filter(Boolean).map((part) => `${part}.`);
+/** Only the dates the source gave, each called what it is. */
+function datesOf({ firstPostedAt, updatedAt, closesAt }: Job, now: Date): string[] {
+  const dated = (words: string, at: string | null) => (at ? [`${words} ${longDate(at, now)}.`] : []);
+  return [...dated("First posted", firstPostedAt), ...dated("Updated", updatedAt), ...dated("Open until", closesAt)];
+}
+
+function summary(job: Job, now: Date): string {
+  const facts = [...[job.place, payOf(job)].filter(Boolean).map((part) => `${part}.`), ...datesOf(job, now)];
   const { proven, word, gap } = tally(job.asks.map((a) => a.standing));
   const standings = job.asks.length
     ? [`${capital(count(proven))} proven, ${count(word)} on your word, ${count(gap)} not yet.`]
@@ -149,7 +165,7 @@ function Actions({ job }: { job: Job }) {
       </a>
       {job.url ? (
         <Button onClick={() => void run((n) => n.openUrl(job.url))} disabled={busy}>
-          Open the posting
+          {isList(job.publicList) ? `Open it on ${LISTS[job.publicList].name}` : "Open the posting"}
         </Button>
       ) : null}
       {job.skipped ? (

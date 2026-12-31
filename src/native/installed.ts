@@ -28,6 +28,7 @@ export const installed: Native = {
   claudeVersion: async () => (await call<{ version: string }>("claude_find")).version,
   askClaude: (question) => call("claude_ask", { question }),
   readBoard: (board, token) => call("board_read", { board, token }),
+  readList: (list, question) => call("list_read", { list, question }),
   look: (url) => call("link_look", { url }),
   saveFile: (name, bytes) => call("file_save", { name, bytes: [...bytes] }),
   saveExtension: () => call("extension_save"),

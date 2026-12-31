@@ -3,6 +3,7 @@ import { prepareAnswers } from "@/data/answers";
 import { answersFor, approve, markSent, skip, takeBack } from "@/data/applications";
 import { makeResume } from "@/data/resumes";
 import type { Job } from "@/data/today";
+import { isList, LISTS } from "@/domain/lists";
 import { list } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useApp, useLoad } from "@/ui/app-context";
@@ -13,6 +14,16 @@ import { AnswersDialog, useAnswering } from "./answers-dialog";
 import styles from "./application.module.css";
 
 const YOURS = "Gender, race, disability and veteran status are left to you.";
+
+function howItGoes({ publicList }: Job, pretended: boolean): string {
+  if (isList(publicList)) {
+    const { name } = LISTS[publicList];
+    return `This job’s page on ${name} opens in your browser, and you apply from there. The extension doesn’t fill anything in on ${name}, so keep your résumé and answers at hand.`;
+  }
+  return pretended
+    ? "In the installed app, their form is open in your browser now, and the extension is filling it in."
+    : "Their form opens in your browser and the extension fills it in. It stops at anything new, and you press their Submit button.";
+}
 
 /** What would go to this employer, and the person's yes or no. Nothing moves without the yes. */
 export function Application({ job, next }: { job: Job; next: () => void }) {
@@ -62,14 +73,11 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
       <section className={styles.part}>
         <h2>{job.state === "filled" ? "Their form is filled in" : "Approved"}</h2>
         <p>
-          {native.sample && opened
-            ? "In the installed app, their form is open in your browser now, and the extension is filling it in."
-            : "Their form opens in your browser and the extension fills it in. It stops at anything new, and you press their Submit button."}{" "}
-          {read}
+          {howItGoes(job, native.sample && opened)} {read}
         </p>
         <div className={styles.buttons}>
           <Button look="main" onClick={openForm} disabled={busy}>
-            Open their form
+            {isList(job.publicList) ? "Open their page" : "Open their form"}
           </Button>
           <Button onClick={() => void run((n) => markSent(n, job.id))} disabled={busy}>
             I sent it

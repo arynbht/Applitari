@@ -1,12 +1,15 @@
 import { prepareAnswers } from "@/data/answers";
-import { followedBoards, savedRules } from "@/data/boards";
+import { followedBoards } from "@/data/boards";
 import type { Db } from "@/data/db";
+import { noteDoubts } from "@/data/doubts";
+import { clearOut } from "@/data/found";
 import { makeResume } from "@/data/resumes";
+import { everySearch, savedSearches } from "@/data/searches";
 import { todaysJobs, type Job } from "@/data/today";
-import type { Posting } from "@/domain/posting";
-import { fits } from "@/domain/rules";
+import { fitsAny, isAvoided, skillsNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
 import { checkBoard } from "./boards";
+import { checkLists } from "./lists";
 import { readPosting } from "./read-posting";
 
 const STARTS_AT_HOUR = 6;
@@ -23,7 +26,7 @@ export interface Morning {
   read: number;
   prepared: number;
   problems: string[];
-  /** No board could be reached, so the same day tries again. */
+  /** Nothing could be reached, so the same day tries again. */
   unreached?: boolean;
 }
 
@@ -71,19 +74,51 @@ async function checkBoards(native: Native, done: Morning, saved: () => Promise<v
   }
 }
 
-type UnreadJob = Omit<Posting, "remote"> & { id: string; company: string };
+async function checkPublicLists(native: Native, done: Morning, saved: () => Promise<void>) {
+  for (const { name, tried, reached, added, closed, problem } of await checkLists(native)) {
+    if (!tried) continue;
+    done.found += added;
+    done.closed += closed;
+    if (problem) done.problems.push(problem.includes(name) ? problem : `${name}: ${problem}`);
+    if (reached) delete done.unreached;
+    else if ((await followedBoards(native.db)).length === 0) done.unreached = true;
+    await saved();
+  }
+}
 
-/** The newest unread jobs that fit the person's rules. */
+interface UnreadJob {
+  id: string;
+  company: string;
+  title: string;
+  place: string;
+  remote: number;
+  payMin: number | null;
+  payMax: number | null;
+  posting: string;
+}
+
+/**
+ * The unread jobs that fit a search, the likeliest first: those that name the most of the person's
+ * own skills, then the newest. One that doesn't add up waits for the person to look at it.
+ */
 async function jobsToRead(db: Db): Promise<UnreadJob[]> {
   const unread = await db.all<UnreadJob>(
-    `select id, company, title, place, url, posting as text, pay_min as payMin, pay_max as payMax,
-      coalesce(source_id, '') as sourceId
-    from jobs where read_at is null and closed_at is null and skipped_at is null
+    `select id, company, title, place, remote, pay_min as payMin, pay_max as payMax, posting
+    from jobs j where read_at is null and closed_at is null and skipped_at is null
+      and not exists (select 1 from doubts d where d.job_id = j.id)
     order by found_at desc, id`,
   );
-  const rules = await savedRules(db);
+  const searches = await savedSearches(db);
+  const { neverShow } = await everySearch(db);
+  const skills = await db.all<{ skill: string }>(
+    "select distinct s.skill from fact_skills s join facts f on f.id = s.fact_id where f.retired_at is null",
+  );
+  const own = skills.map((row) => row.skill);
   return unread
-    .filter((job) => fits({ ...job, remote: /\bremote\b/i.test(job.place) }, job.company, rules))
+    .filter((job) => fitsAny({ ...job, remote: job.remote === 1 }, searches) && !isAvoided(job.company, neverShow))
+    .map((job) => ({ job, named: skillsNamed(job.posting, own) }))
+    .sort((a, b) => b.named - a.named)
+    .map(({ job }) => job)
     .slice(0, MOST_READ);
 }
 
@@ -150,7 +185,10 @@ async function look(native: Native, changed: () => void): Promise<void> {
   };
   await keep(native, done);
   try {
+    done.closed += (await clearOut(native)).closed;
     await checkBoards(native, done, saved);
+    await checkPublicLists(native, done, saved);
+    await noteDoubts(native);
     await readNewJobs(native, done, saved);
     await prepareBest(native, done, saved);
   } catch (error) {
@@ -180,7 +218,7 @@ async function isDue({ db, now }: Native): Promise<boolean> {
 }
 
 /**
- * The once-a-day look, at the first call after six, and hourly while no board can be
+ * The once-a-day look, at the first call after six, and hourly while nothing can be
  * reached. It never approves, sends or skips anything.
  * Says whether it looked.
  */

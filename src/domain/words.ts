@@ -36,6 +36,10 @@ export function pay(min: number | null, max: number | null): string {
   return one === null ? "" : thousands(one);
 }
 
+/** A job's pay: in dollars a year, else in the posting's own terms, else nothing. */
+export const payOf = (job: { payMin: number | null; payMax: number | null; paySaid: string }): string =>
+  pay(job.payMin, job.payMax) || job.paySaid;
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2023-06" becomes "Jun 2023". */

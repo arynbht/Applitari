@@ -1,6 +1,8 @@
+import type { Doubt } from "@/domain/doubts";
 import { fit, tally, type Standing } from "@/domain/standing";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db, type Statement } from "./db";
+import { doubtsByJob, noteDoubts, returnsByJob } from "./doubts";
 import type { Ask, Job } from "./today";
 
 /** The same limit as the database's. */
@@ -14,16 +16,37 @@ const NONE_CHOSEN = "no_match:";
 /** That key for one ask, from NONE_CHOSEN and the ask's row. */
 const KEY_OF_ASK = "? || job_id || ':' || json_array(quote, skill, text)";
 
-const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax, p.state`;
+const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax,
+  j.pay_said as paySaid, j.public_list as publicList, j.source_id is not null as listed,
+  j.first_posted_at as firstPostedAt, p.state`;
 const JOBS_AND_APPLICATIONS = "jobs j left join applications p on p.job_id = j.id";
 
+/** Where a job was found, and what there is to say about whether it adds up. */
+interface Origin {
+  /** Found by a look, not pasted by the person. */
+  listed: number;
+  firstPostedAt: string | null;
+  /** The days it was seen to come back after it had left. */
+  returns: string[];
+  /** Why it doesn't add up, if anything. */
+  doubts: Doubt[];
+}
+
 /** A job with its posting, and whether it was read, skipped or has closed. */
-type OpenedJob = Job & { posting: string; read: number; skipped: number; closed: number };
+type OpenedJob = Job &
+  Origin & {
+    posting: string;
+    read: number;
+    skipped: number;
+    closed: number;
+    updatedAt: string | null;
+    closesAt: string | null;
+  };
 
 export async function jobById(db: Db, id: string): Promise<OpenedJob | null> {
-  const [job] = await db.all<Omit<OpenedJob, "asks">>(
+  const [job] = await db.all<Omit<OpenedJob, "asks" | "returns" | "doubts">>(
     `select ${JOB_COLUMNS}, j.posting, j.read_at is not null as read, j.skipped_at is not null as skipped,
-      j.closed_at is not null as closed
+      j.closed_at is not null as closed, j.updated_at as updatedAt, j.closes_at as closesAt
     from ${JOBS_AND_APPLICATIONS} where j.id = ?`,
     [id],
   );
@@ -37,17 +60,19 @@ export async function jobById(db: Db, id: string): Promise<OpenedJob | null> {
     where a.job_id = ? order by a.position`,
     [id],
   );
-  return { ...job, asks };
+  const [returns, doubts] = [await returnsByJob(db), await doubtsByJob(db)];
+  return { ...job, asks, returns: returns.get(id) ?? [], doubts: doubts.get(id) ?? [] };
 }
 
-export interface ListedJob extends Omit<Job, "asks"> {
+export interface ListedJob extends Omit<Job, "asks">, Origin {
+  /** What it asks for, in the posting's order. */
+  asks: { text: string; standing: Standing }[];
   /** How each ask stands, in the posting's order. */
   standings: Standing[];
   counts: Record<Standing, number>;
   read: number;
   skipped: number;
-  /** Found on a company's board, not pasted by the person. */
-  listed: number;
+  remote: number;
 }
 
 /**
@@ -55,18 +80,29 @@ export interface ListedJob extends Omit<Job, "asks"> {
  * those that came in together.
  */
 export async function listJobs(db: Db): Promise<ListedJob[]> {
-  const jobs = await db.all<Omit<ListedJob, "standings" | "counts"> & { found: string }>(
+  const jobs = await db.all<
+    Omit<ListedJob, "asks" | "standings" | "counts" | "returns" | "doubts"> & { found: string }
+  >(
     `select ${JOB_COLUMNS}, j.read_at is not null as read, j.skipped_at is not null as skipped,
-      j.source_id is not null as listed, j.found_at as found
+      j.remote, j.found_at as found
     from ${JOBS_AND_APPLICATIONS} where j.closed_at is null order by j.found_at desc, j.id`,
   );
-  const asks = await db.all<{ jobId: string; standing: Standing }>(
-    "select s.job_id as jobId, s.standing from ask_standing s join asks a on a.id = s.ask_id order by a.position",
+  const asks = await db.all<{ jobId: string; text: string; standing: Standing }>(
+    "select s.job_id as jobId, a.text, s.standing from ask_standing s join asks a on a.id = s.ask_id order by a.position",
   );
+  const [returns, doubts] = [await returnsByJob(db), await doubtsByJob(db)];
   return jobs
     .map((job) => {
-      const standings = asks.filter((a) => a.jobId === job.id).map((a) => a.standing);
-      return { ...job, standings, counts: tally(standings) };
+      const own = asks.filter((a) => a.jobId === job.id).map(({ text, standing }) => ({ text, standing }));
+      const standings = own.map((a) => a.standing);
+      return {
+        ...job,
+        asks: own,
+        standings,
+        counts: tally(standings),
+        returns: returns.get(job.id) ?? [],
+        doubts: doubts.get(job.id) ?? [],
+      };
     })
     .sort((a, b) => b.found.localeCompare(a.found) || fit(b.standings) - fit(a.standings));
 }
@@ -86,7 +122,7 @@ function webAddress(typed: string): string {
 }
 
 /** Saves a posting the person pasted, still to be read. Gives back its id. */
-export async function addPasted({ db, now }: Native, pasted: Pasted): Promise<string> {
+export async function addPasted(native: Native, pasted: Pasted): Promise<string> {
   const company = pasted.company.trim();
   const title = pasted.title.trim();
   const posting = pasted.posting.trim();
@@ -95,7 +131,7 @@ export async function addPasted({ db, now }: Native, pasted: Pasted): Promise<st
   if (!posting) throw new Error("Paste the posting.");
   if (posting.length > LONGEST_POSTING) throw new Error("That is too long for a posting. Paste only the posting.");
   const id = newId();
-  await db.batch([
+  await native.db.batch([
     insert("jobs", {
       id,
       company,
@@ -103,9 +139,10 @@ export async function addPasted({ db, now }: Native, pasted: Pasted): Promise<st
       posting,
       place: pasted.place.trim(),
       url: webAddress(pasted.url),
-      found_at: now().toISOString(),
+      found_at: native.now().toISOString(),
     }),
   ]);
+  await noteDoubts(native);
   return id;
 }
 

@@ -9,3 +9,10 @@ export function formText(event: SyntheticEvent<HTMLFormElement>): (name: string)
     return typeof value === "string" ? value : "";
   };
 }
+
+/** What was typed one to a line, without the blank ones. */
+export const linesOf = (typed: string): string[] =>
+  typed
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);

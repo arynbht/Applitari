@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { gaps, guideStarts, hasProof, todaysJobs } from "@/data/today";
 import { tally } from "@/domain/standing";
-import { capital, count, pay } from "@/domain/words";
+import { capital, count, payOf } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useLoad } from "@/ui/app-context";
 import { Empty, Problem } from "@/ui/notice";
@@ -41,7 +41,7 @@ export function TodayScreen() {
   if (job.id !== chosen) setChosen(job.id);
 
   const { proven, word, gap } = tally(job.asks.map((a) => a.standing));
-  const facts = [job.title, job.place, pay(job.payMin, job.payMax)].filter(Boolean).join(". ");
+  const facts = [job.title, job.place, payOf(job)].filter(Boolean).join(". ");
   const missing = job.asks.filter((a) => a.standing === "gap").map((a) => a.skill);
   const next = () => choose(data.jobs[(data.jobs.indexOf(job) + 1) % data.jobs.length]?.id ?? job.id);
 

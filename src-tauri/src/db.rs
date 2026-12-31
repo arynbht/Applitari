@@ -9,7 +9,10 @@ use std::path::Path;
 use std::sync::Mutex;
 
 /// Each file runs once, in order. Add new ones at the end and never change an old one.
-const MIGRATIONS: &[&str] = &[include_str!("../../migrations/0001_base.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../../migrations/0001_base.sql"),
+    include_str!("../../migrations/0003_searches.sql"),
+];
 
 pub struct Db(Mutex<Connection>);
 
@@ -55,6 +58,25 @@ fn to_json(value: ValueRef<'_>) -> Value {
     }
 }
 
+/// The two functions the schema's rules call.
+fn add_functions(db: &Connection) -> Answer<()> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    for (name, read) in [
+        (
+            "numbers_in",
+            crate::numbers::numbers_in as fn(&str) -> Vec<String>,
+        ),
+        ("claims_in", crate::numbers::claims_in),
+    ] {
+        db.create_scalar_function(name, 1, flags, move |ctx| {
+            let text = ctx.get::<Option<String>>(0)?.unwrap_or_default();
+            Ok(Value::from(read(&text)).to_string())
+        })
+        .map_err(said)?;
+    }
+    Ok(())
+}
+
 impl Db {
     pub fn open(path: &Path) -> Answer<Self> {
         Self::prepare(Connection::open(path).map_err(said)?)
@@ -64,20 +86,7 @@ impl Db {
         db.pragma_update(None, "journal_mode", "wal")
             .map_err(said)?;
         db.pragma_update(None, "foreign_keys", true).map_err(said)?;
-        let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
-        for (name, read) in [
-            (
-                "numbers_in",
-                crate::numbers::numbers_in as fn(&str) -> Vec<String>,
-            ),
-            ("claims_in", crate::numbers::claims_in),
-        ] {
-            db.create_scalar_function(name, 1, flags, move |ctx| {
-                let text = ctx.get::<Option<String>>(0)?.unwrap_or_default();
-                Ok(Value::from(read(&text)).to_string())
-            })
-            .map_err(said)?;
-        }
+        add_functions(&db)?;
         let done: usize = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(said)?;
@@ -165,6 +174,39 @@ mod tests {
         assert_eq!(
             json!(rows),
             json!([{ "text": "Cut waits by 40%", "one": 1, "none": null }])
+        );
+    }
+
+    #[test]
+    fn an_older_file_keeps_its_rules_as_the_first_search_and_its_jobs() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("vocatari.db");
+        let old = Connection::open(&path).unwrap();
+        add_functions(&old).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.execute_batch(
+            r#"pragma user_version = 1;
+            update settings set value =
+              '{"titles":["engineer"],"places":["Boston"],"remote":true,"minPay":120000,"avoid":["Acme"]}'
+            where key = 'rules';
+            insert into jobs (id, source_id, company, title, place, posting, found_at)
+            values ('j', '7', 'Tidewell', 'Engineer', 'Remote in the US', '', 'then');"#,
+        )
+        .unwrap();
+        drop(old);
+        let db = Db::open(&path).unwrap();
+        let rows = |sql: &str| json!(db.all(&run(sql, json!([]))).unwrap());
+        assert_eq!(
+            rows("select titles, places, remote, min_pay from searches"),
+            json!([{ "titles": "[\"engineer\"]", "places": "[\"Boston\"]", "remote": 1, "min_pay": 120000 }])
+        );
+        assert_eq!(
+            rows("select value from settings where key in ('rules', 'never_show')"),
+            json!([{ "value": "[\"Acme\"]" }])
+        );
+        assert_eq!(
+            rows("select id, source_id, remote, public_list, first_posted_at from jobs"),
+            json!([{ "id": "j", "source_id": "7", "remote": 1, "public_list": null, "first_posted_at": null }])
         );
     }
 

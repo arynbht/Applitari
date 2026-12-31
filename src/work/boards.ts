@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { addBoard, savedJobs, savedRules, saveFound, type Board } from "@/data/boards";
+import { addBoard, type Board } from "@/data/boards";
 import { update } from "@/data/db";
+import { saveFound, type Found } from "@/data/found";
+import { noted } from "@/data/looks";
+import { dateGiven } from "@/domain/dates";
 import type { Posting } from "@/domain/posting";
-import { fits, isAvoided } from "@/domain/rules";
 import { capital } from "@/domain/words";
 import type { BoardKind, Native } from "@/native/native";
 import { decodeEntities, htmlText, tidyLines } from "./html-text";
@@ -21,6 +23,10 @@ const amount = z
   .transform((n) => Math.round(n))
   .nullable()
   .catch(null);
+/** Not every board gives a date, and none of them promises one. */
+const given = z.unknown().optional();
+/** A posting whose dates are still as the board wrote them. */
+type Read = Posting & { firstPosted: unknown; updated?: unknown };
 const saysRemote = (place: string) => /\bremote\b/i.test(place);
 
 const greenhouseJob = z
@@ -30,8 +36,10 @@ const greenhouseJob = z
     absolute_url: address,
     location: z.object({ name: words }).catch({ name: "" }),
     content: words,
+    first_published: given,
+    updated_at: given,
   })
-  .transform((job): Posting => ({
+  .transform((job): Read => ({
     sourceId: job.id,
     url: job.absolute_url,
     title: job.title,
@@ -40,6 +48,8 @@ const greenhouseJob = z
     payMin: null,
     payMax: null,
     text: htmlText(decodeEntities(job.content)),
+    firstPosted: job.first_published,
+    updated: job.updated_at,
   }));
 
 const leverPay = z
@@ -58,8 +68,9 @@ const leverJob = z
     lists: z.array(z.object({ text: words, content: words })).catch([]),
     additionalPlain: words,
     salaryRange: leverPay,
+    createdAt: given,
   })
-  .transform((job): Posting => {
+  .transform((job): Read => {
     const lists = job.lists.map((list) => `${list.text}\n${htmlText(list.content)}`);
     return {
       sourceId: job.id,
@@ -70,6 +81,7 @@ const leverJob = z
       payMin: job.salaryRange?.min ?? null,
       payMax: job.salaryRange?.max ?? null,
       text: tidyLines([job.descriptionPlain, ...lists, job.additionalPlain].join("\n\n")),
+      firstPosted: job.createdAt,
     };
   });
 
@@ -90,8 +102,9 @@ const ashbyJob = z
     isRemote: z.boolean().catch(false),
     descriptionPlain: words,
     compensation: z.object({ summaryComponents: z.array(z.unknown()) }).catch({ summaryComponents: [] }),
+    publishedAt: given,
   })
-  .transform((job): Posting => {
+  .transform((job): Read => {
     const salary = job.compensation.summaryComponents.map((c) => ashbySalary.safeParse(c)).find((c) => c.success)?.data;
     return {
       sourceId: job.id,
@@ -102,6 +115,7 @@ const ashbyJob = z
       payMin: salary?.minValue ?? null,
       payMax: salary?.maxValue ?? null,
       text: tidyLines(job.descriptionPlain),
+      firstPosted: job.publishedAt,
     };
   });
 
@@ -125,36 +139,35 @@ function entries(kind: BoardKind, json: string): unknown[] {
 /**
  * A board's public list as postings. An entry without an id, a title or an https address is left
  * out. When none can be read the list is in another shape, and saying so keeps jobs from closing.
+ * A date that is missing or can't be true is left out.
  */
-export function readPostings(kind: BoardKind, json: string): Posting[] {
+export function readPostings(kind: BoardKind, json: string, now: Date): Posting[] {
   const listed = entries(kind, json).filter((entry) => !unlisted.safeParse(entry).success);
   const read = listed.flatMap((entry) => BOARDS[kind].job.safeParse(entry).data ?? []);
   if (listed.length > 0 && read.length === 0) throw new Error(UNREADABLE);
-  return read;
+  return read.map(({ firstPosted, updated, ...posting }) => ({
+    ...posting,
+    firstPostedAt: dateGiven(firstPosted, now),
+    updatedAt: dateGiven(updated, now),
+  }));
 }
 
 /**
- * What fits the rules, and what is already saved and still listed: a new rule closes nothing, except
- * for a company the person never wants to see.
+ * Reads one board and saves what fits a search. What goes wrong is noted on the board and thrown,
+ * and still counts as a company that was looked at.
  */
-async function worthKeeping({ db }: Native, board: Board, postings: Posting[]): Promise<Posting[]> {
-  const rules = await savedRules(db);
-  if (isAvoided(board.company, rules)) return [];
-  const saved = new Set((await savedJobs(db, board.id)).map((job) => job.sourceId));
-  return postings.filter((p) => saved.has(p.sourceId) || fits(p, board.company, rules));
-}
-
-/** Reads one board and saves what it finds. What goes wrong is noted on the board and thrown. */
-export async function checkBoard(native: Native, board: Board): Promise<{ added: number; closed: number }> {
-  const note = (row: { checked_at?: string; problem: string | null }) =>
-    native.db.batch([update("boards", row, { id: board.id })]);
+export async function checkBoard(native: Native, board: Board): Promise<Found> {
+  const note = (row: { checked_at?: string; problem: string | null }) => update("boards", row, { id: board.id });
   try {
-    const postings = readPostings(board.kind, await native.readBoard(board.kind, board.token));
-    const found = await saveFound(native, board, await worthKeeping(native, board, postings));
-    await note({ checked_at: native.now().toISOString(), problem: null });
+    const postings = readPostings(board.kind, await native.readBoard(board.kind, board.token), native.now());
+    const found = await saveFound(native, board, postings);
+    await native.db.batch([note({ checked_at: native.now().toISOString(), problem: null })]);
     return found;
   } catch (error) {
-    await note({ problem: error instanceof Error ? error.message : String(error) });
+    await native.db.batch([
+      note({ problem: error instanceof Error ? error.message : String(error) }),
+      ...(await noted(native, { source: "boards", asked: [board.company] })),
+    ]);
     throw error;
   }
 }

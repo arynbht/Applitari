@@ -19,6 +19,8 @@ const larkfield: Job = {
   url: "",
   payMin: null,
   payMax: null,
+  paySaid: "",
+  publicList: null,
   state: null,
   asks: [],
 };
@@ -46,4 +48,18 @@ test("makes the résumé and brings in my saved answers, then shows me the résu
   const saved = await native.db.all("select key from saved_answers");
   expect(saved.length).toBeGreaterThan(0);
   expect(await answersFor(native, "new")).toHaveLength(saved.length);
+});
+
+test("a job from a public list says it opens their page, and promises no filled-in form", async () => {
+  render(
+    <AppContext value={{ native, version: 0, changed: () => {} }}>
+      <Application
+        job={{ ...larkfield, state: "approved", publicList: "himalayas", url: "https://x.example" }}
+        next={() => {}}
+      />
+    </AppContext>,
+  );
+  await userEvent.setup().click(screen.getByRole("button", { name: "Open their page" }));
+  expect(native.opened).toEqual(["https://x.example"]);
+  expect(screen.getByText(/The extension doesn’t fill anything in on Himalayas/)).toBeTruthy();
 });
