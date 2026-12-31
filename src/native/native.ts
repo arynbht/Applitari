@@ -35,6 +35,8 @@ export interface Native {
   /** Saves the browser extension into Documents, shows the folder, and says where it is. */
   saveExtension: () => Promise<string>;
   openUrl: (url: string) => Promise<void>;
+  /** What erasing the database leaves: deletes the copies made before updates and replaces the extension's key. */
+  afterErase: () => Promise<void>;
   /** Called at the start and every five minutes. Returns a way to stop. */
   onTick: (work: () => void) => () => void;
   /** Answers the browser extension. Returns a way to stop. */

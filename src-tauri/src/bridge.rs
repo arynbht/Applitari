@@ -19,7 +19,7 @@ pub const PORT: u16 = 47_615;
 type Send = Box<dyn Fn(Value) + std::marker::Send + Sync>;
 
 pub struct Bridge {
-    key: String,
+    key: Mutex<String>,
     send: Send,
     waiting: Mutex<HashMap<String, oneshot::Sender<Value>>>,
 }
@@ -39,7 +39,7 @@ fn same(a: &str, b: &str) -> bool {
 impl Bridge {
     pub fn new(key: String, send: Send) -> Arc<Self> {
         Arc::new(Self {
-            key,
+            key: Mutex::new(key),
             send,
             waiting: Mutex::default(),
         })
@@ -51,7 +51,16 @@ impl Bridge {
             .unwrap_or_else(|broken| broken.into_inner())
     }
 
-    fn allowed(&self, headers: &HeaderMap) -> bool {
+    fn key(&self) -> std::sync::MutexGuard<'_, String> {
+        self.key.lock().unwrap_or_else(|broken| broken.into_inner())
+    }
+
+    /// From the next request on, only this key is let in.
+    pub fn change_key(&self, key: String) {
+        *self.key() = key;
+    }
+
+    pub fn allowed(&self, headers: &HeaderMap) -> bool {
         let read = |name: &str| {
             headers
                 .get(name)
@@ -62,7 +71,7 @@ impl Bridge {
             .iter()
             .any(|s| read("origin").starts_with(s));
         let to_here = read(header::HOST.as_str()) == format!("127.0.0.1:{PORT}");
-        from_extension && to_here && same(read("x-applitari-key"), &self.key)
+        from_extension && to_here && same(read("x-applitari-key"), &self.key())
     }
 
     /// The screens' answer to one question.
