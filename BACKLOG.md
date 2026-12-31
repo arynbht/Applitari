@@ -27,3 +27,5 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 A résumé with no lines (no facts yet, or every line left out) still has a ready application, so Today can offer to approve an empty résumé. · seen on T-0005
 - 2026-12-31 The section titles and the short form of a link are written in both src/screens/resume/resume-screen.tsx and src/work/resume-pdf.ts; export them from one place. · seen on T-0005
 - 2026-12-31 [tool] `pnpm format` fails on BACKLOG.md, src/data/boards.test.ts and src/work/html-text.ts, none of them touched by this card. · seen on T-0005
+- 2026-12-31 src/work/build-guide.ts: the words of the project, the steps and the review questions aren't checked for a book, course or website that wasn't looked up; only the prompt asks Claude not to name one. · seen on T-0014
+- 2026-12-31 src/data/facts.ts: `addLink` keeps an `http://` address, which the database then refuses with a technical error instead of a sentence. · seen on T-0014
