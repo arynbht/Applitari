@@ -14,12 +14,18 @@ interface SavedAnswer {
  */
 const CHANGED_BY_YOU = JSON.stringify(["you"]);
 
-/** Saves an answer for every form, replacing the one to the same question. */
-export async function saveAnswer({ db, now }: Native, question: string, answer: string): Promise<void> {
+/** Refuses a private question, and a blank question or answer. */
+function checkedKey(question: string, answer: string): string {
   if (isPrivate(question)) throw new Error(PRIVATE_QUESTION);
   const key = questionKey(question);
   if (!key) throw new Error("Write the question.");
   if (!answer.trim()) throw new Error("Write an answer.");
+  return key;
+}
+
+/** Saves an answer for every form, replacing the one to the same question. */
+export async function saveAnswer({ db, now }: Native, question: string, answer: string): Promise<void> {
+  const key = checkedKey(question, answer);
   await db.batch([
     {
       sql: `insert into saved_answers (key, question, answer, updated_at) values (?, ?, ?, ?)
@@ -54,6 +60,30 @@ export function prepareAnswers({ db }: Native, jobId: string): Promise<void> {
         select ?, key, question, answer from saved_answers where ${waiting}
         on conflict (job_id, key) do nothing`,
       params: [jobId, jobId],
+    },
+  ]);
+}
+
+/** A job's answers in the order they were added, each with the words of the facts it leans on. */
+export async function answersToRead(db: Db, jobId: string) {
+  const answers = await db.all<{ key: string; question: string; answer: string; drafted: number; facts: string }>(
+    `select a.key, a.question, a.answer, a.drafted,
+      (select json_group_array(f.text) from json_each(a.fact_ids) i join facts f on f.id = i.value) as facts
+    from application_answers a where a.job_id = ? order by a.rowid`,
+    [jobId],
+  );
+  return answers.map((a) => ({ ...a, facts: JSON.parse(a.facts) as string[] }));
+}
+
+/** Answers one more question from their form, for this job only, in the person's own words. */
+export async function addAnswer({ db }: Native, jobId: string, question: string, answer: string): Promise<void> {
+  const key = checkedKey(question, answer);
+  await db.batch([
+    {
+      sql: `insert into application_answers (job_id, key, question, answer, fact_ids) values (?, ?, ?, ?, ?)
+        on conflict (job_id, key) do update set
+          question = excluded.question, answer = excluded.answer, fact_ids = excluded.fact_ids, drafted = 0`,
+      params: [jobId, key, question.trim(), answer.trim(), CHANGED_BY_YOU],
     },
   ]);
 }
