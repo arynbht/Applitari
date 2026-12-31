@@ -80,6 +80,26 @@ function askForKey() {
 
 const again = ["Look again", () => look()];
 
+/** What to say about a job that can't be filled in yet, or any more. */
+const NOT_NOW = {
+  waiting: {
+    title: "Waiting for your yes",
+    note: "Read the résumé and the answers in Applitari and approve them. Then I can fill this in.",
+  },
+  unprepared: {
+    title: "No résumé for this job yet",
+    note: "Make the résumé for it in Applitari and approve it. Then I can fill this in.",
+  },
+  skipped: {
+    title: "You skipped this job",
+    note: "If you want it after all, open it under Jobs in Applitari and press Bring it back.",
+  },
+  sent: {
+    title: "You already sent this one",
+    note: "There's no need to send it again. Look under Applied in Applitari for where it stands.",
+  },
+};
+
 /** Runs one thing, and says in plain words when it can't. */
 async function safely(work) {
   $("go").disabled = true;
@@ -108,13 +128,7 @@ const look = () =>
         note: "Paste its posting into Applitari, and get your résumé ready there first.",
         button: again,
       });
-    if (job.state === "waiting")
-      return show({
-        job: job.company,
-        title: "Waiting for your yes",
-        note: "Read the résumé and the answers in Applitari and approve them. Then I can fill this in.",
-        button: again,
-      });
+    if (job.state !== "approved") return show({ job: job.company, ...NOT_NOW[job.state], button: again });
     show({
       job: `${job.title}, ${job.company}`,
       title: "Ready to fill this in",

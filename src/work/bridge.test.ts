@@ -62,7 +62,7 @@ describe("a page's reply", () => {
     expect(await page("https://jobs.example/unheard-of")).toEqual({ state: "none" });
   });
 
-  test("says there is nothing for a job that has no application yet", async () => {
+  test("says a job with no application yet has no résumé, and holds only the company", async () => {
     await app.db.batch([
       insert("jobs", {
         id: "bare",
@@ -73,7 +73,8 @@ describe("a page's reply", () => {
         found_at: at,
       }),
     ]);
-    expect(await page("https://jobs.example/bare")).toEqual({ state: "none" });
+    expect(await page("https://jobs.example/bare")).toEqual({ state: "unprepared", company: "Tidewell" });
+    expect(printed).toEqual([]);
   });
 
   test("before the yes, holds only the company, with no name, answer or file", async () => {
@@ -119,21 +120,43 @@ describe("a page's reply", () => {
     expect(await page("https://jobs.example/tidewell")).toMatchObject({ state: "approved", jobId: "tidewell" });
   });
 
-  test("a job that was sent is not filled in again", async () => {
+  test("a job that was sent is not filled in again, and holds only the company", async () => {
     await approve(app, "tidewell");
     await markSent(app, "tidewell");
-    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "none" });
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "sent", company: "Tidewell Energy" });
+    expect(printed).toEqual([]);
   });
 
-  test("a skipped job never matches", async () => {
+  test.each(["heard", "interview", "offer", "rejected"])("a job at '%s' still counts as sent", async (state) => {
+    await approve(app, "tidewell");
+    await markSent(app, "tidewell");
+    await app.db.batch([update("applications", { state }, { job_id: "tidewell" })]);
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "sent", company: "Tidewell Energy" });
+  });
+
+  test("a skipped job is never filled in, and holds only the company", async () => {
     await approve(app, "tidewell");
     await skip(app, "tidewell");
-    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "none" });
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "skipped", company: "Tidewell Energy" });
+    expect(printed).toEqual([]);
+  });
+
+  test("a job sent and then skipped is still said to be sent", async () => {
+    await approve(app, "tidewell");
+    await markSent(app, "tidewell");
+    await skip(app, "tidewell");
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "sent", company: "Tidewell Energy" });
   });
 
   test("an approved application wins over a waiting one for the same address", async () => {
     await approvedJob("again", "https://jobs.example/tidewell");
     expect(await page("https://jobs.example/tidewell")).toMatchObject({ state: "approved", jobId: "again" });
+  });
+
+  test.each(["sent", "skipped"])("a waiting application wins over a %s one for the same address", async (gone) => {
+    await approvedJob("gone", "https://jobs.example/tidewell");
+    await (gone === "sent" ? markSent : skip)(app, "gone");
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "waiting", company: "Tidewell Energy" });
   });
 });
 
