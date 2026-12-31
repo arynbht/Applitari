@@ -9,3 +9,4 @@ most three under "Skills" (a redesign, four); the builder and the reviewer get t
 - security/security-and-hardening: input, sign-in, secrets, limits
 - quality/code-simplification: same behaviour, easier to read
 - legal/privacy-in-code: consent, deletion, export, opt-in
+- accessibility/accessibility-engineering: keyboard, names, contrast, WCAG

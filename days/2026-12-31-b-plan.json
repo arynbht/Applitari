@@ -1,0 +1,604 @@
+{
+  "date": "2026-12-31",
+  "budget": {
+    "lines": 1500,
+    "cards": 5,
+    "minutes": 45
+  },
+  "deliver": "merge",
+  "riskPaths": {
+    "auth": [
+      "**/auth/**",
+      "**/oauth/**",
+      "**/auth.*",
+      "**/auth-*",
+      "**/auth_*",
+      "**/*.auth.*",
+      "**/*-auth.*",
+      "**/*_auth.*",
+      "**/oauth.*"
+    ],
+    "personalData": [
+      "**/pii/**",
+      "**/personal-data/**",
+      "**/privacy/**"
+    ],
+    "migrations": [
+      "**/migrations/**",
+      "**/migrate/**",
+      "**/*.sql"
+    ],
+    "contracts": [
+      "**/contracts/**",
+      "**/*.proto",
+      "**/openapi.*",
+      "**/*.graphql"
+    ],
+    "ciAgentConfig": [
+      ".github/**",
+      ".claude/**",
+      "**/CLAUDE.md",
+      "**/AGENTS.md",
+      "operatari.json"
+    ],
+    "dependencies": [
+      "**/package.json",
+      "**/pnpm-lock.yaml",
+      "**/package-lock.json",
+      "**/yarn.lock",
+      "pnpm-workspace.yaml",
+      "**/.npmrc",
+      "**/requirements*.txt",
+      "**/pyproject.toml",
+      "**/poetry.lock",
+      "**/uv.lock",
+      "**/go.mod",
+      "**/go.sum",
+      "**/Cargo.toml",
+      "**/Cargo.lock",
+      "**/Gemfile",
+      "**/Gemfile.lock"
+    ]
+  },
+  "cards": [
+    {
+      "id": "T-0018",
+      "title": "feat(data): keep a copy of the data file before an update changes it",
+      "why": "An update runs new steps on the only copy of someone's job search. If a step is wrong, there is nothing to go back to.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src-tauri/src/db.rs"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "Opening a file that is behind (`user_version` from 1 up to one less than `MIGRATIONS.len()`) first writes a whole copy beside it, named `<file stem>-before-update-<user_version>.db`, and a test reads the old rows back from that copy.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "A new file, and one that is up to date, make no copy.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "When the copy can't be written, no step runs, the file is as it was, and the error is a sentence saying the data couldn't be copied before the update, so nothing was changed.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "A copy already there under that name is replaced only once the new one is whole: a copy that fails leaves the old one readable.",
+          "check": "`pnpm test:rust`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "Use SQLite's own `vacuum into`, so what is still in the write-ahead log comes along. No new crate.",
+        "`pnpm test:rust` needs the built screens: run `pnpm build` once in the worktree first. The first run takes a few minutes.",
+        "Errors are sentences a person can act on, like the others in this file."
+      ],
+      "stopAndAsk": [],
+      "lines": 120,
+      "disciplines": [
+        "data",
+        "testing"
+      ],
+      "skipSkills": [
+        "data/postgres-best-practices",
+        "data/safe-migrations"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0019",
+      "title": "fix(settings): erasing everything takes the copies and the old key too",
+      "why": "\"Erase everything\" empties the data file, but copies made before an update stay beside it, and the extension's old key works until the app is quit.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0018"
+      ],
+      "files": [
+        "src-tauri/src/db.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/bridge.rs",
+        "src/native/native.ts",
+        "src/native/installed.ts",
+        "src/native/sample.ts",
+        "test/native.ts",
+        "src/screens/settings/your-data.tsx",
+        "src/screens/settings/settings-screen.test.tsx",
+        "src/screens/settings/settings-screen.tsx"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "A new command `data_erased` deletes every `*-before-update-*.db` beside the data file and leaves every other file there alone.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "The same command makes a new `bridge_key`, keeps it in settings, and from then on the bridge refuses the old key and takes the new one, with no restart.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "`Native` has `afterErase()`, which the erase dialog calls once `eraseAll` has worked. When it fails, the dialog says the words were erased but the older copies couldn't be.",
+          "check": "`pnpm vitest run src/screens/settings/settings-screen.test.tsx`"
+        },
+        {
+          "text": "The note after erasing says to copy the new key into the extension, and no longer says to quit the app.",
+          "check": "`pnpm vitest run src/screens/settings/settings-screen.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "`pnpm test:rust` needs the built screens: run `pnpm build` once in the worktree first. The first run takes a few minutes.",
+        "The key lives in `Bridge` as a plain string today; put it behind a lock like `waiting`. Compare keys with `same`, as now.",
+        "The settings screen shows the key: make sure it shows the new one after erasing (`changed` reloads a screen)."
+      ],
+      "stopAndAsk": [],
+      "lines": 200,
+      "disciplines": [
+        "security",
+        "legal"
+      ],
+      "ui": true,
+      "skills": [
+        "`security/security-and-hardening`: input, sign-in, secrets, limits",
+        "`legal/privacy-in-code`: consent, deletion, export, opt-in",
+        "`ui/impeccable`: layout, type and craft"
+      ]
+    },
+    {
+      "id": "T-0020",
+      "title": "fix(resume): every \"Make the résumé\" brings in the saved answers",
+      "why": "Today, new jobs and the morning run make the résumé and then bring in saved answers. The résumé screen makes only the résumé, so that application goes out without them.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/data/prepare.ts",
+        "src/data/prepare.test.ts",
+        "src/screens/today/application.tsx",
+        "src/screens/today/application.test.tsx",
+        "src/screens/jobs/new-jobs.tsx",
+        "src/screens/jobs/new-jobs.test.tsx",
+        "src/screens/resume/resume-screen.tsx",
+        "src/screens/resume/resume-screen.test.tsx",
+        "src/work/morning.ts",
+        "src/work/morning.test.ts"
+      ],
+      "creates": [
+        "src/data/prepare.ts",
+        "src/data/prepare.test.ts"
+      ],
+      "criteria": [
+        {
+          "text": "`prepareApplication(native, jobId)` in `src/data/prepare.ts` makes the résumé, then brings in the saved answers. With no fact that can be used it changes nothing and says to add a fact in My proof first.",
+          "check": "`pnpm vitest run src/data/prepare.test.ts`"
+        },
+        {
+          "text": "\"Make the résumé\" on the résumé screen, on Today and on a new job, and the morning run, all use it: no screen and nothing in `src/work` calls `prepareAnswers` itself.",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx src/screens/today/application.test.tsx src/screens/jobs/new-jobs.test.tsx src/work/morning.test.ts`"
+        },
+        {
+          "text": "After \"Make the résumé\" on the résumé screen, the job's answers hold the saved ones.",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "\"Start again from my facts\" remakes the lines only, with `makeResume`, as now."
+      ],
+      "stopAndAsk": [],
+      "lines": 150,
+      "ui": true,
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0021",
+      "title": "fix(resume): an empty résumé can't be approved, and an outside job offers none",
+      "why": "With every line left out, Today still offers to approve and send an empty résumé. And the résumé page of a job applied to outside the app offers \"Make the résumé\", then refuses.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0020"
+      ],
+      "files": [
+        "src/data/applications.ts",
+        "src/data/applications.test.ts",
+        "src/data/resumes.ts",
+        "src/data/resumes.test.ts",
+        "src/screens/today/application.tsx",
+        "src/screens/today/application.test.tsx",
+        "src/screens/resume/resume-screen.tsx",
+        "src/screens/resume/resume-screen.test.tsx",
+        "src/screens/today/application.module.css"
+      ],
+      "creates": [
+        "src/data/applications.test.ts"
+      ],
+      "criteria": [
+        {
+          "text": "`approve` refuses a job whose résumé has no lines, says to put a line back or start again from the facts, and leaves it `ready`.",
+          "check": "`pnpm vitest run src/data/applications.test.ts`"
+        },
+        {
+          "text": "On Today, an application whose résumé has no lines says so and leads to the résumé; it has no \"Approve and apply\".",
+          "check": "`pnpm vitest run src/screens/today/application.test.tsx`"
+        },
+        {
+          "text": "The résumé page of a job sent outside the app says it was sent outside Applitari, links to the job, and has no \"Make the résumé\".",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [],
+      "stopAndAsk": [],
+      "lines": 140,
+      "ui": true,
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0022",
+      "title": "fix(extension): say why a job can't be filled in",
+      "why": "On a form, the extension says \"This job isn't in Applitari yet\" also for a job that was already sent, was skipped, or has no résumé yet. The person then pastes in a job that is there.",
+      "priority": "should",
+      "dependsOn": [
+        "T-0021"
+      ],
+      "files": [
+        "src/work/bridge.ts",
+        "src/work/bridge.test.ts",
+        "src/data/applications.ts",
+        "extension/panel.js",
+        "e2e/extension.spec.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "For a page of a job that is in Applitari, the app answers `sent`, `skipped` or `unprepared` (no résumé yet) with the company's name; `none` is left for a job that isn't there. An approved or waiting job answers as before.",
+          "check": "`pnpm vitest run src/work/bridge.test.ts`"
+        },
+        {
+          "text": "The answer to `sent`, `skipped` and `unprepared` holds nothing but the state and the company: no details, answers or file.",
+          "check": "`pnpm vitest run src/work/bridge.test.ts`"
+        },
+        {
+          "text": "The panel has its own title and note for each of the three, saying what to do next in Applitari.",
+          "check": "`node --check extension/panel.js && pnpm vitest run src/work/bridge.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "When one address matches more than one job, one that can be filled in comes first, then a waiting one.",
+        "The panel's words follow the ones beside them in `extension/panel.js`. The browser test `e2e/extension.spec.ts` runs at the end of the run, not in the card."
+      ],
+      "stopAndAsk": [],
+      "lines": 130,
+      "ui": true,
+      "skipSkills": [
+        "testing/playwright-cli",
+        "ui/impeccable"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0023",
+      "title": "fix(morning): stop asking again about a posting that can't be read",
+      "why": "A posting that Claude can't read is tried every morning, and each time takes one of the ten places and one of the day's questions.",
+      "priority": "should",
+      "dependsOn": [
+        "T-0020"
+      ],
+      "files": [
+        "src/work/morning.ts",
+        "src/work/morning.test.ts",
+        "src/data/failed-reads.ts",
+        "src/data/failed-reads.test.ts"
+      ],
+      "creates": [
+        "src/data/failed-reads.ts",
+        "src/data/failed-reads.test.ts"
+      ],
+      "criteria": [
+        {
+          "text": "A posting that couldn't be read on three different days is left out of the morning, and the next one in line takes its place.",
+          "check": "`pnpm vitest run src/work/morning.test.ts`"
+        },
+        {
+          "text": "A day counts against a posting only when another posting was read that day, so having no connection, no Claude Code or a used-up limit never counts.",
+          "check": "`pnpm vitest run src/work/morning.test.ts`"
+        },
+        {
+          "text": "Reading it by hand still works, and a posting that gets read is forgotten from the list.",
+          "check": "`pnpm vitest run src/data/failed-reads.test.ts src/work/morning.test.ts`"
+        },
+        {
+          "text": "The list holds job ids and days only, and drops jobs that closed, were read or are gone.",
+          "check": "`pnpm vitest run src/data/failed-reads.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "Keep it as one JSON value in `settings`, the way `lastMorning` does. Exporting and erasing cover every setting already."
+      ],
+      "stopAndAsk": [],
+      "lines": 170,
+      "skipSkills": [
+        "ui/impeccable"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0024",
+      "title": "fix(proof): check a résumé's places the way its facts are checked",
+      "why": "When Claude reads an old résumé, facts and personal details are kept only when the résumé says them. A workplace, role or town it made up is kept.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/work/read-resume.ts",
+        "src/work/read-resume.test.ts",
+        "src/screens/proof/import-resume.tsx",
+        "src/screens/proof/import-resume.test.tsx",
+        "src/domain/compose.ts",
+        "src/domain/compose.test.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "A role or town the résumé doesn't have is left empty, and a start or end whose year the résumé doesn't have is left out.",
+          "check": "`pnpm vitest run src/work/read-resume.test.ts`"
+        },
+        {
+          "text": "A place whose name the résumé doesn't have is left out with its facts, and the screen says how many were left out, like it does for facts.",
+          "check": "`pnpm vitest run src/work/read-resume.test.ts src/screens/proof/import-resume.test.tsx`"
+        },
+        {
+          "text": "Case, spacing and Unicode forms don't matter to the check: `ACME  Corp` is `Acme Corp`.",
+          "check": "`pnpm vitest run src/work/read-resume.test.ts`"
+        },
+        {
+          "text": "`addsClaims` reads a name with a version, with or without a `+` (`Python3`, `Python3+`, `Python 3.12`), as that name, and still tells `C`, `C++` and `C#` apart.",
+          "check": "`pnpm vitest run src/domain/compose.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "`plain` and `detailsIn` in `read-resume.ts` already check details this way: use the same."
+      ],
+      "stopAndAsk": [],
+      "lines": 140,
+      "ui": true,
+      "skipSkills": [
+        "ux/flows-and-states"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0025",
+      "title": "fix(ui): a window that opens starts in its first field",
+      "why": "In \"Paste a posting\" and most other windows the keyboard starts on Close, because React's `autoFocus` runs before the window is open. One search window works around it by itself.",
+      "priority": "should",
+      "dependsOn": [],
+      "files": [
+        "src/ui/dialog.tsx",
+        "src/ui/field.tsx",
+        "src/ui/button.tsx",
+        "src/screens/jobs/search-dialog.tsx",
+        "src/screens/jobs/paste-job.tsx",
+        "src/screens/jobs/jobs-screen.test.tsx",
+        "src/ui/dialog.test.tsx",
+        "e2e/jobs.spec.ts"
+      ],
+      "creates": [
+        "src/ui/dialog.test.tsx"
+      ],
+      "criteria": [
+        {
+          "text": "A field or button given `autoFocus` inside a `Dialog` has the focus once the window is open, whatever comes before it. The test's stand-in for `showModal` moves the focus to Close first, as browsers do.",
+          "check": "`pnpm vitest run src/ui/dialog.test.tsx`"
+        },
+        {
+          "text": "A window with no such field keeps the browser's own choice.",
+          "check": "`pnpm vitest run src/ui/dialog.test.tsx`"
+        },
+        {
+          "text": "The search window uses the shared way, and its own `startsHere` is gone.",
+          "check": "`node -e \"process.exit(require('fs').readFileSync('src/screens/jobs/search-dialog.tsx','utf8').includes('startsHere')?1:0)\" && pnpm vitest run src/screens/jobs/jobs-screen.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "Fix it once in `src/ui`; the windows that already pass `autoFocus` then need no change.",
+        "Outside a window `autoFocus` works as it does now."
+      ],
+      "stopAndAsk": [],
+      "lines": 90,
+      "disciplines": [
+        "accessibility"
+      ],
+      "ui": true,
+      "skills": [
+        "`accessibility/accessibility-engineering`: keyboard, names, contrast, WCAG",
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0026",
+      "title": "fix(links): check every address a proof link leads to",
+      "why": "Before opening a proof link, the app checks that its address isn't inside the person's own network. A link that then redirects isn't checked again, so an outside page could send the app to one inside.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src-tauri/src/web.rs"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "Each redirect's host is looked up and checked with `is_private` before it is asked, and one that leads inside is refused with the same sentence as a direct one.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "The address that is checked is the one that is connected to, so a name that answers differently the second time doesn't get past.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "A link that redirects to another public `https` page still opens, up to the number of redirects allowed today.",
+          "check": "`pnpm test:rust`"
+        },
+        {
+          "text": "Job boards and the public list behave as before: their tests pass unchanged.",
+          "check": "`pnpm test:rust`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "`pnpm test:rust` needs the built screens: run `pnpm build` once in the worktree first. The first run takes a few minutes.",
+        "Follow redirects in `look` itself, with a client that follows none, and pin each request to the checked address with reqwest's `resolve`. No new crate.",
+        "Keep the deciding part a function that takes the addresses, so tests need no network."
+      ],
+      "stopAndAsk": [],
+      "lines": 130,
+      "disciplines": [
+        "security"
+      ],
+      "skipSkills": [
+        "product/public-pages",
+        "product/seo-audit"
+      ],
+      "skills": [
+        "`security/security-and-hardening`: input, sign-in, secrets, limits"
+      ]
+    },
+    {
+      "id": "T-0027",
+      "title": "refactor: one copy of what is written twice",
+      "why": "The job board hosts, the queries for a job and its asks, the résumé's section titles and the short form of a link are each written in two files, so a change to one misses the other.",
+      "priority": "could",
+      "dependsOn": [
+        "T-0021",
+        "T-0022"
+      ],
+      "files": [
+        "src/data/jobs.ts",
+        "src/data/today.ts",
+        "src/screens/resume/resume-screen.tsx",
+        "src/work/resume-pdf.ts",
+        "src/domain/resume.ts",
+        "src/domain/resume.test.ts",
+        "src/screens/today/application.module.css",
+        ".gitignore"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "The résumé's section titles and the short form of a link are in `src/domain/resume.ts`, and the screen and the PDF both use them.",
+          "check": "`pnpm vitest run src/domain/resume.test.ts src/work/resume-pdf.test.ts src/screens/resume/resume-screen.test.tsx`"
+        },
+        {
+          "text": "`src/data/jobs.ts` and `src/data/today.ts` share one copy of the query for a job's asks and of its columns.",
+          "check": "`pnpm vitest run src/data/jobs.test.ts src/data/today.test.ts src/screens/today src/screens/jobs`"
+        },
+        {
+          "text": "`.gitignore` also has `.claude/worktrees/`, `.scratch/`, `.vite/` and `.pnpm-store/`, and no tracked file becomes ignored.",
+          "check": "`git ls-files -ci --exclude-standard`, which prints nothing"
+        },
+        {
+          "text": "`.main` is gone from `application.module.css` when nothing uses it.",
+          "check": "`pnpm build`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`: no change to the database."
+      ],
+      "constraints": [
+        "What the app does stays the same: the tests that are there pass unchanged."
+      ],
+      "stopAndAsk": [],
+      "lines": 120,
+      "skipSkills": [
+        "ui/impeccable"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first",
+        "`quality/code-simplification`: same behaviour, easier to read"
+      ]
+    }
+  ],
+  "questions": [],
+  "pushback": [
+    {
+      "about": "Building everything on the list of what is left",
+      "problem": "Some of it needs a decision or a drawing first: cover letters, Word résumés, a first start for strangers, interviews on Today, other countries' dates and pay.",
+      "evidence": "The owner approves drawings before new screens; Word files need a new package or a file format written by hand; the last two change what the app promises.",
+      "cost": "Built blind, those screens would likely be built twice.",
+      "instead": "Run the ten fixes that need no decision now, and bring the rest as drawings and questions."
+    },
+    {
+      "about": "Bringing back jobs skipped for a company no longer on the never-to-show list",
+      "problem": "The app doesn't keep why a job was skipped, so it would also bring back ones the person skipped by hand.",
+      "evidence": "`jobs.skipped_at` is a time and nothing else.",
+      "cost": "A wrong fix undoes choices the person made.",
+      "instead": "Leave it until the database next changes."
+    }
+  ]
+}
