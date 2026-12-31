@@ -5,24 +5,28 @@ export const PRIVATE_QUESTION =
 
 /** Each is matched against a question's key, so it is lower case with single spaces. */
 const PRIVATE = [
-  // Race and ethnicity
-  /\b(race|racial|ethnic|ethnicity|hispanic|latino|latina|latinx)\b/,
+  // Race, ethnicity and national origin
+  /\b(races?|racial|ethnic|ethnicit(y|ies)|hispanic|latino|latina|latinx)\b/,
+  /\b(black|white|asian|african|nationalit(y|ies)|national origins?)\b/,
   // Gender, pronouns and orientation
-  /\b(gender|sex|sexual|sexuality|male|female|transgender|pronouns?|orientation|lgbt\w*|gay|lesbian|bisexual|queer)\b/,
+  /\b(genders?|sex|sexes|sexual|sexuality|males?|females?|man|men|woman|women|transgender|non ?binary)\b/,
+  /\b(pronouns?|orientations?|lgbt\w*|gay|lesbian|bisexual|heterosexual|homosexual|queer)\b/,
   // Disability and veteran status
-  /\b(disab\w+|veterans?|military|armed forces)\b/,
+  /\b(disab\w+|handicap\w*|veterans?|military|armed (forces|services))\b/,
   // Age and birth date
-  /\b(age|aged|birth|birthday|birthdate|born|how old|d ?o ?b)\b/,
-  /\b(over|under|least) (16|18|21)\b|\b(16|18|21) (or|and) (over|older)\b/,
+  /\b(ages?|aged|birth|birthdays?|birthdates?|born|how old|d ?o ?b)\b/,
+  /\b(over|under|above|below|least|older than|younger than) (16|18|21)\b/,
+  /\b(16|18|21)( years?)?( old| of age)?( or| and)? (older|over|above|plus)\b|\b(16|18|21) years? old\b/,
   // Religion
-  /\b(religion|religious|faith)\b/,
+  /\b(religions?|religious|faiths?|church(es)?|mosques?|synagogues?)\b/,
   // Criminal record
-  /\b(criminal|crimes?|convicted|convictions?|felony|felonies|misdemeanou?rs?|arrests?|arrested|offen[cs]es?)\b/,
+  /\b(criminal|crimes?|convicted|convictions?|felony|felonies|misdemeanou?rs?|arrests?|arrested|offen[cs]es?|prisons?|jail)\b/,
   // Passwords
-  /\b(password|passcode|pin)\b/,
+  /\b(passwords?|passcodes?|pins?)\b/,
   // Government numbers
-  /\b(social security|social insurance|s ?s ?n|national insurance|passport|taxpayer|aadhaar)\b/,
-  /\b(tax|national|government)( issued)? (id|identification|identity|number)\b/,
+  /\b(social security|social insurance|s ?s ?ns?|sins?|itins?|national insurance|passports?|taxpayer|aadhaar)\b/,
+  /\b(tax|national|government)( issued)? (ids?|identification|identity|numbers?)\b/,
+  /\bstate( issued)? (ids?|identification)\b/,
   /\b(drivers?|driving) licen[cs]e (number|no)\b/,
 ];
 
@@ -39,6 +43,7 @@ export function questionKey(text: string): string {
 
 /** True for what is never saved, answered or sent to Claude. When unsure, a question is private. */
 export function isPrivate(text: string): boolean {
-  const key = questionKey(text);
+  // A key drops "+", which is all that says "18+" asks about age.
+  const key = questionKey(text.replace(/\+/g, " plus "));
   return PRIVATE.some((pattern) => pattern.test(key));
 }
