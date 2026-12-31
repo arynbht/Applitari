@@ -71,7 +71,8 @@ function headline(facts: Fact[]) {
 }
 
 function PlaceFacts({ place }: { place: Place }) {
-  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<"fact" | "place" | null>(null);
+  const close = () => setOpen(null);
   const when = [place.role, span(place.started, place.ended)].filter(Boolean).join(". ");
 
   return (
@@ -79,6 +80,9 @@ function PlaceFacts({ place }: { place: Place }) {
       <header className={styles.head}>
         <h2>{place.name}</h2>
         {when ? <p>{when}</p> : null}
+        <Button look="text" aria-label={`Change ${place.name}`} onClick={() => setOpen("place")}>
+          Change
+        </Button>
       </header>
       <ul>
         {place.facts.map((fact) => (
@@ -89,11 +93,12 @@ function PlaceFacts({ place }: { place: Place }) {
         look="text"
         className={styles.add}
         aria-label={`Add a fact to ${place.name}`}
-        onClick={() => setAdding(true)}
+        onClick={() => setOpen("fact")}
       >
         Add a fact
       </Button>
-      {adding ? <FactForm placeId={place.id} onClose={() => setAdding(false)} /> : null}
+      {open === "fact" ? <FactForm placeId={place.id} onClose={close} /> : null}
+      {open === "place" ? <PlaceForm place={place} onClose={close} /> : null}
     </section>
   );
 }

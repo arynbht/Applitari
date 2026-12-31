@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Ask } from "@/data/today";
-import { around, STANDING_LABEL } from "@/domain/standing";
+import { nextProof, STANDING_LABEL } from "@/domain/standing";
+import { MarkedText } from "@/ui/marked-text";
 import { linkTo } from "@/ui/route";
 import styles from "./ask-row.module.css";
 import { AddProof } from "./add-proof";
@@ -25,7 +26,7 @@ export function AskRow({ ask, order, hasGuide }: Props) {
       {ask.standing === "word" && ask.factId ? (
         <div className={styles.middle}>
           <button type="button" className={styles.act} onClick={() => setAdding(true)}>
-            {ask.openNumber ? `Where does ${sayNumber(ask.openNumber)} come from?` : "Add proof"}
+            {nextProof(ask.openNumber)}
           </button>
         </div>
       ) : null}
@@ -37,26 +38,12 @@ export function AskRow({ ask, order, hasGuide }: Props) {
         </div>
       ) : null}
       <div className={styles.evidence}>
-        {ask.fact ? <Fact text={ask.fact} number={ask.openNumber} /> : <p>Nothing to show yet.</p>}
+        <p>{ask.fact ? <MarkedText text={ask.fact} number={ask.openNumber} /> : "Nothing to show yet."}</p>
         {standing}
       </div>
       {adding && ask.factId ? (
         <AddProof factId={ask.factId} number={ask.openNumber} onClose={() => setAdding(false)} />
       ) : null}
     </li>
-  );
-}
-
-const sayNumber = (n: string) => ({ "2x": "double", "3x": "triple", half: "“half”" })[n] ?? n;
-
-function Fact({ text, number }: { text: string; number: string | null }) {
-  if (!number) return <p>{text}</p>;
-  const [before, marked, after] = around(text, number);
-  return (
-    <p>
-      {before}
-      {marked ? <mark>{marked}</mark> : null}
-      {after}
-    </p>
   );
 }

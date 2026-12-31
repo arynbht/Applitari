@@ -89,6 +89,7 @@ export async function allPlaces(db: Db): Promise<Place[]> {
 export async function savePlace({ db, now }: Native, { id, ...place }: PlaceDraft): Promise<void> {
   const row = { ...place, name: place.name.trim(), role: place.role.trim(), town: place.town.trim() };
   if (!row.name) throw new Error("Give the place a name.");
+  if (row.started && row.ended && row.ended < row.started) throw new Error("That ends before it starts.");
   await db.batch([
     id ? update("places", row, { id }) : insert("places", { ...row, id: newId(), created_at: now().toISOString() }),
   ]);

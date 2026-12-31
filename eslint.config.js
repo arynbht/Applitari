@@ -20,6 +20,7 @@ export default defineConfig(
       ".claude/worktrees",
       ".operatari",
       "skills",
+      ".scratch",
     ],
   },
   js.configs.recommended,

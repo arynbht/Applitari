@@ -11,8 +11,7 @@ import { ImportResume } from "./import-resume";
 
 // The PDF reader is real. In Node it needs its own build for older engines, and a worker address
 // Node can open, where the app gets one from Vite.
-vi.mock("pdfjs-dist", () => vi.importActual("pdfjs-dist/legacy/build/pdf.mjs"));
-vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({
+vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url", () => ({
   default: "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
 }));
 

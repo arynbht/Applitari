@@ -23,7 +23,8 @@ export function fromAStranger(text: string): string {
 
 /** Claude Code refuses a schema that names its own draft, so that line is left out. */
 function schemaFor(answer: z.ZodType) {
-  const { $schema: _, ...schema } = z.toJSONSchema(answer, { target: "draft-7" });
+  const schema = z.toJSONSchema(answer, { target: "draft-7" });
+  delete schema.$schema;
   return schema;
 }
 

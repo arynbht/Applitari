@@ -19,6 +19,12 @@ export function fit(standings: Standing[]): number {
   return (proven * 1.5 + word) / (standings.length * 1.5);
 }
 
+const SAID: Partial<Record<string, string>> = { "2x": "double", "3x": "triple", half: "“half”" };
+
+/** What to ask for next when a fact is only on the person's word. */
+export const nextProof = (openNumber: string | null): string =>
+  openNumber ? `Where does ${SAID[openNumber] ?? openNumber} come from?` : "Add proof";
+
 /** The words around a number in a fact, to underline when it needs explaining. */
 export function around(text: string, number: string): [before: string, marked: string, after: string] {
   const digits = number.replace(/[%x]$/, "");

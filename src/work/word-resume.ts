@@ -40,5 +40,8 @@ export async function wordForJob(native: Native, jobId: string): Promise<{ chang
     return addsClaims(to, fact, skillsOf.get(factId) ?? [], known) ? [] : [{ id, from: text, to }];
   });
   await rewordLines(native.db, changes);
-  return { changed: changes.length, kept: lines.length - changes.length };
+  // Counted from what was saved: a line the person changed meanwhile keeps their words.
+  const now = (await resumeFor(native.db, jobId))?.places.flatMap((p) => p.lines) ?? [];
+  const changed = changes.filter(({ id, to }) => now.some((line) => line.id === id && line.text === to)).length;
+  return { changed, kept: lines.length - changed };
 }

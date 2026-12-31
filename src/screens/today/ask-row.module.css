@@ -86,14 +86,6 @@
   white-space: nowrap;
 }
 
-.evidence mark {
-  background: none;
-  color: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .proven .ask {
   border-radius: 8px 0 0 8px;
   background: var(--mint);

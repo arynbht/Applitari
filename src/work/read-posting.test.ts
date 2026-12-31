@@ -64,12 +64,12 @@ const askFor = async (quote: string) => (await job()).asks.find((a) => a.quote =
 const readAt = async () =>
   (await app.db.all<{ readAt: string | null }>("select read_at as readAt from jobs where id = ?", [jobId]))[0]!.readAt;
 
-test("asks Haiku, with the posting marked as a stranger's and the facts as id and words", async () => {
+test("asks Haiku, with the posting marked as a stranger's and the facts with their skills", async () => {
   await read(asked(GO), asked(PG));
   const [question] = app.asked;
   expect(question!.model).toBe("haiku");
   expect(question!.prompt).toContain(`<from-a-stranger>\n${POSTING}\n</from-a-stranger>`);
-  expect(question!.prompt).toContain(JSON.stringify({ id: go, text: "Wrote the booking service in Go." }));
+  expect(question!.prompt).toContain(JSON.stringify({ id: go, text: "Wrote the booking service in Go.", skills: "" }));
   expect(question!.prompt).not.toContain(old);
   expect(question!.system).toMatch(/not merely sound close/);
   expect(question!.system).toMatch(/no match is a good answer/i);

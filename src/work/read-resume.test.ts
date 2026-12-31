@@ -47,7 +47,7 @@ describe("reading a résumé", () => {
 
   test("gives back my places and facts as I wrote them", async () => {
     const places = [place([fact("Baked sourdough and rye bread for twelve local cafés.", ["Sourdough"])])];
-    expect(await read(places)).toEqual({ person, places, dropped: { numbers: 0, words: 0 } });
+    expect(await read(places)).toEqual({ person, places, dropped: { numbers: 0, words: 0, long: 0 } });
   });
 
   test("leaves out a fact with a number my résumé doesn't state, and says so", async () => {
@@ -60,7 +60,7 @@ describe("reading a résumé", () => {
     expect(found.places[0]!.facts.map((f) => f.text)).toEqual([
       "Baked sourdough and rye bread for twelve local cafés.",
     ]);
-    expect(found.dropped).toEqual({ numbers: 1, words: 0 });
+    expect(found.dropped).toEqual({ numbers: 1, words: 0, long: 0 });
   });
 
   test("leaves out a fact that isn't in my own words, and says so", async () => {
@@ -73,7 +73,7 @@ describe("reading a résumé", () => {
     expect(found.places[0]!.facts.map((f) => f.text)).toEqual([
       "Trained new starters on the deck oven and the mixing schedule.",
     ]);
-    expect(found.dropped).toEqual({ numbers: 0, words: 1 });
+    expect(found.dropped).toEqual({ numbers: 0, words: 1, long: 0 });
   });
 
   test.each([
@@ -89,7 +89,18 @@ describe("reading a résumé", () => {
     expect(found.places[0]).toMatchObject({ started: null, ended: null });
   });
 
-  test("keeps only the skills my résumé names", async () => {
+  test("leaves out one that is too long without losing the rest, and says so", async () => {
+    const long = "Baked sourdough and rye bread. ".repeat(30);
+    const found = await read([place([fact(long), fact(""), fact("Kept allergen records with Excel.")])]);
+    expect(found.places[0]!.facts.map((f) => f.text)).toEqual(["Kept allergen records with Excel."]);
+    expect(found.dropped).toEqual({ numbers: 0, words: 0, long: 1 });
+  });
+
+  test("compares short words too when a fact has no long ones", async () => {
+    expect((await read([place([fact("Ran AWS and GCP ops")])])).dropped.words).toBe(1);
+  });
+
+  test("keeps only the skills the fact itself names", async () => {
     const found = await read([
       place([fact("Kept allergen records with Excel.", [" Excel ", "Excel", "Food safety", "x".repeat(61)])]),
     ]);
@@ -134,6 +145,15 @@ describe("saving what I chose", () => {
       ["Kept allergen records with Excel.", ["Excel"], "word"],
     ]);
     expect(await mine()).toEqual([{ ...person, links: JSON.stringify(details.links) }]);
+  });
+
+  test("adds nothing twice when I bring in the same résumé again", async () => {
+    await saveImport(native, [place([fact("Kept allergen records with Excel.")])]);
+    await saveImport(native, [place([fact("Kept allergen records  with excel."), fact("Baked bread.")])]);
+    const places = await allPlaces(native.db);
+    expect(places.map((p) => p.facts.map((f) => f.text))).toEqual([
+      ["Kept allergen records with Excel.", "Baked bread."],
+    ]);
   });
 
   test("fills only the details I haven't written", async () => {

@@ -19,12 +19,14 @@ function paysEnough({ payMin, payMax }: Posting, least: number | null): boolean 
   return least === null || most === null || most >= least;
 }
 
+export const isAvoided = (company: string, { avoid }: Rules): boolean => saysOneOf(company, avoid);
+
 /** Whether the person will consider this job, by their own rules. */
 export function fits(posting: Posting, company: string, rules: Rules): boolean {
   return (
     allows(posting.title, rules.titles) &&
     ((rules.remote && posting.remote) || allows(posting.place, rules.places)) &&
     paysEnough(posting, rules.minPay) &&
-    !saysOneOf(company, rules.avoid)
+    !isAvoided(company, rules)
   );
 }

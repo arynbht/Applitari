@@ -56,7 +56,7 @@ test("leaves a line alone when its fact is reworded while Claude is writing", as
     return askClaude(question);
   };
   app.answers = [{ lines: [answer("timetable", "Cut timetable load time by 60%.")] }];
-  await wordForJob(app, "tidewell");
+  expect((await wordForJob(app, "tidewell")).changed).toBe(0);
   expect((await lineFor("timetable")).text).toBe("Made timetables load faster.");
 });
 
