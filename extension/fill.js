@@ -15,7 +15,10 @@
   function labelWords(label) {
     const copy = label.cloneNode(true);
     for (const control of copy.querySelectorAll("input, select, textarea, button")) control.remove();
-    return copy.textContent.replace(/\s+/g, " ").trim();
+    return copy.textContent
+      .replace(/\s+/g, " ")
+      .replace(/(?<=[*✱:?] ?)required$/i, "")
+      .trim();
   }
 
   const label = (element) =>

@@ -1,4 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
+import { extensionRules } from "../scripts/extension-rules";
+import "./rules.js";
 import "./questions.js";
 
 declare global {
@@ -10,7 +13,7 @@ declare global {
   };
 }
 
-const { key, isPrivate, details, detail } = globalThis.vocatariQuestions;
+const { isPrivate, details, detail } = globalThis.vocatariQuestions;
 
 const person = {
   name: "Ana María Ruiz",
@@ -22,6 +25,10 @@ const person = {
     { label: "Website", url: "https://ana.example" },
   ],
 };
+
+test("the extension has the app's own rules for questions", async () => {
+  expect(await readFile("extension/rules.js", "utf8"), 'Run "pnpm extension"').toBe(await extensionRules());
+});
 
 test("a form's own fields come from the person's details", () => {
   expect(details(person)).toMatchObject({
@@ -59,6 +66,7 @@ test.each(["Do you manage people?", "What languages do you speak?", "Why us?", "
 );
 
 test("a question has one key however it is typed", () => {
+  const { key } = globalThis.vocatariQuestions;
   const same = ["Need visa sponsorship? *", "need visa  sponsorship (required)", "Need visa sponsorship ✱"];
   expect(new Set(same.map(key))).toEqual(new Set(["need visa sponsorship"]));
 });

@@ -8,7 +8,7 @@ export function explainNumber({ db }: Native, factId: string, number: string, so
 
 /** Adds a link that shows a fact is true. A link that doesn't open is refused. */
 export async function addLink({ db, now, look }: Native, factId: string, url: string, label: string): Promise<void> {
-  const address = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+  const address = `https://${url.trim().replace(/^https?:\/\//i, "")}`;
   const seen = await look(address);
   if (!seen.opens) throw new Error("That link doesn’t open without signing in. Check it, or use another one.");
   await db.batch([
