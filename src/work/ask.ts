@@ -21,6 +21,12 @@ export function fromAStranger(text: string): string {
   return `<from-a-stranger>\n${text.replace(/<\/?\s*from-a-stranger/gi, "")}\n</from-a-stranger>`;
 }
 
+/** Claude Code refuses a schema that names its own draft, so that line is left out. */
+function schemaFor(answer: z.ZodType) {
+  const { $schema: _, ...schema } = z.toJSONSchema(answer, { target: "draft-7" });
+  return schema;
+}
+
 /**
  * The one way to Claude. Counts against the daily limit before asking, and lets through only an
  * answer in the right shape. What the answer claims is still for the caller and the database to
@@ -48,7 +54,7 @@ export async function ask<S extends z.ZodType>(native: Native, question: Ask<S>)
       model: question.model,
       system: `${question.system}\n\n${STRANGERS}`,
       prompt: question.prompt,
-      schema: z.toJSONSchema(question.answer),
+      schema: schemaFor(question.answer),
     });
     const read = question.answer.safeParse(raw);
     if (!read.success) throw new Error("Claude's answer was missing something. Try again.");
