@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
+import { update } from "./db";
 import { addPasted, chooseFact, jobById, listJobs } from "./jobs";
 
 let app: FakeNative;
@@ -84,6 +85,22 @@ describe("a pasted posting", () => {
     const before = await listJobs(app.db);
     await expect(addPasted(app, { ...pasted, ...wrong })).rejects.toThrow(sentence);
     expect(await listJobs(app.db)).toEqual(before);
+  });
+});
+
+describe("what the list says about a job", () => {
+  test("leaves out closed jobs", async () => {
+    await app.db.batch([update("jobs", { closed_at: "now" }, { id: "tidewell" })]);
+    expect((await listJobs(app.db)).map((j) => j.id)).not.toContain("tidewell");
+  });
+
+  test("gives each ask's standing in the posting's order, and whether it was read, skipped or listed", async () => {
+    const tidewell = (await listJobs(app.db)).find((j) => j.id === "tidewell")!;
+    const asks = (await jobById(app.db, "tidewell"))!.asks;
+    expect(tidewell.standings).toEqual(asks.map((a) => a.standing));
+    expect(tidewell).toMatchObject({ read: 1, skipped: 0, listed: 1 });
+    const id = await addPasted(app, pasted);
+    expect((await listJobs(app.db)).find((j) => j.id === id)).toMatchObject({ read: 0, listed: 0 });
   });
 });
 

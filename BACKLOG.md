@@ -29,3 +29,5 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 [tool] `pnpm format` fails on BACKLOG.md, src/data/boards.test.ts and src/work/html-text.ts, none of them touched by this card. · seen on T-0005
 - 2026-12-31 src/work/build-guide.ts: the words of the project, the steps and the review questions aren't checked for a book, course or website that wasn't looked up; only the prompt asks Claude not to name one. · seen on T-0014
 - 2026-12-31 src/data/facts.ts: `addLink` keeps an `http://` address, which the database then refuses with a technical error instead of a sentence. · seen on T-0014
+- 2026-12-31 The marks for how asks stand are styled twice, in src/screens/today/job-tabs.module.css and src/screens/jobs/jobs.module.css; make them one part in src/ui. · seen on T-0008
+- 2026-12-31 Jobs found on a followed company stay unread until the person presses "Read it" on each one. · seen on T-0008
