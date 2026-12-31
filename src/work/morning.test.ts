@@ -3,6 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { insert, update } from "@/data/db";
 import { followBoard } from "./boards";
 import { lastMorning, lookNow, morning } from "./morning";
+import { readPosting } from "./read-posting";
 
 /** A time on the person's own clock. */
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
@@ -342,5 +343,69 @@ describe("when something goes wrong", () => {
     native.setClock(at(10, 7));
     await morning(native);
     expect(await readJobs(native)).toEqual(["a", "bb"]);
+  });
+});
+
+describe("a posting that can't be read", () => {
+  const unreadable = () => new Error("Claude couldn’t find what this posting asks for. Try again.");
+
+  /** One morning, with what Claude answers to each posting in turn. Gives back how many were asked. */
+  async function lookOn(native: Awaited<ReturnType<typeof following>>, day: number, ...answers: unknown[]) {
+    const before = native.asked.length;
+    native.setClock(at(day, 7));
+    native.answers.splice(0, native.answers.length, ...answers);
+    await morning(native);
+    return native.asked.length - before;
+  }
+
+  /** "bad" is first in line, and each day brings a new job that reads fine behind it. */
+  async function threeBadDays(native: Awaited<ReturnType<typeof following>>, failure = unreadable) {
+    await addJob(native, "bad", { found_at: "2026-12-30T00:00:00Z" });
+    for (const day of [9, 10, 11]) {
+      await addJob(native, `good${day}`);
+      await lookOn(native, day, failure(), asks);
+    }
+  }
+
+  test("is left out after three days, and the next in line takes its place", async () => {
+    const native = await following();
+    await threeBadDays(native);
+    for (let n = 0; n < 10; n++) await addJob(native, `next${n}`);
+    expect(await lookOn(native, 12, ...Array.from({ length: 11 }, () => asks))).toBe(10);
+    expect(await column(native, "select id as x from jobs where read_at is null")).toEqual(["bad"]);
+  });
+
+  test("is still tried on the third day", async () => {
+    const native = await following();
+    await addJob(native, "bad", { found_at: "2026-12-30T00:00:00Z" });
+    for (const day of [9, 10]) {
+      await addJob(native, `good${day}`);
+      await lookOn(native, day, unreadable(), asks);
+    }
+    expect(await lookOn(native, 11, unreadable())).toBe(1);
+  });
+
+  test("is never given up on for days when nothing could be read", async () => {
+    const native = await following();
+    await addJob(native, "a");
+    const missing = () => new Error("Claude Code isn't on this computer. Install it and sign in, then try again.");
+    for (const day of [9, 10, 11]) await lookOn(native, day, missing());
+    expect(await lookOn(native, 12, asks)).toBe(1);
+  });
+
+  test("isn't blamed when Claude's own limit ran out part-way", async () => {
+    const native = await following();
+    await threeBadDays(native, () => new Error("Claude Code said: You've hit your limit · resets 3pm"));
+    expect(await lookOn(native, 12, asks)).toBe(1);
+  });
+
+  test("can still be read by hand, and is then forgotten", async () => {
+    const native = await following();
+    await threeBadDays(native);
+    native.answers.push(asks);
+    await readPosting(native, "bad");
+    expect(await readJobs(native)).toContain("bad");
+    await lookOn(native, 12);
+    expect(await column(native, "select value as x from settings where key = 'failed_reads'")).toEqual(["{}"]);
   });
 });

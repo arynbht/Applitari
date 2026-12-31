@@ -56,3 +56,4 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 A single left-out line can't be put back: only "Start again from my facts" brings lines back, though the refusal from `approve` says "Put a line back". · seen on T-0021
 - 2026-12-31 The résumé page still offers "Download the PDF" when every line is left out. Read from the code, not run. · seen on T-0021
 - 2026-12-31 src-tauri/src/db.rs: "Erase everything" leaves a `*-before-update-*.db.part` file, a partial copy of the person's data that stays if the app is killed while copying. A1 covers `.db` only. Delete it there too. Read from the code, not run. · seen on T-0019
+- 2026-12-31 src/work/morning.ts: once the morning gives up on a posting, no screen says so, and the job just stays unread until the person reads it by hand. Say it on the job's page. · seen on T-0023
