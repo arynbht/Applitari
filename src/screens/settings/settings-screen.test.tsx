@@ -77,6 +77,11 @@ describe("my details", () => {
     });
   });
 
+  test("warns me that a change takes back my yes", async () => {
+    await open();
+    expect(part("Your details").getByText(/takes back your yes/)).toBeTruthy();
+  });
+
   test("adds a link in the empty row and takes out one I clear", async () => {
     const user = await open();
     await user.type(box("Link 3 address"), "talks.example/ines");

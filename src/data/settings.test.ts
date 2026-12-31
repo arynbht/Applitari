@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
-import { approve, markSent } from "./applications";
+import { approve, markFilled, markSent } from "./applications";
 import { insert, type Db } from "./db";
-import { claudeUse, eraseAll, exportAll, savePerson, saveDailyLimit } from "./settings";
+import { claudeUse, eraseAll, exportAll, savedPerson, savePerson, saveDailyLimit } from "./settings";
 
 let app: FakeNative;
 let db: Db;
@@ -124,6 +124,38 @@ describe("my details", () => {
     const before = await mine();
     await expect(savePerson(app, { ...details, links: [link] })).rejects.toThrow(sentence);
     expect(await mine()).toEqual(before);
+  });
+});
+
+describe("my yes, when my details change", () => {
+  const applications = () =>
+    db.all(
+      `select job_id, state, approved_at is null as unapproved from applications
+      where job_id in ('palmetto', 'tidewell') order by job_id`,
+    );
+  const held = (tidewell: "ready" | "approved") => [
+    { job_id: "palmetto", state: "sent", unapproved: 0 },
+    { job_id: "tidewell", state: tidewell, unapproved: tidewell === "ready" ? 1 : 0 },
+  ];
+
+  test.each(["name", "headline", "email", "phone", "place"] as const)(
+    "is taken back by a new %s, except on what has gone out",
+    async (detail) => {
+      await savePerson(app, { ...(await savedPerson(db)), [detail]: "changed@example.com" });
+      expect(await applications()).toEqual(held("ready"));
+    },
+  );
+
+  test("is taken back by a changed link on a form already filled in", async () => {
+    await markFilled(app, "tidewell");
+    await savePerson(app, { ...(await savedPerson(db)), links: [{ label: "Site", url: "site.example" }] });
+    expect(await applications()).toEqual(held("ready"));
+  });
+
+  test("stays when I save what was already there", async () => {
+    const mine = await savedPerson(db);
+    await savePerson(app, { ...mine, name: ` ${mine.name} `, links: [...mine.links, { label: "", url: "" }] });
+    expect(await applications()).toEqual(held("approved"));
   });
 });
 

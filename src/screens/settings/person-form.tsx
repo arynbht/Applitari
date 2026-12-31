@@ -49,6 +49,7 @@ export function PersonForm() {
         >
           {/* Filled again when what is saved changes. */}
           <Fields key={JSON.stringify(person)} person={person} />
+          <p className={styles.sub}>A change here takes back your yes on applications that haven’t gone out.</p>
           <div className={styles.buttons}>
             <Button look="main" type="submit" disabled={busy}>
               Save your details

@@ -31,11 +31,24 @@ export async function savedPerson(db: Db): Promise<Person> {
   return { ...row!, links: JSON.parse(row!.links) as Person["links"] };
 }
 
+/** A yes covers the details as they were, so new ones take it back from what hasn't gone out. */
+function takeBackYesUnlessSame(details: Record<string, string>): Statement {
+  const columns = Object.keys(details);
+  return {
+    sql: `update applications set state = 'ready', approved_at = null
+      where state in ('approved', 'filled') and exists (
+        select 1 from person where (${columns.join(", ")}) <> (${columns.map(() => "?").join(", ")})
+      )`,
+    params: Object.values(details),
+  };
+}
+
 /** Saves what goes on every form. A link with neither name nor address is left out. */
 export async function savePerson({ db }: Native, { links, ...person }: Person): Promise<void> {
   const written = links.filter((l) => l.label.trim() || l.url.trim()).map(webLink);
   const trimmed = Object.fromEntries(Object.entries(person).map(([name, value]) => [name, value.trim()]));
-  await db.batch([update("person", { ...trimmed, links: JSON.stringify(written) }, { id: 1 })]);
+  const details = { ...trimmed, links: JSON.stringify(written) };
+  await db.batch([takeBackYesUnlessSame(details), update("person", details, { id: 1 })]);
 }
 
 export async function saveDailyLimit(db: Db, limit: number): Promise<void> {
