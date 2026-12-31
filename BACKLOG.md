@@ -38,3 +38,5 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 src/screens/today/application.module.css: `.main` is no longer used, since "Make the résumé" is a `Button` now. · seen on T-0011
 - 2026-12-31 Jobs don't keep whether a posting was remote, so the morning judges it from the place's words; a job a board marked remote but placed in a city outside the rules is never read by itself. · seen on T-0015
 - 2026-12-31 A posting that can never be read is tried every morning, and takes one of the ten places and one of the day's Claude questions each time. · seen on T-0015
+- 2026-12-31 After "Erase everything" the installed app still accepts the old extension key until it is quit from the tray, because `src-tauri` reads the key once at start. The screen says to quit. · seen on T-0012
+- 2026-12-31 Claude's question history and application events have no time limit; they stay until everything is erased. · seen on T-0012
