@@ -1,0 +1,116 @@
+import { isPrivate, PRIVATE_QUESTION, questionKey } from "@/domain/questions";
+import type { Native } from "@/native/native";
+import { update, type Db } from "./db";
+
+interface SavedAnswer {
+  key: string;
+  question: string;
+  answer: string;
+}
+
+/**
+ * `fact_ids` of an answer the person changed for one job. A copy of a saved answer names nothing,
+ * and only copies are remade.
+ */
+const CHANGED_BY_YOU = JSON.stringify(["you"]);
+
+/** Saves an answer for every form, replacing the one to the same question. */
+export async function saveAnswer({ db, now }: Native, question: string, answer: string): Promise<void> {
+  if (isPrivate(question)) throw new Error(PRIVATE_QUESTION);
+  const key = questionKey(question);
+  if (!key) throw new Error("Write the question.");
+  if (!answer.trim()) throw new Error("Write an answer.");
+  await db.batch([
+    {
+      sql: `insert into saved_answers (key, question, answer, updated_at) values (?, ?, ?, ?)
+        on conflict (key) do update set
+          question = excluded.question, answer = excluded.answer, updated_at = excluded.updated_at`,
+      params: [key, question.trim(), answer.trim(), now().toISOString()],
+    },
+  ]);
+}
+
+export function savedAnswers(db: Db): Promise<SavedAnswer[]> {
+  return db.all<SavedAnswer>("select key, question, answer from saved_answers order by rowid");
+}
+
+export function forgetAnswer(db: Db, key: string): Promise<void> {
+  return db.batch([{ sql: "delete from saved_answers where key = ?", params: [key] }]);
+}
+
+/**
+ * Brings the saved answers into a job's application while it is waiting for a yes. Drafts and
+ * answers changed for this job stay.
+ */
+export function prepareAnswers({ db }: Native, jobId: string): Promise<void> {
+  const waiting = "exists (select 1 from applications where job_id = ? and state = 'ready')";
+  return db.batch([
+    {
+      sql: `delete from application_answers where job_id = ? and drafted = 0 and fact_ids = '[]' and ${waiting}`,
+      params: [jobId, jobId],
+    },
+    {
+      sql: `insert into application_answers (job_id, key, question, answer)
+        select ?, key, question, answer from saved_answers where ${waiting}
+        on conflict (job_id, key) do nothing`,
+      params: [jobId, jobId],
+    },
+  ]);
+}
+
+/** Changes one answer for one job. The words are then the person's own, not a draft. */
+export async function changeAnswer({ db }: Native, jobId: string, key: string, answer: string): Promise<void> {
+  if (!answer.trim()) throw new Error("Write an answer.");
+  const [there] = await db.all("select 1 from application_answers where job_id = ? and key = ?", [jobId, key]);
+  if (!there) throw new Error("That question isn’t on this application.");
+  await db.batch([
+    update(
+      "application_answers",
+      { answer: answer.trim(), drafted: 0, fact_ids: CHANGED_BY_YOU },
+      { job_id: jobId, key },
+    ),
+  ]);
+}
+
+/** What a draft may lean on. */
+export async function factsToDraftFrom(db: Db) {
+  const facts = await db.all<{ id: string; at: string; fact: string; skills: string }>(`
+    select f.id, p.name as at, f.text as fact,
+      (select json_group_array(skill) from fact_skills where fact_id = f.id) as skills
+    from facts f join places p on p.id = f.place_id
+    where f.retired_at is null order by f.created_at, f.rowid`);
+  return facts.map((f) => ({ ...f, skills: JSON.parse(f.skills) as string[] }));
+}
+
+/** Every skill any fact or posting names, to notice one that a draft has no fact for. */
+export async function knownSkills(db: Db): Promise<string[]> {
+  const known = await db.all<{ skill: string }>(
+    "select skill from fact_skills union select skill from asks where skill <> ''",
+  );
+  return known.map((k) => k.skill);
+}
+
+/** The job's posting and how far its application has got, which is null before there is one. */
+export async function draftingFor(db: Db, jobId: string): Promise<{ posting: string; state: string } | null> {
+  const [job] = await db.all<{ posting: string; state: string }>(
+    "select j.posting, a.state from jobs j join applications a on a.job_id = j.id where j.id = ?",
+    [jobId],
+  );
+  return job ?? null;
+}
+
+export function saveDraft(
+  db: Db,
+  jobId: string,
+  { question, answer, factIds }: { question: string; answer: string; factIds: string[] },
+): Promise<void> {
+  return db.batch([
+    {
+      sql: `insert into application_answers (job_id, key, question, answer, fact_ids, drafted)
+        values (?, ?, ?, ?, ?, 1)
+        on conflict (job_id, key) do update set
+          question = excluded.question, answer = excluded.answer, fact_ids = excluded.fact_ids, drafted = 1`,
+      params: [jobId, questionKey(question), question, answer, JSON.stringify(factIds)],
+    },
+  ]);
+}

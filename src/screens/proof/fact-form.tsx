@@ -1,4 +1,5 @@
-import { useState, type SyntheticEvent } from "react";
+import { useRef, useState, type SyntheticEvent } from "react";
+import { flushSync } from "react-dom";
 import { retireFact, saveFact, type Fact } from "@/data/facts";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
@@ -19,15 +20,12 @@ interface Props {
 export function FactForm({ placeId, fact, onClose }: Props) {
   const { run, busy, problem } = useAct();
   const [asking, setAsking] = useState(false);
+  const words = useRef<HTMLTextAreaElement>(null);
 
   async function save(event: SyntheticEvent<HTMLFormElement>) {
     const said = formText(event);
     const draft = { id: fact?.id, placeId, text: said("text"), skills: said("skills").split(",") };
     if (await run((native) => saveFact(native, draft))) onClose();
-  }
-
-  async function takeOut(id: string) {
-    if (await run((native) => retireFact(native, id))) onClose();
   }
 
   const title = asking ? "Take this fact out?" : fact ? "Change this fact" : "Add a fact";
@@ -39,6 +37,7 @@ export function FactForm({ placeId, fact, onClose }: Props) {
         <TextArea
           label="What you did"
           name="text"
+          ref={words}
           required
           maxLength={600}
           defaultValue={fact?.text}
@@ -63,19 +62,41 @@ export function FactForm({ placeId, fact, onClose }: Props) {
         </div>
       </form>
       {asking && fact ? (
-        <div className={styles.form}>
-          <p>It stops counting for any job, and you can’t bring it back. Résumés already made keep their line.</p>
-          <Problem>{problem}</Problem>
-          <div className={styles.buttons}>
-            <Button look="main" onClick={() => void takeOut(fact.id)} disabled={busy}>
-              Take it out
-            </Button>
-            <Button autoFocus onClick={() => setAsking(false)}>
-              Keep it
-            </Button>
-          </div>
-        </div>
+        <TakeOut
+          factId={fact.id}
+          onDone={onClose}
+          onKeep={() => {
+            flushSync(() => setAsking(false));
+            words.current?.focus();
+          }}
+        />
       ) : null}
     </Dialog>
+  );
+}
+
+function TakeOut({ factId, onDone, onKeep }: { factId: string; onDone: () => void; onKeep: () => void }) {
+  const { run, busy, problem } = useAct();
+
+  async function takeOut() {
+    if (await run((native) => retireFact(native, factId))) onDone();
+  }
+
+  return (
+    <div className={styles.form}>
+      <p>
+        It stops counting for any job, and you can’t bring it back. Its line leaves every résumé you haven’t sent, and
+        an application you approved with it waits for your yes again.
+      </p>
+      <Problem>{problem}</Problem>
+      <div className={styles.buttons}>
+        <Button look="main" onClick={() => void takeOut()} disabled={busy}>
+          Take it out
+        </Button>
+        <Button autoFocus onClick={onKeep}>
+          Keep it
+        </Button>
+      </div>
+    </div>
   );
 }

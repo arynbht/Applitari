@@ -55,17 +55,23 @@ function wrap(words: Word[], fits: (text: string) => boolean): Word[][] {
   return rows;
 }
 
-/** A letter the font lacks would print as an empty box, so the file is not made. */
+/** Pasted text brings unseen characters and look-alike hyphens that break words for a hiring system. */
+const plainLetters = (text: string) =>
+  text
+    .normalize("NFC")
+    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "")
+    .replace(/[\u2010\u2011]/g, "-");
+
+/** A letter the font lacks would print as an empty box, and a loose accent as another letter. */
 function checkLetters(text: string, font: PDFFont) {
   const has = new Set(font.getCharacterSet());
-  const missing = [...text].find((letter) => !has.has(letter.codePointAt(0)!));
+  const missing = [...text].find((letter) => !has.has(letter.codePointAt(0)!) || /\p{M}/u.test(letter));
   if (missing) throw new Error(`The résumé font can’t write “${missing}”. Take it out and try again.`);
 }
 
 function setParagraph(paragraph: Paragraph, font: PDFFont): SetParagraph {
   const words = paragraph.words.flatMap((word) =>
-    word.text
-      .normalize("NFC")
+    plainLetters(word.text)
       .split(/\s+/)
       .filter(Boolean)
       .map((text) => ({ ...word, text })),

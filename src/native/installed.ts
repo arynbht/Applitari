@@ -30,6 +30,7 @@ export const installed: Native = {
   readBoard: (board, token) => call("board_read", { board, token }),
   look: (url) => call("link_look", { url }),
   saveFile: (name, bytes) => call("file_save", { name, bytes: [...bytes] }),
+  saveExtension: () => call("extension_save"),
   openUrl: (url) => openUrl(url),
   onTick: (work) => hear("tick", work),
   onBridge: (answer) =>

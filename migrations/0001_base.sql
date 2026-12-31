@@ -328,17 +328,41 @@ end;
 
 -- Changing a fact takes back any approval that leaned on it, and puts the fact's own words in
 -- every résumé that hasn't gone out. What was sent stays as it was sent.
+-- The applications that lean on a fact: through a résumé line (no key), or a drafted answer.
+create view leaning_on as
+select a.job_id, l.fact_id, null as key
+from applications a join resume_lines l on l.resume_id = a.resume_id
+union all
+select n.job_id, f.value, n.key
+from application_answers n, json_each(n.fact_ids) f;
+
 create trigger facts_change_reaches_resumes after update of text on facts
 when new.text <> old.text
 begin
   delete from number_sources
   where fact_id = new.id and number not in (select value from json_each(claims_in(new.text)));
   update applications set state = 'ready', approved_at = null
-  where state in ('approved', 'filled')
-    and resume_id in (select resume_id from resume_lines where fact_id = new.id);
+  where state in ('approved', 'filled') and job_id in (select job_id from leaning_on where fact_id = new.id);
   update resume_lines set text = new.text
   where fact_id = new.id
     and resume_id not in (select resume_id from applications where state <> 'ready' and resume_id is not null);
+  delete from application_answers
+  where (job_id, key) in (select job_id, key from leaning_on where fact_id = new.id)
+    and job_id in (select job_id from applications where state = 'ready');
+end;
+
+-- A fact taken out leaves everything that hasn't been sent.
+create trigger facts_retired_leave_resumes after update of retired_at on facts
+when new.retired_at is not null and old.retired_at is null
+begin
+  update applications set state = 'ready', approved_at = null
+  where state in ('approved', 'filled') and job_id in (select job_id from leaning_on where fact_id = new.id);
+  delete from resume_lines
+  where fact_id = new.id
+    and resume_id not in (select resume_id from applications where state <> 'ready' and resume_id is not null);
+  delete from application_answers
+  where (job_id, key) in (select job_id, key from leaning_on where fact_id = new.id)
+    and job_id in (select job_id from applications where state = 'ready');
 end;
 
 -- Learning ------------------------------------------------------------------------------------

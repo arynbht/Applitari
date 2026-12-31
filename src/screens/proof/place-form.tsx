@@ -11,12 +11,19 @@ import styles from "./proof.module.css";
 /** Some webviews show a month box as plain text, so it says and checks the shape itself. */
 const MONTH = { type: "month", pattern: "[0-9]{4}-(0[1-9]|1[0-2])", placeholder: "2024-03" };
 
-export function PlaceForm({ onClose }: { onClose: () => void }) {
+interface Props {
+  /** The place to change. Without one, the form adds a place. */
+  place?: Place;
+  onClose: () => void;
+}
+
+export function PlaceForm({ place, onClose }: Props) {
   const { run, busy, problem } = useAct();
 
   async function save(event: SyntheticEvent<HTMLFormElement>) {
     const said = formText(event);
-    const place = {
+    const draft = {
+      id: place?.id,
       kind: said("kind") as Place["kind"],
       name: said("name"),
       role: said("role"),
@@ -24,23 +31,35 @@ export function PlaceForm({ onClose }: { onClose: () => void }) {
       started: said("started") || null,
       ended: said("ended") || null,
     };
-    if (await run((native) => savePlace(native, place))) onClose();
+    if (await run((native) => savePlace(native, draft))) onClose();
   }
 
   return (
-    <Dialog title="Add a place" onClose={onClose}>
+    <Dialog title={place ? "Change this place" : "Add a place"} onClose={onClose}>
       <form onSubmit={(e) => void save(e)} className={styles.form}>
-        <SelectField label="What it was" name="kind">
+        <SelectField label="What it was" name="kind" defaultValue={place?.kind}>
           <option value="work">A job</option>
           <option value="project">A project</option>
           <option value="study">Study</option>
         </SelectField>
-        <TextField label="Name" name="name" required hint="The employer, the project or the school." />
-        <TextField label="Your role or course" name="role" />
-        <TextField label="Town" name="town" />
+        <TextField
+          label="Name"
+          name="name"
+          required
+          defaultValue={place?.name}
+          hint="The employer, the project or the school."
+        />
+        <TextField label="Your role or course" name="role" defaultValue={place?.role} />
+        <TextField label="Town" name="town" defaultValue={place?.town} />
         <div className={styles.months}>
-          <TextField label="Started" name="started" {...MONTH} />
-          <TextField label="Ended" name="ended" {...MONTH} hint="Leave empty if you’re still there." />
+          <TextField label="Started" name="started" {...MONTH} defaultValue={place?.started ?? ""} />
+          <TextField
+            label="Ended"
+            name="ended"
+            {...MONTH}
+            defaultValue={place?.ended ?? ""}
+            hint="Leave empty if you’re still there."
+          />
         </div>
         <Problem>{problem}</Problem>
         <Button look="main" type="submit" disabled={busy}>

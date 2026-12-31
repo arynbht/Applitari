@@ -23,6 +23,7 @@ export async function fakeNative(more: Partial<Native> = {}): Promise<FakeNative
     opened: [],
     saved: [],
     claudeVersion: async () => "test",
+    saveExtension: async () => "Documents/Vocatari extension",
     async askClaude(question) {
       fake.asked.push(question);
       const answer = fake.answers.shift();

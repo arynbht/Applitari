@@ -21,7 +21,7 @@ const heading = (words: string) => text(words, { size: 12, bold: true, above: 12
 
 /** Shown without "https://", so that a printed page still gives the address. */
 function link(url: string): Word {
-  const full = /^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`;
+  const full = /^https?:\/\//i.test(url) ? url : `https://${url}`;
   return {
     text: url.replace(/^https?:\/\//i, "").replace(/\/$/, ""),
     url: URL.canParse(full) ? new URL(full).href : undefined,

@@ -139,6 +139,37 @@ describe("nothing goes out before a yes", () => {
     expect(await one("select text from resume_lines where id = 'tidewell-resume-timetable'")).toBe(words);
     expect(await one("select text from resume_lines where id = 'palmetto-resume-timetable'")).toMatch(/60%/);
   });
+
+  test("taking a fact out takes its lines and the approval with it, except from what was sent", async () => {
+    await approve(app, "tidewell");
+    await approve(app, "palmetto");
+    await markSent(app, "palmetto");
+    await db.batch([update("facts", { retired_at: "now" }, { id: "timetable" })]);
+    expect(await state()).toBe("ready");
+    expect(await db.all("select id from resume_lines where fact_id = 'timetable'")).toEqual([
+      { id: "palmetto-resume-timetable" },
+    ]);
+  });
+
+  test.each([{ text: "Made timetables load faster." }, { retired_at: "now" }])(
+    "a drafted answer goes with the fact it leaned on: %o",
+    async (change) => {
+      await db.batch([
+        insert("application_answers", {
+          job_id: "tidewell",
+          key: "why",
+          question: "Why you?",
+          answer: "I made timetables load 60% faster.",
+          fact_ids: '["timetable"]',
+          drafted: 1,
+        }),
+      ]);
+      await approve(app, "tidewell");
+      await db.batch([update("facts", change, { id: "timetable" })]);
+      expect(await state()).toBe("ready");
+      expect(await one("select count(*) from application_answers where job_id = 'tidewell' and key = 'why'")).toBe(0);
+    },
+  );
 });
 
 test("a drafted answer states only numbers from the facts it names", async () => {

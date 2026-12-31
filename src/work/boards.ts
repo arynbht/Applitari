@@ -2,7 +2,7 @@ import { z } from "zod";
 import { addBoard, savedJobs, savedRules, saveFound, type Board } from "@/data/boards";
 import { update } from "@/data/db";
 import type { Posting } from "@/domain/posting";
-import { fits } from "@/domain/rules";
+import { fits, isAvoided } from "@/domain/rules";
 import { capital } from "@/domain/words";
 import type { BoardKind, Native } from "@/native/native";
 import { decodeEntities, htmlText, tidyLines } from "./html-text";
@@ -133,9 +133,13 @@ export function readPostings(kind: BoardKind, json: string): Posting[] {
   return read;
 }
 
-/** What fits the rules, and what is already saved and still listed, so a new rule closes nothing. */
+/**
+ * What fits the rules, and what is already saved and still listed: a new rule closes nothing, except
+ * for a company the person never wants to see.
+ */
 async function worthKeeping({ db }: Native, board: Board, postings: Posting[]): Promise<Posting[]> {
   const rules = await savedRules(db);
+  if (isAvoided(board.company, rules)) return [];
   const saved = new Set((await savedJobs(db, board.id)).map((job) => job.sourceId));
   return postings.filter((p) => saved.has(p.sourceId) || fits(p, board.company, rules));
 }

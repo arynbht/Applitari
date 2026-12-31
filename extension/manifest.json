@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Vocatari",
+  "version": "0.1.0",
+  "description": "Fills in a job application you approved in Vocatari, and stops before Submit.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "activeTab", "sidePanel"],
+  "host_permissions": [
+    "http://127.0.0.1:47615/*",
+    "https://*.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.ashbyhq.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "panel.html" },
+  "action": { "default_title": "Open Vocatari" },
+  "icons": { "128": "icon.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://*.greenhouse.io/*", "https://jobs.lever.co/*", "https://jobs.ashbyhq.com/*"],
+      "js": ["questions.js", "fill.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}
