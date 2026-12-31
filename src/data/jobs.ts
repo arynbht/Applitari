@@ -35,17 +35,30 @@ export async function jobById(db: Db, id: string): Promise<(Job & { posting: str
   return { ...job, asks };
 }
 
-type ListedJob = Omit<Job, "asks"> & { counts: Record<Standing, number> };
+export interface ListedJob extends Omit<Job, "asks"> {
+  /** How each ask stands, in the posting's order. */
+  standings: Standing[];
+  counts: Record<Standing, number>;
+  read: number;
+  skipped: number;
+  /** Found on a company's board, not pasted by the person. */
+  listed: number;
+}
 
-/** Every job, newest first, with how many of its asks stand each way. */
+/** Every open job, newest first, with how its asks stand. */
 export async function listJobs(db: Db): Promise<ListedJob[]> {
-  const jobs = await db.all<Omit<Job, "asks">>(
-    `select ${JOB_COLUMNS} from ${JOBS_AND_APPLICATIONS} order by j.found_at desc, j.id`,
+  const jobs = await db.all<Omit<ListedJob, "standings" | "counts">>(
+    `select ${JOB_COLUMNS}, j.read_at is not null as read, j.skipped_at is not null as skipped,
+      j.source_id is not null as listed
+    from ${JOBS_AND_APPLICATIONS} where j.closed_at is null order by j.found_at desc, j.id`,
   );
   const asks = await db.all<{ jobId: string; standing: Standing }>(
-    "select job_id as jobId, standing from ask_standing",
+    "select s.job_id as jobId, s.standing from ask_standing s join asks a on a.id = s.ask_id order by a.position",
   );
-  return jobs.map((job) => ({ ...job, counts: tally(asks.filter((a) => a.jobId === job.id).map((a) => a.standing)) }));
+  return jobs.map((job) => {
+    const standings = asks.filter((a) => a.jobId === job.id).map((a) => a.standing);
+    return { ...job, standings, counts: tally(standings) };
+  });
 }
 
 interface Pasted {
