@@ -60,6 +60,10 @@ async function addRead(native: FakeNative, id: string, answered = 0) {
   );
 }
 
+/** Sets the first search's titles, which are also what a public list is asked for. */
+const searchFor = (native: FakeNative, titles: string[]) =>
+  native.db.batch([update("searches", { titles: JSON.stringify(titles) }, { id: "first" })]);
+
 const limit = (native: FakeNative, most: number) =>
   native.db.batch([update("settings", { value: String(most) }, { key: "daily_limit" })]);
 
@@ -189,19 +193,58 @@ describe("what the morning does", () => {
     expect(await column(native, "select answer as x from application_answers")).toEqual(["Because."]);
   });
 
-  test("reads the ten newest unread jobs that fit my rules", async () => {
+  test("reads the ten newest unread jobs that fit a search", async () => {
     const native = await following();
     const hour = (n: number) => `2026-12-08T${String(n).padStart(2, "0")}:00:00Z`;
     for (let n = 1; n <= 12; n++) await addJob(native, `j${String(n).padStart(2, "0")}`, { found_at: hour(n) });
     await addJob(native, "baker", { title: "Baker", found_at: hour(20) });
     await addJob(native, "shut", { closed_at: hour(21), found_at: hour(21) });
     await addJob(native, "passed", { skipped_at: hour(22), found_at: hour(22) });
-    const value = JSON.stringify({ titles: ["engineer"], places: [], remote: true, minPay: null, avoid: [] });
-    await native.db.batch([update("settings", { value }, { key: "rules" })]);
+    await searchFor(native, ["engineer"]);
     native.answers.push(...Array.from({ length: 10 }, () => asks));
     await morning(native);
     expect(await readJobs(native)).toEqual(["j03", "j04", "j05", "j06", "j07", "j08", "j09", "j10", "j11", "j12"]);
     expect(native.asked).toHaveLength(10);
+  });
+
+  test("reads first what names the most of my skills, and leaves what doesn't add up to me", async () => {
+    const native = await following();
+    await addFact(native);
+    await native.db.batch([insert("fact_skills", { fact_id: "f", skill: "Splicing" })]);
+    await addJob(native, "a", { posting: `${posting} Splicing too.` });
+    await addJob(native, "bb");
+    await addJob(native, "ccc", { posting: `${posting}\nPay $85 for a background check.` });
+    await limit(native, 1);
+    native.answers.push(asks);
+    await morning(native);
+    expect(await readJobs(native)).toEqual(["a"]);
+    await limit(native, 40);
+    native.setClock(at(10, 7));
+    native.answers.push(asks);
+    await morning(native);
+    expect(await readJobs(native)).toEqual(["a", "bb"]);
+  });
+
+  test("looks at the public list too, and counts it with the rest", async () => {
+    const native = await following({ tidewell: () => listing("Engineer") });
+    await searchFor(native, ["engineer"]);
+    native.readList = async () => ({
+      status: 200,
+      body: JSON.stringify({
+        jobs: [
+          {
+            guid: "1",
+            title: "Sail engineer",
+            companyName: "Harbor",
+            applicationLink: "https://himalayas.app/companies/harbor/jobs/1",
+            description: posting,
+          },
+        ],
+      }),
+    });
+    native.answers.push(asks, asks);
+    await morning(native);
+    expect(await lastMorning(native.db)).toMatchObject({ found: 2, read: 2, problems: [] });
   });
 
   test("prepares the five best that have no résumé", async () => {
@@ -245,6 +288,34 @@ describe("when something goes wrong", () => {
         "Broken: There is no job board by that name.",
         "Tidewell: Claude Code took more than three minutes. Try again.",
       ],
+    });
+  });
+
+  test("the public list refusing doesn't stop the rest, and isn't tried again the same day by itself", async () => {
+    const native = await following({ tidewell: () => listing("Engineer") });
+    await searchFor(native, ["engineer"]);
+    let questions = 0;
+    native.readList = async () => (questions++, { status: 429, body: "" });
+    native.answers.push(asks);
+    await morning(native);
+    const last = await lastMorning(native.db);
+    expect(last).toMatchObject({ found: 1, read: 1 });
+    expect(last!.problems).toEqual([expect.stringMatching(/^Himalayas has had enough questions for now/)]);
+    native.setClock(at(9, 12));
+    expect(await morning(native)).toBe(false);
+    expect(questions).toBe(1);
+  });
+
+  test("with no company followed, an unreachable list is tried again in an hour", async () => {
+    const native = await following();
+    await searchFor(native, ["engineer"]);
+    native.readList = async () => {
+      throw new Error("Couldn't reach Himalayas. Check your connection.");
+    };
+    await morning(native);
+    expect(await lastMorning(native.db)).toMatchObject({
+      unreached: true,
+      problems: ["Couldn't reach Himalayas. Check your connection."],
     });
   });
 

@@ -30,6 +30,34 @@
   transform: scale(0.97);
 }
 
+.why {
+  margin-bottom: 16px;
+}
+
+.why ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.why li {
+  flex: 1 1 280px;
+  padding: 10px 14px;
+  border: 2px dashed var(--rule);
+  border-radius: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.why q {
+  display: block;
+  margin-top: 4px;
+  color: var(--pale);
+  font-size: 14px;
+  font-weight: 400;
+}
+
 .row {
   display: flex;
   min-height: 62px;

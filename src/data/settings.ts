@@ -4,13 +4,11 @@ import { insert, update, type Db, type Statement } from "./db";
 
 type Person = Resume["person"];
 
-/** What a new app starts with, as in migrations/0001_base.sql. */
+/** What a new app starts with, as the migrations leave it. */
 const AS_NEW: Statement[] = [
   insert("settings", { key: "daily_limit", value: "40" }),
-  insert("settings", {
-    key: "rules",
-    value: '{"titles":[],"places":[],"remote":true,"minPay":null,"avoid":[]}',
-  }),
+  insert("settings", { key: "never_show", value: "[]" }),
+  insert("searches", { id: "first", name: "My first search", position: 1 }),
   insert("person", { id: 1 }),
 ];
 

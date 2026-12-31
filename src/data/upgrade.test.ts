@@ -43,6 +43,10 @@ test("an update keeps every row a person had, in every table", async () => {
   expect(before.application_answers!.length).toBeGreaterThan(20);
   upgrade();
   const after = await everything(db);
+  // The old rules are the one thing that moves: they become the first search.
+  before.settings = before.settings!.filter((row) => (row as { key: string }).key !== "rules");
+  after.settings = after.settings!.filter((row) => (row as { key: string }).key !== "never_show");
+  expect(after.searches).toMatchObject([{ places: "[]", remote: 0, min_pay: null }]);
   for (const [name, rows] of Object.entries(before)) {
     expect(after[name], name).toEqual(rows.map((row): unknown => expect.objectContaining(row as object)));
   }

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
-import { addBoard, savedRules } from "@/data/boards";
+import { addBoard } from "@/data/boards";
 import { insert, update } from "@/data/db";
 import { listJobs } from "@/data/jobs";
 import { fillSample } from "@/sample/fill";
@@ -207,7 +207,9 @@ describe("companies I follow", () => {
     await user.click(await part.findByRole("button", { name: "Check now: Quillon" }));
     expect(await part.findByText("One new job.")).toBeTruthy();
     expect(await part.findByText(/^Last checked Dec 9/)).toBeTruthy();
-    await waitFor(async () => expect((await rowOf("Quillon")).textContent).toContain("Not read yet"));
+    const found = within(await screen.findByRole("list", { name: "New jobs" }));
+    expect(found.getByRole("listitem").textContent).toContain("Not read yet");
+    expect(headline()).toBe("One new job.");
   });
 
   test("shows what went wrong with a check, once", async () => {
@@ -230,47 +232,6 @@ describe("companies I follow", () => {
     await user.click(await part.findByRole("button", { name: "Stop following Quillon" }));
     await waitFor(() => expect(part.queryByRole("button", { name: /Quillon/ })).toBeNull());
     expect(await rowOf("Quillon")).toBeTruthy();
-  });
-});
-
-describe("what I'll consider", () => {
-  const form = async () => within(await screen.findByRole("form", { name: "What you’ll consider" }));
-
-  test("keeps my rules", async () => {
-    const user = show();
-    const rules = await form();
-    await user.type(rules.getByRole("textbox", { name: "Job titles" }), "engineer\n\n developer ");
-    await user.type(rules.getByRole("textbox", { name: "Places" }), "Portland, Maine");
-    await user.selectOptions(rules.getByRole("combobox", { name: "Remote jobs" }), "no");
-    await user.type(rules.getByRole("textbox", { name: "Least pay a year" }), "120,000");
-    await user.type(rules.getByRole("textbox", { name: "Companies to avoid" }), "Acme, Inc.");
-    await user.click(rules.getByRole("button", { name: "Save" }));
-    expect(await rules.findByText("Saved.")).toBeTruthy();
-    expect(await savedRules(native.db)).toEqual({
-      titles: ["engineer", "developer"],
-      places: ["Portland, Maine"],
-      remote: false,
-      minPay: 120000,
-      avoid: ["Acme, Inc."],
-    });
-
-    cleanup();
-    show();
-    const again = await form();
-    expect(again.getByRole<HTMLTextAreaElement>("textbox", { name: "Job titles" }).value).toBe("engineer\ndeveloper");
-    expect(again.getByRole<HTMLInputElement>("textbox", { name: "Least pay a year" }).value).toBe("120,000");
-    expect(again.getByRole<HTMLSelectElement>("combobox", { name: "Remote jobs" }).value).toBe("no");
-  });
-
-  test("refuses pay that isn't a yearly amount, and changes nothing", async () => {
-    const user = show();
-    const rules = await form();
-    await user.type(rules.getByRole("textbox", { name: "Least pay a year" }), "lots");
-    await user.click(rules.getByRole("button", { name: "Save" }));
-    expect((await rules.findByRole("alert")).textContent).toBe(
-      "Write the least pay as a yearly amount, such as 120,000.",
-    );
-    expect((await savedRules(native.db)).minPay).toBeNull();
   });
 });
 

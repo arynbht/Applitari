@@ -32,6 +32,7 @@ export async function fakeNative(more: Partial<Native> = {}): Promise<FakeNative
       return answer;
     },
     readBoard: async () => "",
+    readList: async () => ({ status: 200, body: '{"jobs":[]}' }),
     look: async () => ({ opens: true, title: "" }),
     async saveFile(name, bytes) {
       fake.saved.push({ name, bytes });

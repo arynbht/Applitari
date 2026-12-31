@@ -1,0 +1,69 @@
+/* Room around the tabs for the focus ring, which a scrolling box would cut off. */
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 -5px;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs > div {
+  display: contents;
+}
+
+.tabs button {
+  flex: 1 1 0;
+  min-width: 172px;
+  padding: 8px 12px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--field-2);
+  color: #fff;
+  line-height: 1.3;
+  text-align: left;
+  scroll-margin: 16px;
+}
+
+.tabs button:first-child {
+  flex-grow: 0.8;
+}
+
+.tabs b,
+.tabs span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabs span {
+  color: var(--pale);
+  font-size: 13px;
+}
+
+.tabs [aria-selected="true"] {
+  background: #fff;
+  color: var(--ink);
+}
+
+.tabs [aria-selected="true"] span {
+  color: var(--sub);
+}
+
+.tabs .add {
+  flex-grow: 0.7;
+  border: 2px dashed var(--rule);
+  background: none;
+}
+
+@media (max-width: 760px) {
+  .tabs {
+    margin: 0 calc(var(--gutter) * -1);
+    padding: 5px var(--gutter);
+  }
+
+  .tabs button {
+    flex: none;
+  }
+}

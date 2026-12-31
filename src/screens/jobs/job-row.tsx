@@ -1,7 +1,8 @@
 import type { ListedJob } from "@/data/jobs";
 import type { ApplicationState } from "@/data/today";
+import { isList, LISTS } from "@/domain/lists";
 import { STANDING_LABEL } from "@/domain/standing";
-import { capital, count, pay } from "@/domain/words";
+import { capital, count, payOf } from "@/domain/words";
 import { Button } from "@/ui/button";
 import { Problem } from "@/ui/notice";
 import { linkTo } from "@/ui/route";
@@ -18,9 +19,10 @@ const STATE: Record<ApplicationState, string> = {
   rejected: "Turned down",
 };
 
-function stateOf({ skipped, read, state }: ListedJob): string {
+function stateOf({ skipped, read, state, doubts }: ListedJob): string {
   if (skipped) return "Skipped";
   if (state) return STATE[state];
+  if (doubts.length > 0) return "Doesn’t add up";
   return read ? "No résumé yet" : "Not read yet";
 }
 
@@ -34,7 +36,9 @@ interface Props {
 }
 
 export function JobRow({ job, busy, reading, problem, onRead }: Props) {
-  const where = [job.place, pay(job.payMin, job.payMax)].filter(Boolean).join(". ");
+  const where = [job.place, payOf(job), isList(job.publicList) ? `On ${LISTS[job.publicList].name}` : ""]
+    .filter(Boolean)
+    .join(". ");
   const again = job.listed ? "Read it" : "Read it again";
   return (
     <li className={styles.row}>

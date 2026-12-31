@@ -10,7 +10,8 @@ what would close it: a link, where a number comes from, or something to learn.
 
 - **Prove.** Your work, kept as plain facts. Each one can carry a link or a person who was there, and
   each number says where it comes from.
-- **Find.** New postings from the job boards of companies you pick, and any posting you paste.
+- **Find.** New postings from the job boards of companies you pick, remote jobs from
+  [Himalayas](https://himalayas.app), and any posting you paste.
 - **Apply.** A résumé for that job, made only from your facts, and answers to the usual questions. You
   approve it, then a browser extension fills in the employer's form. You press Submit.
 - **Learn.** What your open jobs ask for that you can't show yet, most wanted first, with a book, a
@@ -20,7 +21,7 @@ what would close it: a link, where a number comes from, or something to learn.
 - **Prepare.** For an interview, questions from that posting's own words beside what you can say to each,
   and practice out loud. Nothing is recorded.
 
-Each morning it can do the first part by itself: check your companies, read what is new and get the best
+Each morning it can do the first part by itself: look for new jobs, read them and get the best
 matches ready. It never approves or sends anything.
 
 ## It can't make things up
@@ -66,7 +67,7 @@ file on your computer.
 
 | Part                                 | What it does                                                                                                                                         |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src-tauri`                          | Rust, with Tauri: the database file, starting Claude Code, the three job boards, the tray, and a door for the extension that only opens with its key |
+| `src-tauri`                          | Rust, with Tauri: the database file, starting Claude Code, job boards, job list, the tray, and a door for the extension that only opens with its key |
 | `migrations`                         | SQLite tables, and the rules above as checks and triggers                                                                                            |
 | `src/domain`, `src/data`, `src/work` | TypeScript: wording and sums, queries, and what Claude is asked                                                                                      |
 | `src/screens`, `src/ui`              | React                                                                                                                                                |

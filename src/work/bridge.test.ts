@@ -39,7 +39,11 @@ async function follow(kind: "greenhouse" | "lever" | "ashby") {
 }
 
 /** A second job with an approved application, found on a followed board when `more` says so. */
-async function approvedJob(id: string, url: string, more: { board_id?: string; source_id?: string } = {}) {
+async function approvedJob(
+  id: string,
+  url: string,
+  more: { board_id?: string; source_id?: string; public_list?: string } = {},
+) {
   await app.db.batch([
     insert("jobs", { id, url, company: "Tidewell", title: "Engineer", posting: "Engineer", found_at: at, ...more }),
     insert("resumes", { id: `${id}-resume`, job_id: id, created_at: at }),
@@ -70,6 +74,16 @@ describe("a page's reply", () => {
   test("before the yes, holds only the company, with no name, answer or file", async () => {
     expect(await page("https://jobs.example/tidewell")).toEqual({ state: "waiting", company: "Tidewell Energy" });
     expect(printed).toEqual([]);
+  });
+
+  test("never takes a job from a public list for one on a board, though its own words say so", async () => {
+    await follow("greenhouse");
+    await approvedJob("listed", "https://himalayas.app/companies/tidewell/jobs/1?utm_source=api", {
+      public_list: "himalayas",
+      source_id: "1",
+    });
+    expect(await page("https://boards.greenhouse.io/tidewell/jobs/1")).toEqual({ state: "none" });
+    expect(await page("https://boards.greenhouse.io/himalayas/jobs/1")).toEqual({ state: "none" });
   });
 
   test("after the yes, holds what was approved and the résumé as base64", async () => {

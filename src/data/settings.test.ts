@@ -50,7 +50,7 @@ describe("exporting everything", () => {
   test("leaves out the extension's key and nothing else from the settings", async () => {
     const all = await exportAll(db);
     expect(JSON.stringify(all)).not.toContain("secret-key-of-mine");
-    expect(all.settings!.map((s) => (s as { key: string }).key).sort()).toEqual(["daily_limit", "rules"]);
+    expect(all.settings!.map((s) => (s as { key: string }).key).sort()).toEqual(["daily_limit", "never_show"]);
   });
 
   test("includes a table added later", async () => {

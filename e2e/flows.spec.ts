@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 
 test("a job opens beside its posting, and another fact can answer an ask @phone", async ({ page }) => {
   await page.goto("/#/jobs");
+  await page.getByRole("button", { name: "Show them" }).click();
   await page.getByRole("link", { name: /Tidewell Energy/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Backend engineer at Tidewell Energy.");
 

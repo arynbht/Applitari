@@ -1,6 +1,12 @@
 import type { Db } from "@/data/db";
+import type { ListKind } from "@/domain/lists";
 
 export type BoardKind = "greenhouse" | "lever" | "ashby";
+
+/** What a public list can be asked: jobs for some words, or whether one job is still open. */
+export type ListQuestion =
+  /** `country` is a two-letter code, or empty for any. */
+  { kind: "search"; words: string; country: string } | { kind: "job"; company: string; job: string };
 
 export interface Question {
   model: "haiku" | "sonnet";
@@ -20,6 +26,8 @@ export interface Native {
   claudeVersion: () => Promise<string>;
   askClaude: (question: Question) => Promise<unknown>;
   readBoard: (kind: BoardKind, token: string) => Promise<string>;
+  /** What a public list answers. The body is there only with a status of 200. */
+  readList: (list: ListKind, question: ListQuestion) => Promise<{ status: number; body: string }>;
   /** Whether a link opens, and the page's title. */
   look: (url: string) => Promise<{ opens: boolean; title: string }>;
   /** Saves into Downloads and says where. */

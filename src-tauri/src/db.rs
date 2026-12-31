@@ -12,6 +12,7 @@ use std::sync::Mutex;
 const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/0001_base.sql"),
     include_str!("../../migrations/0002_applied.sql"),
+    include_str!("../../migrations/0003_searches.sql"),
 ];
 
 pub struct Db(Mutex<Connection>);
@@ -207,6 +208,39 @@ mod tests {
         assert_eq!(
             json!(rows),
             json!([{ "state": "interview", "resume_id": "r", "outside": 0, "heard": 1, "answer": "May" }])
+        );
+    }
+
+    #[test]
+    fn an_older_file_keeps_its_rules_as_the_first_search_and_its_jobs() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("vocatari.db");
+        let old = Connection::open(&path).unwrap();
+        add_functions(&old).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.execute_batch(
+            r#"pragma user_version = 1;
+            update settings set value =
+              '{"titles":["engineer"],"places":["Boston"],"remote":true,"minPay":120000,"avoid":["Acme"]}'
+            where key = 'rules';
+            insert into jobs (id, source_id, company, title, place, posting, found_at)
+            values ('j', '7', 'Tidewell', 'Engineer', 'Remote in the US', '', 'then');"#,
+        )
+        .unwrap();
+        drop(old);
+        let db = Db::open(&path).unwrap();
+        let rows = |sql: &str| json!(db.all(&run(sql, json!([]))).unwrap());
+        assert_eq!(
+            rows("select titles, places, remote, min_pay from searches"),
+            json!([{ "titles": "[\"engineer\"]", "places": "[\"Boston\"]", "remote": 1, "min_pay": 120000 }])
+        );
+        assert_eq!(
+            rows("select value from settings where key in ('rules', 'never_show')"),
+            json!([{ "value": "[\"Acme\"]" }])
+        );
+        assert_eq!(
+            rows("select id, source_id, remote, public_list, first_posted_at from jobs"),
+            json!([{ "id": "j", "source_id": "7", "remote": 1, "public_list": null, "first_posted_at": null }])
         );
     }
 
