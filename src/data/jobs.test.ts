@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
+import { approve, skip } from "./applications";
 import { update } from "./db";
 import { addPasted, chooseFact, jobById, listJobs } from "./jobs";
 
@@ -26,6 +27,12 @@ const matchOf = (askId: string) =>
   );
 
 describe("a job", () => {
+  test("loses its approval when it is skipped", async () => {
+    await approve(app, "tidewell");
+    await skip(app, "tidewell");
+    expect(await jobById(app.db, "tidewell")).toMatchObject({ skipped: 1, state: "ready" });
+  });
+
   test("shows its posting, what it asks for in order, and how the application stands", async () => {
     const job = (await jobById(app.db, "tidewell"))!;
     expect(job.posting).toContain("What we ask for:");

@@ -17,6 +17,21 @@
   line-height: 1.2;
 }
 
+.others {
+  margin-top: 28px;
+}
+
+.other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-bottom: 6px;
+  padding: 4px 16px;
+  border-radius: 8px;
+  background: #fff;
+}
+
 .bar u {
   display: block;
   height: 14px;

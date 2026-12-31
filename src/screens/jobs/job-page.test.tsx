@@ -130,12 +130,22 @@ describe("what they ask, beside the posting", () => {
 
   test("says when nobody has read the posting yet", async () => {
     await native.db.batch([
-      insert("jobs", { id: "new", company: "Quillon", title: "Engineer", posting: "Run it.", found_at: "z" }),
+      insert("jobs", {
+        id: "new",
+        company: "Quillon",
+        title: "Engineer",
+        posting: "You run it. You know Go.",
+        found_at: "z",
+      }),
     ]);
     show("new");
     expect(await screen.findByText(/hasn’t been read yet/)).toBeTruthy();
     expect(fieldText()).toContain("Not read yet.");
     expect(screen.queryByRole("list", { name: "What they ask" })).toBeNull();
+    const asked = (text: string, quote: string) => ({ text, quote, skill: "", must: true, factId: null });
+    native.answers = [{ asks: [asked("Running it", "You run it."), asked("Go", "You know Go.")] }];
+    await userEvent.click(screen.getByRole("button", { name: "Read it" }));
+    expect(await screen.findByRole("list", { name: "What they ask" })).toBeTruthy();
   });
 });
 

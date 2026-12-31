@@ -13,6 +13,7 @@ import { MarkedText } from "@/ui/marked-text";
 import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
 import { linkTo } from "@/ui/route";
+import { readPosting } from "@/work/read-posting";
 import styles from "./job-page.module.css";
 import { PostingText } from "./posting-text";
 
@@ -91,9 +92,7 @@ function OneJob({ job }: { job: Job }) {
             ))}
           </ul>
         ) : (
-          <Empty action={<a href={linkTo("jobs")}>Go to Jobs</a>}>
-            This posting hasn’t been read yet. Read it from the list of jobs.
-          </Empty>
+          <Unread job={job} />
         )}
       </PageTop>
       <section className={`band ${styles.below}`} aria-labelledby={heading}>
@@ -101,6 +100,26 @@ function OneJob({ job }: { job: Job }) {
         <PostingText posting={job.posting} asks={job.asks} chosen={chosen} choose={chooseQuote} />
       </section>
       {changing ? <OtherFact ask={changing} onClose={() => setChanging(null)} /> : null}
+    </>
+  );
+}
+
+/** A posting nobody has read. A reading that finds nothing is refused, so read ones have asks. */
+function Unread({ job }: { job: Job }) {
+  const { run, busy, problem } = useAct();
+  return (
+    <>
+      <Empty
+        action={
+          <Button look="main" onClick={() => void run((n) => readPosting(n, job.id))} disabled={busy}>
+            Read it
+          </Button>
+        }
+      >
+        This posting hasn’t been read yet.
+      </Empty>
+      <p role="status">{busy ? "Claude is reading it." : null}</p>
+      <Problem>{problem}</Problem>
     </>
   );
 }

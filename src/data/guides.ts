@@ -65,6 +65,16 @@ export function companiesAsking(db: Db): Promise<{ skill: string; company: strin
     order by j.company`);
 }
 
+/** Every guide made, with how many of its questions are due on `today`. */
+export function guidesMade(db: Db, today: string): Promise<{ skill: string; finished: number; due: number }[]> {
+  return db.all(
+    `select skill, finished_at is not null as finished,
+      (select count(*) from review_cards c where c.skill = guides.skill and c.due_on <= ?) as due
+    from guides order by skill`,
+    [today],
+  );
+}
+
 /** How many open jobs ask for the skill, whether or not the person can show it. */
 export async function jobsAsking(db: Db, skill: string): Promise<number> {
   const [found] = await db.all<{ jobs: number }>(

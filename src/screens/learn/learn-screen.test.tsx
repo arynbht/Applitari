@@ -89,6 +89,8 @@ describe("the list of what to learn", () => {
     show();
     await headlineIs("Nothing to learn right now.");
     expect(screen.getByRole("link", { name: "Go to Jobs" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Terraform" }).getAttribute("href")).toBe("#/learn/Terraform");
+    expect(screen.getByText("Not finished. 3 questions to go over.")).toBeTruthy();
   });
 });
 

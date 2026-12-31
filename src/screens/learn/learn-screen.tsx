@@ -1,4 +1,4 @@
-import { companiesAsking } from "@/data/guides";
+import { companiesAsking, guidesMade } from "@/data/guides";
 import { gaps, type Gap } from "@/data/today";
 import { capital, count, list, plural } from "@/domain/words";
 import type { Native } from "@/native/native";
@@ -9,9 +9,10 @@ import { linkTo } from "@/ui/route";
 import { GuidePage } from "./guide-page";
 import styles from "./learn.module.css";
 
-async function load({ db }: Native) {
-  const [wanted, asking] = await Promise.all([gaps(db), companiesAsking(db)]);
-  return { wanted, asking };
+async function load({ db, now }: Native) {
+  const today = now().toISOString().slice(0, 10);
+  const [wanted, asking, guides] = await Promise.all([gaps(db), companiesAsking(db), guidesMade(db, today)]);
+  return { wanted, asking, others: guides.filter((g) => !wanted.some((gap) => gap.skill === g.skill)) };
 }
 
 /** What to learn first and why, or with a skill in the address, the guide for it. */
@@ -25,7 +26,7 @@ function WhatToLearn() {
   if (!data) return <PageTop here="learn" title={problem ? "Learn didn’t load." : ""} more={problem} />;
 
   const [first] = data.wanted;
-  if (!first) return <NothingToLearn />;
+  if (!first) return <NothingToLearn guides={data.others} />;
   const asks = `${capital(count(first.jobs))} of your jobs ${first.jobs === 1 ? "asks" : "ask"} for it.`;
 
   return (
@@ -47,6 +48,7 @@ function WhatToLearn() {
             />
           ))}
         </ul>
+        <OtherGuides guides={data.others} />
         <Problem>{problem}</Problem>
       </div>
     </>
@@ -76,7 +78,31 @@ function GapRow({ id, gap, most, companies }: GapRowProps) {
   );
 }
 
-function NothingToLearn() {
+type OtherGuide = Awaited<ReturnType<typeof guidesMade>>[number];
+
+/** Guides for skills no open job is missing, so their questions can still be gone over. */
+function OtherGuides({ guides }: { guides: OtherGuide[] }) {
+  if (guides.length === 0) return null;
+  return (
+    <section className={styles.others}>
+      <h2>Your other guides</h2>
+      <ul>
+        {guides.map(({ skill, finished, due }) => (
+          <li key={skill} className={styles.other}>
+            <a className={styles.link} href={linkTo("learn", skill)}>
+              {skill}
+            </a>
+            <span>
+              {finished ? "Finished." : "Not finished."} {due > 0 ? `${plural(due, "question")} to go over.` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function NothingToLearn({ guides }: { guides: OtherGuide[] }) {
   return (
     <>
       <PageTop here="learn" title="Nothing to learn right now." />
@@ -90,6 +116,7 @@ function NothingToLearn() {
         >
           You can show everything your open jobs ask for.
         </Empty>
+        <OtherGuides guides={guides} />
       </div>
     </>
   );

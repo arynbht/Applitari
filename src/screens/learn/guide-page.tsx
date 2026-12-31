@@ -15,7 +15,7 @@ type Resource = Guide["resources"][number];
 type Step = Guide["steps"][number];
 
 const KIND = { book: "Book", course: "Course", reference: "Reference" };
-const DOING = { read: "Read", practise: "Practise", make: "Make" };
+const DOING = { read: "Read", practise: "Practice", make: "Make" };
 
 function asked(jobs: number): string {
   if (jobs === 0) return "None of your open jobs ask for it.";
