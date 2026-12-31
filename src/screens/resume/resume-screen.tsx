@@ -36,6 +36,7 @@ export function ResumeScreen({ jobId }: { jobId: string | null }) {
 
   if (!data) return <PageTop here="proof" title={problem ? "The résumé didn’t load." : ""} more={problem} />;
   if (!data.job || !jobId) return <NoJob />;
+  if (data.job.outside) return <SentOutside jobId={jobId} company={data.job.company} />;
   if (!data.resume) return <NoResume jobId={jobId} company={data.job.company} />;
   return (
     <>
@@ -58,6 +59,25 @@ function NoJob() {
           }
         >
           Choose a job to see its résumé.
+        </Empty>
+      </div>
+    </>
+  );
+}
+
+function SentOutside({ jobId, company }: { jobId: string; company: string }) {
+  return (
+    <>
+      <PageTop here="proof" title={`No résumé for ${company}.`} />
+      <div className="band">
+        <Empty
+          action={
+            <a className={styles.link} href={linkTo("jobs", jobId)}>
+              See the job
+            </a>
+          }
+        >
+          You sent this one outside Applitari, so there is no résumé for it here.
         </Empty>
       </div>
     </>

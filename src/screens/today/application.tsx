@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-import { answersFor, approve, markSent, skip, takeBack } from "@/data/applications";
+import { answersFor, approve, markSent, skip, takeBack, type Answer } from "@/data/applications";
 import { prepareApplication } from "@/data/prepare";
+import { resumeFor } from "@/data/resumes";
 import type { Job } from "@/data/today";
 import { isList, LISTS } from "@/domain/lists";
 import { list } from "@/domain/words";
@@ -24,27 +25,42 @@ function howItGoes({ publicList }: Job, pretended: boolean): string {
     : "Their form opens in your browser and the extension fills it in. It stops at anything new, and you press their Submit button.";
 }
 
+/** The answers kept for this job, and whether its résumé has any line left to send. */
+function useToSend(jobId: string) {
+  const load = useCallback(
+    async (n: Native) => {
+      const [answers, resume] = await Promise.all([answersFor(n, jobId), resumeFor(n.db, jobId)]);
+      return { answers, noLines: resume?.places.length === 0 };
+    },
+    [jobId],
+  );
+  const { data, problem } = useLoad(load);
+  return { answers: data?.answers ?? [], noLines: data?.noLines ?? false, known: data !== undefined, problem };
+}
+
+function whatGoes(answers: Answer[]): string {
+  const drafts = answers.filter((a) => a.drafted).length;
+  const drafted = drafts === 1 ? "one answer drafted from your facts" : `${drafts} answers drafted from your facts`;
+  return list(["your résumé for this job", "your details", ...(drafts ? [drafted] : [])]);
+}
+
 /** What would go to this employer, and the person's yes or no. Nothing moves without the yes. */
 export function Application({ job, next }: { job: Job; next: () => void }) {
   const { native } = useApp();
   const { run, busy, problem } = useAct();
-  const load = useCallback((n: Native) => answersFor(n, job.id), [job.id]);
-  const answers = useLoad(load).data ?? [];
+  const toSend = useToSend(job.id);
   const [opened, setOpened] = useState(false);
   const [reading, setReading] = useState(false);
   const answering = useAnswering();
 
-  const drafts = answers.filter((a) => a.drafted).length;
-  const parts = list([
-    "your résumé for this job",
-    "your details",
-    ...(drafts
-      ? [drafts === 1 ? "one answer drafted from your facts" : `${drafts} answers drafted from your facts`]
-      : []),
-  ]);
   const openForm = () => {
     setOpened(true);
     void run((n) => n.openUrl(job.url));
+  };
+  const skipJob = () => void run((n) => skip(n, job.id));
+  const moveOnAndSkip = () => {
+    next();
+    skipJob();
   };
   const make = async () => {
     const made = await run((n) => prepareApplication(n, job.id));
@@ -99,7 +115,25 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
           <Button look="main" onClick={() => void make()} disabled={busy}>
             Make the résumé
           </Button>
-          <Button onClick={() => void run((n) => skip(n, job.id))} disabled={busy}>
+          <Button onClick={skipJob} disabled={busy}>
+            Skip
+          </Button>
+        </div>
+        <Problem>{problem}</Problem>
+      </section>
+    );
+  }
+
+  if (toSend.noLines) {
+    return (
+      <section className={styles.part}>
+        <h2>Your résumé has no lines</h2>
+        <p>Every line is left out, so there is nothing to send. Start again from your facts on the résumé page.</p>
+        <div className={styles.buttons}>
+          <a className={styles.main} href={linkTo("resume", job.id)}>
+            Open the résumé
+          </a>
+          <Button onClick={moveOnAndSkip} disabled={busy}>
             Skip
           </Button>
         </div>
@@ -112,26 +146,24 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     <section className={styles.part}>
       <h2>Ready when you are</h2>
       <p>
-        It sends {parts}. {read}. {YOURS}
+        It sends {whatGoes(toSend.answers)}. {read}. {YOURS}
       </p>
       <div className={styles.buttons}>
-        <Button look="main" onClick={() => void run((n) => approve(n, job.id))} disabled={busy || answering.busy}>
+        <Button
+          look="main"
+          onClick={() => void run((n) => approve(n, job.id))}
+          disabled={busy || answering.busy || !toSend.known}
+        >
           Approve and apply
         </Button>
         <a className={styles.second} href={linkTo("resume", job.id)}>
           See the résumé
         </a>
-        <Button
-          onClick={() => {
-            next();
-            void run((n) => skip(n, job.id));
-          }}
-          disabled={busy}
-        >
+        <Button onClick={moveOnAndSkip} disabled={busy}>
           Skip
         </Button>
       </div>
-      <Problem>{problem ?? (reading ? null : answering.problem)}</Problem>
+      <Problem>{problem ?? toSend.problem ?? (reading ? null : answering.problem)}</Problem>
       {dialog}
     </section>
   );

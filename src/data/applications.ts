@@ -42,8 +42,14 @@ export function openApplications(db: Db): Promise<OpenApplication[]> {
 }
 
 /** The person's yes to exactly what is there now. Only a button they press calls this. */
-export function approve({ db, now }: Native, jobId: string): Promise<void> {
-  return db.batch([
+export async function approve({ db, now }: Native, jobId: string): Promise<void> {
+  const [empty] = await db.all(
+    `select 1 from applications a where a.job_id = ? and a.state = 'ready'
+      and not exists (select 1 from resume_lines l where l.resume_id = a.resume_id)`,
+    [jobId],
+  );
+  if (empty) throw new Error("Every line is left out of this résumé. Put a line back, or start again from your facts.");
+  await db.batch([
     update("applications", { state: "approved", approved_at: now().toISOString() }, { job_id: jobId, state: "ready" }),
   ]);
 }
