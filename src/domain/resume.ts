@@ -36,6 +36,18 @@ export interface ResumeLine {
   standing: Exclude<Standing, "gap">;
 }
 
+/** A résumé's places by kind, in the order they are read, with each section's title. */
+export const RESUME_SECTIONS = [
+  ["work", "Work"],
+  ["project", "Projects"],
+  ["study", "Study"],
+] as const;
+
+/** Without "https://", so that a printed page still gives the address. */
+export function shortLink(url: string): string {
+  return url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+}
+
 /** "Ines Calder, Tidewell Energy.pdf", without what a computer refuses in a file name. */
 export function resumeFileName(person: string, company: string): string {
   const safe = (part: string) => {

@@ -9,3 +9,7 @@ shots
 .env*
 .DS_Store
 .operatari/
+.claude/worktrees/
+.scratch/
+.vite/
+.pnpm-store/

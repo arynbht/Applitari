@@ -1,15 +1,10 @@
 /** The résumé as a file: what goes on the page, in the order it is read. */
 
-import type { Resume, ResumePlace } from "@/domain/resume";
+import { RESUME_SECTIONS, shortLink, type Resume, type ResumePlace } from "@/domain/resume";
 import { span } from "@/domain/words";
 import { writePages, type Paragraph, type Word } from "./pdf-page";
 
 const BODY = 10.5;
-const SECTIONS = [
-  ["work", "Work"],
-  ["project", "Projects"],
-  ["study", "Study"],
-] as const;
 
 const text = (words: string, more?: Partial<Paragraph>): Paragraph => ({
   words: [{ text: words }],
@@ -19,11 +14,10 @@ const text = (words: string, more?: Partial<Paragraph>): Paragraph => ({
 
 const heading = (words: string) => text(words, { size: 12, bold: true, above: 12 });
 
-/** Shown without "https://", so that a printed page still gives the address. */
 function link(url: string): Word {
   const full = /^https?:\/\//i.test(url) ? url : `https://${url}`;
   return {
-    text: url.replace(/^https?:\/\//i, "").replace(/\/$/, ""),
+    text: shortLink(url),
     url: URL.canParse(full) ? new URL(full).href : undefined,
   };
 }
@@ -61,7 +55,7 @@ function section(title: string, places: ResumePlace[]): Paragraph[][] {
 export function resumePdf(resume: Resume, font: Uint8Array, bold: Uint8Array): Promise<Uint8Array> {
   const groups = [
     top(resume.person),
-    ...SECTIONS.flatMap(([kind, title]) =>
+    ...RESUME_SECTIONS.flatMap(([kind, title]) =>
       section(
         title,
         resume.places.filter((place) => place.kind === kind),

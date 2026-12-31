@@ -33,17 +33,17 @@ export interface Job {
   asks: Ask[];
 }
 
-const ASKS = `
+/** A job's asks and how each stands, to be narrowed and ordered. */
+export const ASKS = `
   select a.id, a.job_id as jobId, a.text, a.quote, a.skill, a.must, s.standing,
     s.fact_id as factId, f.text as fact, s.open_number as openNumber
   from asks a
   join ask_standing s on s.ask_id = a.id
   left join facts f on f.id = s.fact_id`;
 
-const JOBS = `
-  select j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax,
-    j.pay_said as paySaid, j.public_list as publicList, p.state
-  from jobs j left join applications p on p.job_id = j.id`;
+export const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax,
+  j.pay_said as paySaid, j.public_list as publicList, p.state`;
+export const JOBS_AND_APPLICATIONS = "jobs j left join applications p on p.job_id = j.id";
 
 /**
  * The jobs worth today's hour: read, still open, not yet sent, best fit first, and those with a
@@ -51,7 +51,8 @@ const JOBS = `
  * up. The one the person has open keeps its place, so nothing swaps it from under their pointer.
  */
 export async function todaysJobs(db: Db, most = 5, open: string | null = null): Promise<Job[]> {
-  const jobs = await db.all<Omit<Job, "asks">>(`${JOBS}
+  const jobs = await db.all<Omit<Job, "asks">>(`
+    select ${JOB_COLUMNS} from ${JOBS_AND_APPLICATIONS}
     where j.read_at is not null and j.closed_at is null and j.skipped_at is null
       and coalesce(p.state, 'ready') in ('ready', 'approved', 'filled')
       and exists (select 1 from asks a where a.job_id = j.id)

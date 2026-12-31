@@ -1,5 +1,23 @@
 import { describe, expect, test } from "vitest";
-import { resumeFileName } from "./resume";
+import { RESUME_SECTIONS, resumeFileName, shortLink } from "./resume";
+
+describe("a résumé's sections", () => {
+  test("come as work, then projects, then study", () => {
+    expect(RESUME_SECTIONS).toEqual([
+      ["work", "Work"],
+      ["project", "Projects"],
+      ["study", "Study"],
+    ]);
+  });
+});
+
+describe("a link on the résumé", () => {
+  test("reads without https:// or a closing slash", () => {
+    expect(shortLink("https://example.com/ines/")).toBe("example.com/ines");
+    expect(shortLink("HTTP://example.com")).toBe("example.com");
+    expect(shortLink("example.com/ines")).toBe("example.com/ines");
+  });
+});
 
 describe("the résumé's file name", () => {
   test("names the person and the company", () => {

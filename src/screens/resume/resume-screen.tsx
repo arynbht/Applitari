@@ -1,7 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import { prepareApplication } from "@/data/prepare";
 import { makeResume, resumeFor, resumeJob } from "@/data/resumes";
-import { resumeFileName, type Resume, type ResumeLine as Line, type ResumePlace } from "@/domain/resume";
+import {
+  RESUME_SECTIONS,
+  resumeFileName,
+  shortLink,
+  type Resume,
+  type ResumeLine as Line,
+  type ResumePlace,
+} from "@/domain/resume";
 import { capital, count, span } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
@@ -15,12 +22,6 @@ import { ResumeLine } from "./resume-line";
 import styles from "./resume.module.css";
 
 type Job = NonNullable<Awaited<ReturnType<typeof resumeJob>>>;
-
-const SECTIONS = [
-  ["work", "Work"],
-  ["project", "Projects"],
-  ["study", "Study"],
-] as const;
 
 /** The résumé for one job: read it, change it, take it away as a PDF. */
 export function ResumeScreen({ jobId }: { jobId: string | null }) {
@@ -196,7 +197,7 @@ function Written({ jobId, job, resume }: WrittenProps) {
         {locked ? <Locked state={job.state} /> : null}
         <article ref={page} tabIndex={-1} className={styles.page} aria-label="Résumé">
           <Person person={resume.person} />
-          {SECTIONS.map(([kind, title]) => {
+          {RESUME_SECTIONS.map(([kind, title]) => {
             const places = resume.places.filter((p) => p.kind === kind);
             return places.length === 0 ? null : (
               <section key={kind}>
@@ -242,7 +243,7 @@ function Locked({ state }: { state: string }) {
 }
 
 function Person({ person }: { person: Resume["person"] }) {
-  const links = person.links.map((l) => l.url.replace(/^https?:\/\//i, "").replace(/\/$/, ""));
+  const links = person.links.map((l) => shortLink(l.url));
   const contact = [person.email, person.phone, person.place, ...links].filter(Boolean).join(", ");
   return (
     <header className={styles.person}>
