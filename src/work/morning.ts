@@ -1,9 +1,8 @@
-import { prepareAnswers } from "@/data/answers";
 import { followedBoards } from "@/data/boards";
 import type { Db } from "@/data/db";
 import { noteDoubts } from "@/data/doubts";
 import { clearOut } from "@/data/found";
-import { makeResume } from "@/data/resumes";
+import { prepareApplication } from "@/data/prepare";
 import { everySearch, savedSearches } from "@/data/searches";
 import { todaysJobs, type Job } from "@/data/today";
 import { fitsAny, isAvoided, skillsNamed } from "@/domain/rules";
@@ -166,8 +165,7 @@ async function jobsToPrepare(db: Db): Promise<Job[]> {
 async function prepareBest(native: Native, done: Morning, saved: () => Promise<void>) {
   for (const job of await jobsToPrepare(native.db)) {
     try {
-      await makeResume(native, job.id);
-      await prepareAnswers(native, job.id);
+      await prepareApplication(native, job.id);
       done.prepared += 1;
     } catch (error) {
       done.problems.push(`${job.company}: ${said(error)}`);

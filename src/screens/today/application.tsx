@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
-import { prepareAnswers } from "@/data/answers";
 import { answersFor, approve, markSent, skip, takeBack } from "@/data/applications";
-import { makeResume } from "@/data/resumes";
+import { prepareApplication } from "@/data/prepare";
 import type { Job } from "@/data/today";
 import { isList, LISTS } from "@/domain/lists";
 import { list } from "@/domain/words";
@@ -48,10 +47,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     void run((n) => n.openUrl(job.url));
   };
   const make = async () => {
-    const made = await run(async (n) => {
-      await makeResume(n, job.id);
-      await prepareAnswers(n, job.id);
-    });
+    const made = await run((n) => prepareApplication(n, job.id));
     if (made) window.location.hash = linkTo("resume", job.id);
   };
   const read = (

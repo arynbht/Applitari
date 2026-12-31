@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
-import { approve, markSent } from "@/data/applications";
+import { answersFor, approve, markSent } from "@/data/applications";
 import { insert } from "@/data/db";
 import { resumeFor } from "@/data/resumes";
 import { fillSample } from "@/sample/fill";
@@ -214,6 +214,18 @@ describe("before there is one, and after my yes", () => {
     await user.click(await screen.findByRole("button", { name: "Make the résumé" }));
     expect(await screen.findByRole("article")).toBeTruthy();
     expect(headline()).toMatch(/^Your résumé for Larkfield\./);
+  });
+
+  test("brings my saved answers into the application when I make it here", async () => {
+    await native.db.batch([
+      insert("jobs", { id: "new", company: "Larkfield", title: "Engineer", posting: "Run AWS.", found_at: "now" }),
+    ]);
+    const user = show("new");
+    await user.click(await screen.findByRole("button", { name: "Make the résumé" }));
+    await screen.findByRole("article");
+    const saved = await native.db.all("select key from saved_answers");
+    expect(saved.length).toBeGreaterThan(0);
+    expect(await answersFor(native, "new")).toHaveLength(saved.length);
   });
 
   test("says so when the job isn't there", async () => {
