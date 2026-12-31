@@ -1,0 +1,210 @@
+import { describe, expect, test } from "vitest";
+import { fakeNative, type FakeNative } from "@test/native";
+import { update } from "@/data/db";
+import type { BoardKind } from "@/native/native";
+import { checkBoard, followBoard, readPostings } from "./boards";
+
+const content = "<h2>The job</h2><p>Sail &amp; code.</p><ul>\n<li>Ropes</li>\n<li>Type<b>Script</b></li>\n</ul>";
+const escaped = (html: string) => html.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+const greenhouse = (...jobs: unknown[]) => JSON.stringify({ jobs });
+const gh = (id: number, title = "Engineer") => ({
+  id,
+  title,
+  absolute_url: `https://boards.greenhouse.io/tidewell/jobs/${id}`,
+  location: { name: "Boston" },
+  content: escaped(content),
+});
+
+const lever = {
+  id: "abc",
+  text: "Engineer",
+  hostedUrl: "https://jobs.lever.co/tidewell/abc",
+  categories: { location: "Boston" },
+  workplaceType: "remote",
+  descriptionPlain: "We sail.\r\nCome along.",
+  lists: [{ text: "You have", content: "<li>Ropes</li><li>Knots&nbsp;&amp; splices</li>" }],
+  additionalPlain: "Apply soon.",
+  salaryRange: { min: 100000, max: 130000, currency: "USD", interval: "per-year-salary" },
+};
+
+const ashby = {
+  id: "xyz",
+  title: "Engineer",
+  jobUrl: "https://jobs.ashbyhq.com/tidewell/xyz",
+  location: "Portland",
+  isRemote: true,
+  isListed: true,
+  descriptionPlain: "We sail.",
+  compensation: {
+    summaryComponents: [
+      { compensationType: "EquityPercentage", minValue: 1, maxValue: 2, interval: "NONE" },
+      { compensationType: "Salary", minValue: 90000, maxValue: 95000.5, interval: "1 YEAR", currencyCode: "USD" },
+    ],
+  },
+};
+
+describe("a board's list", () => {
+  test("from Greenhouse reads as plain text with a line for each item", () => {
+    expect(readPostings("greenhouse", greenhouse(gh(1)))).toEqual([
+      {
+        sourceId: "1",
+        url: "https://boards.greenhouse.io/tidewell/jobs/1",
+        title: "Engineer",
+        place: "Boston",
+        remote: false,
+        payMin: null,
+        payMax: null,
+        text: "The job\n\nSail & code.\n\nRopes\nTypeScript",
+      },
+    ]);
+  });
+
+  test("drops scripts and styles and decodes what is written as a code", () => {
+    const html = "<style>p{}</style><p>Caf&#233; &#x2014; 5&nbsp;days<br>a week</p><script>alert(1)</script>";
+    const [job] = readPostings("greenhouse", greenhouse({ ...gh(1), content: escaped(html) }));
+    expect(job!.text).toBe("Café — 5 days\na week");
+  });
+
+  test("from Lever keeps its lists and yearly dollar pay", () => {
+    expect(readPostings("lever", JSON.stringify([lever]))).toEqual([
+      {
+        sourceId: "abc",
+        url: "https://jobs.lever.co/tidewell/abc",
+        title: "Engineer",
+        place: "Boston",
+        remote: true,
+        payMin: 100000,
+        payMax: 130000,
+        text: "We sail.\nCome along.\n\nYou have\nRopes\nKnots & splices\n\nApply soon.",
+      },
+    ]);
+  });
+
+  test("from Ashby keeps the salary and leaves out what isn't listed", () => {
+    const hidden = { ...ashby, id: "no", isListed: false };
+    expect(readPostings("ashby", JSON.stringify({ jobs: [ashby, hidden] }))).toEqual([
+      {
+        sourceId: "xyz",
+        url: "https://jobs.ashbyhq.com/tidewell/xyz",
+        title: "Engineer",
+        place: "Portland",
+        remote: true,
+        payMin: 90000,
+        payMax: 95001,
+        text: "We sail.",
+      },
+    ]);
+  });
+
+  test.each([
+    ["in another currency", { currency: "EUR" }],
+    ["by the hour", { interval: "per-hour-wage" }],
+  ])("gives no pay when it is %s", (_, change) => {
+    const other = { ...lever, salaryRange: { ...lever.salaryRange, ...change } };
+    expect(readPostings("lever", JSON.stringify([other]))[0]).toMatchObject({ payMin: null, payMax: null });
+  });
+
+  test("leaves out an entry with no id, title or https address", () => {
+    const bad = [
+      { ...gh(2), id: undefined },
+      { ...gh(3), title: " " },
+      { ...gh(4), absolute_url: "http://jobs.example/4" },
+      null,
+    ];
+    expect(readPostings("greenhouse", greenhouse(gh(1), ...bad)).map((p) => p.sourceId)).toEqual(["1"]);
+  });
+
+  test.each<[BoardKind, string]>([
+    ["greenhouse", "<html>"],
+    ["greenhouse", "[]"],
+    ["lever", '{"ok":false}'],
+    ["ashby", '{"jobs":1}'],
+    ["ashby", '{"jobs":[{"name":"renamed"}]}'],
+  ])("in another shape says so (%s %s)", (kind, json) => {
+    expect(() => readPostings(kind, json)).toThrow("The job board sent a list Vocatari can’t read.");
+  });
+});
+
+describe("following a board", () => {
+  test.each([
+    ["https://boards.greenhouse.io/tidewell", "greenhouse"],
+    ["https://job-boards.greenhouse.io/tidewell/jobs/1", "greenhouse"],
+    [" jobs.lever.co/tidewell ", "lever"],
+    ["https://jobs.ashbyhq.com/tidewell?utm=x", "ashby"],
+  ])("works out the board from %s", async (address, kind) => {
+    const app = await fakeNative();
+    expect(await followBoard(app, address)).toMatchObject({ kind, token: "tidewell", company: "Tidewell" });
+    expect(await app.db.all("select kind, token from boards")).toEqual([{ kind, token: "tidewell" }]);
+  });
+
+  test.each([
+    "https://tidewell.example/careers",
+    "https://jobs.lever.co/",
+    "https://boards.greenhouse.io/embed/job_board?for=tidewell",
+    "https://jobs.ashbyhq.com/Tide%20Well",
+    "tidewell",
+    "",
+  ])("says which links work for %j", async (address) => {
+    const app = await fakeNative();
+    await expect(followBoard(app, address)).rejects.toThrow(
+      "Paste a careers link from boards.greenhouse.io, job-boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com.",
+    );
+  });
+});
+
+describe("checking a board", () => {
+  async function following(reply: () => string) {
+    const asked: string[] = [];
+    const app = await fakeNative({
+      async readBoard(kind, token) {
+        asked.push(`${kind}/${token}`);
+        return reply();
+      },
+    });
+    const board = await followBoard(app, "https://boards.greenhouse.io/tidewell");
+    return { app, board, asked };
+  }
+  const onlyTitles = (app: FakeNative, titles: string[]) => {
+    const value = JSON.stringify({ titles, places: [], remote: true, minPay: null, avoid: [] });
+    return app.db.batch([update("settings", { value }, { key: "rules" })]);
+  };
+  const state = (app: FakeNative) => app.db.all("select checked_at as checkedAt, problem from boards");
+  const jobs = (app: FakeNative) => app.db.all("select title, closed_at as closedAt from jobs order by title");
+
+  test("keeps what fits my rules and notes when it looked", async () => {
+    const { app, board, asked } = await following(() => greenhouse(gh(1), gh(2, "Baker")));
+    await onlyTitles(app, ["engineer"]);
+    expect(await checkBoard(app, board)).toEqual({ added: 1, closed: 0 });
+    expect(asked).toEqual(["greenhouse/tidewell"]);
+    expect(await jobs(app)).toEqual([{ title: "Engineer", closedAt: null }]);
+    expect(await state(app)).toEqual([{ checkedAt: "2026-12-09T15:00:00.000Z", problem: null }]);
+  });
+
+  test("doesn't close a job still listed just because my rules changed", async () => {
+    const { app, board } = await following(() => greenhouse(gh(1)));
+    await checkBoard(app, board);
+    await onlyTitles(app, ["baker"]);
+    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 0 });
+    expect(await jobs(app)).toEqual([{ title: "Engineer", closedAt: null }]);
+  });
+
+  test("notes what went wrong, closes nothing, and clears it next time", async () => {
+    let reply = () => greenhouse(gh(1));
+    const { app, board } = await following(() => reply());
+    await checkBoard(app, board);
+    reply = () => {
+      throw new Error("There is no job board by that name.");
+    };
+    await expect(checkBoard(app, board)).rejects.toThrow("There is no job board by that name.");
+    reply = () => "{}";
+    await expect(checkBoard(app, board)).rejects.toThrow("can’t read");
+    expect(await jobs(app)).toEqual([{ title: "Engineer", closedAt: null }]);
+    expect(await state(app)).toEqual([
+      { checkedAt: "2026-12-09T15:00:00.000Z", problem: "The job board sent a list Vocatari can’t read." },
+    ]);
+    reply = () => greenhouse();
+    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 1 });
+    expect(await state(app)).toEqual([{ checkedAt: "2026-12-09T15:00:00.000Z", problem: null }]);
+  });
+});
