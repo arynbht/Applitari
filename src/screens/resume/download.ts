@@ -1,15 +1,14 @@
 import type { Resume } from "@/domain/resume";
-import bold from "@/ui/fonts/HankenGrotesk-Bold.ttf?url";
-import regular from "@/ui/fonts/HankenGrotesk-Regular.ttf?url";
+import bold from "@/ui/fonts/HankenGrotesk-Bold.ttf?inline";
+import regular from "@/ui/fonts/HankenGrotesk-Regular.ttf?inline";
 import { resumePdf } from "@/work/resume-pdf";
 
-async function font(url: string): Promise<Uint8Array> {
-  const reply = await fetch(url);
-  if (!reply.ok) throw new Error("The résumé font didn’t load. Try the download again.");
-  return new Uint8Array(await reply.arrayBuffer());
+// The installed app's security policy refuses to fetch its own files, so the fonts come in the script.
+function fontBytes(dataUrl: string): Uint8Array {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
 export async function makePdf(resume: Resume): Promise<Uint8Array> {
-  const [plain, heavy] = await Promise.all([font(regular), font(bold)]);
-  return resumePdf(resume, plain, heavy);
+  return resumePdf(resume, fontBytes(regular), fontBytes(bold));
 }

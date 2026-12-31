@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFile } from "node:fs/promises";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
@@ -25,8 +24,8 @@ let native: FakeNative;
 beforeEach(async () => {
   native = await fakeNative();
   await fillSample(native.db);
-  // The app serves the fonts. Here they come from the folder.
-  vi.stubGlobal("fetch", async (url: string) => new Response(await readFile(`.${url}`)));
+  // The installed app's security policy refuses every fetch of its own files.
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
 });
 afterEach(() => {
   cleanup();
