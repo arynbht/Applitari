@@ -17,9 +17,14 @@ const KEY_OF_ASK = "? || job_id || ':' || json_array(quote, skill, text)";
 const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax, p.state`;
 const JOBS_AND_APPLICATIONS = "jobs j left join applications p on p.job_id = j.id";
 
-export async function jobById(db: Db, id: string): Promise<(Job & { posting: string }) | null> {
-  const [job] = await db.all<Omit<Job, "asks"> & { posting: string }>(
-    `select ${JOB_COLUMNS}, j.posting from ${JOBS_AND_APPLICATIONS} where j.id = ?`,
+/** A job with its posting, and whether it was read, skipped or has closed. */
+type OpenedJob = Job & { posting: string; read: number; skipped: number; closed: number };
+
+export async function jobById(db: Db, id: string): Promise<OpenedJob | null> {
+  const [job] = await db.all<Omit<OpenedJob, "asks">>(
+    `select ${JOB_COLUMNS}, j.posting, j.read_at is not null as read, j.skipped_at is not null as skipped,
+      j.closed_at is not null as closed
+    from ${JOBS_AND_APPLICATIONS} where j.id = ?`,
     [id],
   );
   if (!job) return null;
@@ -97,6 +102,11 @@ export async function addPasted({ db, now }: Native, pasted: Pasted): Promise<st
     }),
   ]);
   return id;
+}
+
+/** Undoes a skip, so the job is offered again. */
+export function bringBack({ db }: Native, jobId: string): Promise<void> {
+  return db.batch([update("jobs", { skipped_at: null }, { id: jobId })]);
 }
 
 function keepNone(askId: string): Statement {
