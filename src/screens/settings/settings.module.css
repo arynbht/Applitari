@@ -1,0 +1,132 @@
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  align-content: start;
+  gap: 32px 48px;
+}
+
+.column,
+.part {
+  display: grid;
+  align-content: start;
+}
+
+.column {
+  gap: 32px;
+}
+
+.part {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.link {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.inline > :first-child {
+  flex: 1;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  min-height: 62px;
+  margin-bottom: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: white;
+}
+
+.name {
+  flex: 1;
+  font-weight: 680;
+}
+
+.words,
+.row > [role="alert"],
+.row .wrong {
+  flex-basis: 100%;
+}
+
+.words {
+  font-size: 14px;
+  white-space: pre-line;
+}
+
+.choices {
+  display: flex;
+  gap: 0 18px;
+}
+
+.choices button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.small {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sub {
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.wrong {
+  color: var(--wrong);
+  font-size: 14px;
+}
+
+.status:empty {
+  display: none;
+}
+
+.steps {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+  list-style: decimal;
+}
+
+.key {
+  display: block;
+  font-size: 14px;
+  user-select: all;
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .link {
+    grid-template-columns: 1fr;
+  }
+}
