@@ -1,0 +1,264 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import { fakeNative, type FakeNative } from "@test/native";
+import { approve, markSent, skip } from "@/data/applications";
+import { savedAnswers } from "@/data/answers";
+import { insert, update } from "@/data/db";
+import { PRIVATE_QUESTION } from "@/domain/questions";
+import type { Resume } from "@/domain/resume";
+import { fillSample } from "@/sample/fill";
+import { answerExtension } from "./bridge";
+
+let app: FakeNative;
+let printed: Resume[];
+beforeEach(async () => {
+  app = await fakeNative();
+  await fillSample(app.db);
+  printed = [];
+});
+
+/** Longer than one call can take as separate arguments. */
+const PDF = Uint8Array.from({ length: 300_000 }, (_, i) => i % 256);
+
+const say = (question: unknown) =>
+  answerExtension(
+    app,
+    async (resume) => {
+      printed.push(resume);
+      return PDF;
+    },
+    question,
+  );
+const page = (url: string) => say({ type: "page", url });
+const stateOf = async (jobId: string) =>
+  (await app.db.all<{ state: string }>("select state from applications where job_id = ?", [jobId]))[0]?.state;
+
+const at = "2026-12-09T11:00:00Z";
+
+async function follow(kind: "greenhouse" | "lever" | "ashby") {
+  await app.db.batch([insert("boards", { id: kind, kind, token: "tidewell", company: "Tidewell", created_at: at })]);
+}
+
+/** A second job with an approved application, found on a followed board when `more` says so. */
+async function approvedJob(id: string, url: string, more: { board_id?: string; source_id?: string } = {}) {
+  await app.db.batch([
+    insert("jobs", { id, url, company: "Tidewell", title: "Engineer", posting: "Engineer", found_at: at, ...more }),
+    insert("resumes", { id: `${id}-resume`, job_id: id, created_at: at }),
+    insert("applications", { job_id: id, resume_id: `${id}-resume` }),
+  ]);
+  await approve(app, id);
+}
+
+describe("a page's reply", () => {
+  test("says there is nothing for a job Vocatari doesn't have", async () => {
+    expect(await page("https://jobs.example/unheard-of")).toEqual({ state: "none" });
+  });
+
+  test("says there is nothing for a job that has no application yet", async () => {
+    await app.db.batch([
+      insert("jobs", {
+        id: "bare",
+        url: "https://jobs.example/bare",
+        company: "Tidewell",
+        title: "Engineer",
+        posting: "Engineer",
+        found_at: at,
+      }),
+    ]);
+    expect(await page("https://jobs.example/bare")).toEqual({ state: "none" });
+  });
+
+  test("before the yes, holds only the company, with no name, answer or file", async () => {
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "waiting", company: "Tidewell Energy" });
+    expect(printed).toEqual([]);
+  });
+
+  test("after the yes, holds what was approved and the résumé as base64", async () => {
+    await approve(app, "tidewell");
+    const reply = await page("https://jobs.example/tidewell");
+    expect(reply).toMatchObject({
+      state: "approved",
+      jobId: "tidewell",
+      company: "Tidewell Energy",
+      title: "Backend engineer",
+      person: { name: "Ines Calder", email: "ines.calder@example.com", phone: "555 0142" },
+      answers: { "when can you start": "Four weeks after an offer" },
+      file: { name: "Ines Calder, Tidewell Energy.pdf", data: Buffer.from(PDF).toString("base64") },
+    });
+    expect(printed[0]?.places.length).toBeGreaterThan(0);
+  });
+
+  test("an answer saved after the yes is not part of what was approved", async () => {
+    await approve(app, "tidewell");
+    await say({ type: "learned", question: "Can you be on call?", answer: "Yes" });
+    const reply = (await page("https://jobs.example/tidewell")) as { answers: Record<string, string> };
+    expect(reply.answers).not.toHaveProperty("can you be on call");
+  });
+
+  test("a job already filled in can be filled again after a reload", async () => {
+    await approve(app, "tidewell");
+    await say({ type: "filled", jobId: "tidewell" });
+    expect(await page("https://jobs.example/tidewell")).toMatchObject({ state: "approved", jobId: "tidewell" });
+  });
+
+  test("a job that was sent is not filled in again", async () => {
+    await approve(app, "tidewell");
+    await markSent(app, "tidewell");
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "none" });
+  });
+
+  test("a skipped job never matches", async () => {
+    await approve(app, "tidewell");
+    await skip(app, "tidewell");
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "none" });
+  });
+
+  test("an approved application wins over a waiting one for the same address", async () => {
+    await approvedJob("again", "https://jobs.example/tidewell");
+    expect(await page("https://jobs.example/tidewell")).toMatchObject({ state: "approved", jobId: "again" });
+  });
+});
+
+describe("matching an address", () => {
+  test.each([
+    "https://jobs.example/tidewell?utm_source=mail",
+    "https://jobs.example/tidewell/",
+    "https://jobs.example/tidewell/apply",
+    "https://jobs.example/tidewell/application?step=1",
+  ])("%s is the same job", async (url) => {
+    expect(await page(url)).toMatchObject({ state: "waiting" });
+  });
+
+  test.each([
+    "https://other.example/tidewell",
+    "https://jobs.example/tidewell/team",
+    "https://jobs.example/tidewell-energy",
+    "https://jobs.example/",
+  ])("%s is not", async (url) => {
+    expect(await page(url)).toEqual({ state: "none" });
+  });
+
+  test("on a company's own site, the job's number in the address tells jobs apart", async () => {
+    await approvedJob("one", "https://careers.tidewell.example/jobs?gh_jid=1");
+    expect(await page("https://careers.tidewell.example/jobs?gh_jid=1&utm=x")).toMatchObject({ jobId: "one" });
+    expect(await page("https://careers.tidewell.example/jobs?gh_jid=2")).toEqual({ state: "none" });
+  });
+
+  test("a link saved without that number matches whatever the query says", async () => {
+    expect(await page("https://jobs.example/tidewell?gh_jid=9")).toMatchObject({ state: "waiting" });
+  });
+
+  test.each([
+    "https://boards.greenhouse.io/tidewell/jobs/123",
+    "https://job-boards.greenhouse.io/tidewell/jobs/123?gh_src=abc",
+    "https://boards.greenhouse.io/embed/job_app?for=tidewell&token=123",
+    "https://job-boards.greenhouse.io/embed/job_app?token=123&for=Tidewell",
+  ])("%s is the Greenhouse posting found on the company's own site", async (url) => {
+    await follow("greenhouse");
+    await approvedJob("gh", "https://careers.tidewell.example/jobs?gh_jid=123", {
+      board_id: "greenhouse",
+      source_id: "123",
+    });
+    expect(await page(url)).toMatchObject({ state: "approved", jobId: "gh" });
+  });
+
+  test.each([
+    "https://boards.greenhouse.io/tidewell/jobs/124",
+    "https://boards.greenhouse.io/kestrel/jobs/123",
+    "https://boards.greenhouse.io/embed/job_app?for=tidewell&token=124",
+    "https://boards.greenhouse.io/embed/job_app?token=123",
+    "https://boards.greenhouse.io/embed/job_app",
+    "https://jobs.lever.co/tidewell/123",
+  ])("%s is another job", async (url) => {
+    await follow("greenhouse");
+    await approvedJob("gh", "https://boards.greenhouse.io/tidewell/jobs/123", {
+      board_id: "greenhouse",
+      source_id: "123",
+    });
+    expect(await page(url)).toEqual({ state: "none" });
+  });
+
+  test.each([
+    ["https://boards.greenhouse.io/tidewell/jobs/123", "https://job-boards.greenhouse.io/tidewell/jobs/123"],
+    ["https://jobs.lever.co/tidewell/abc", "https://jobs.lever.co/tidewell/abc/apply"],
+    ["https://jobs.ashbyhq.com/tidewell/xyz", "https://jobs.ashbyhq.com/tidewell/xyz/application"],
+  ])("a pasted link %s matches its form at %s", async (saved, form) => {
+    await approvedJob("pasted", saved);
+    expect(await page(form)).toMatchObject({ jobId: "pasted" });
+  });
+
+  test.each([
+    ["lever", "https://jobs.lever.co/tidewell/abc/apply", "https://jobs.lever.co/tidewell/abd/apply"],
+    ["ashby", "https://jobs.ashbyhq.com/tidewell/abc/application", "https://jobs.ashbyhq.com/tidewell/abd/application"],
+  ] as const)("a %s posting is matched by its board and id", async (kind, form, other) => {
+    await follow(kind);
+    await approvedJob(kind, "", { board_id: kind, source_id: "abc" });
+    expect(await page(form)).toMatchObject({ jobId: kind });
+    expect(await page(other)).toEqual({ state: "none" });
+  });
+});
+
+describe("what the extension reports", () => {
+  test("a new answer is saved for next time", async () => {
+    expect(await say({ type: "learned", question: "Can you be on call?", answer: "Yes" })).toEqual({ ok: true });
+    expect(await savedAnswers(app.db)).toContainEqual({
+      key: "can you be on call",
+      question: "Can you be on call?",
+      answer: "Yes",
+    });
+  });
+
+  test("the answer to a private question is refused", async () => {
+    const before = await savedAnswers(app.db);
+    await expect(say({ type: "learned", question: "Gender", answer: "x" })).rejects.toThrow(PRIVATE_QUESTION);
+    expect(await savedAnswers(app.db)).toEqual(before);
+  });
+
+  test("an approved application is marked filled in, then sent", async () => {
+    await approve(app, "tidewell");
+    expect(await say({ type: "filled", jobId: "tidewell" })).toEqual({ ok: true });
+    expect(await stateOf("tidewell")).toBe("filled");
+    expect(await say({ type: "filled", jobId: "tidewell" })).toEqual({ ok: true });
+    expect(await say({ type: "sent", jobId: "tidewell" })).toEqual({ ok: true });
+    expect(await stateOf("tidewell")).toBe("sent");
+  });
+
+  test.each(["filled", "sent"])("'%s' does nothing before the yes", async (type) => {
+    await expect(say({ type, jobId: "tidewell" })).rejects.toThrow("isn’t approved");
+    expect(await stateOf("tidewell")).toBe("ready");
+  });
+
+  test.each(["filled", "sent"])("'%s' does nothing for a job that isn't there", async (type) => {
+    await expect(say({ type, jobId: "made-up" })).rejects.toThrow("isn’t approved");
+  });
+
+  test("'sent' twice keeps the first time it went out", async () => {
+    await approve(app, "tidewell");
+    await say({ type: "sent", jobId: "tidewell" });
+    await app.db.batch([update("applications", { sent_at: at }, { job_id: "tidewell" })]);
+    await expect(say({ type: "sent", jobId: "tidewell" })).rejects.toThrow("isn’t approved");
+    expect(await app.db.all("select sent_at from applications where job_id = 'tidewell'")).toEqual([{ sent_at: at }]);
+  });
+});
+
+test.each([
+  null,
+  "page",
+  {},
+  { type: "approve", jobId: "tidewell" },
+  { type: "page" },
+  { type: "page", url: "not an address" },
+  { type: "page", url: "http://jobs.example/tidewell" },
+  { type: "page", url: "https://jobs.example/tidewell", extra: true },
+  { type: "learned", question: "Can you be on call?" },
+  { type: "learned", question: "Can you be on call?", answer: "y".repeat(20_000) },
+  { type: "filled", jobId: 1 },
+  { type: "sent" },
+])("a question shaped like %j is turned away and changes nothing", async (question) => {
+  await approve(app, "tidewell");
+  const before = await savedAnswers(app.db);
+  expect(await say(question)).toEqual({
+    problem: "Vocatari didn’t understand the extension. Save it again from Settings.",
+  });
+  expect(await stateOf("tidewell")).toBe("approved");
+  expect(await savedAnswers(app.db)).toEqual(before);
+});
