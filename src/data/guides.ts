@@ -83,7 +83,7 @@ async function progress(db: Db, skill: string) {
     "select question, answer, box, due_on as due from review_cards where skill = ?",
     [skill],
   );
-  return { guide, doneAt: new Map(steps.map((s) => [s.text, s.doneAt])), cards };
+  return { guide, steps, cards };
 }
 
 /**
@@ -97,6 +97,11 @@ export async function saveGuide(
   resources: Statement[],
 ): Promise<void> {
   const before = await progress(db, skill);
+  // Each finished step marks one new step done, so two with the same words stay apart.
+  const doneAt = (text: string) => {
+    const i = before.steps.findIndex((s) => s.text === text);
+    return i < 0 ? null : before.steps.splice(i, 1)[0]!.doneAt;
+  };
   const at = now().toISOString();
   await db.batch([
     { sql: "delete from guides where skill = ?", params: [skill] },
@@ -116,7 +121,7 @@ export async function saveGuide(
         kind,
         text,
         resource_id: resourceId,
-        done_at: before.doneAt.get(text) ?? null,
+        done_at: doneAt(text),
       }),
     ),
     ...draft.cards.map(({ question, answer }) => {
@@ -133,10 +138,10 @@ export async function saveGuide(
   ]);
 }
 
-export function finishStep({ db, now }: Native, stepId: string, done: boolean): Promise<void> {
-  return db.batch([
-    { sql: "update guide_steps set done_at = ? where id = ?", params: [done ? now().toISOString() : null, stepId] },
-  ]);
+export async function finishStep({ db, now }: Native, stepId: string, done: boolean): Promise<void> {
+  const [step] = await db.all("select 1 from guide_steps where id = ?", [stepId]);
+  if (!step) throw new Error("That step isn’t here any more.");
+  await db.batch([update("guide_steps", { done_at: done ? now().toISOString() : null }, { id: stepId })]);
 }
 
 interface Finished {
@@ -157,7 +162,7 @@ async function checkFinished(db: Db, skill: string, name: string, text: string):
   if (text.length > LONGEST_FACT) throw new Error(`Keep what you did to ${LONGEST_FACT} characters or fewer.`);
 }
 
-/** Makes the project with its one fact. A link that is refused takes both out again. */
+/** Makes the project with its one fact and marks the guide finished. A link that is refused undoes both. */
 async function addProject(native: Native, skill: string, name: string, text: string, url: string): Promise<string> {
   const { db } = native;
   const at = native.now().toISOString();
@@ -166,12 +171,16 @@ async function addProject(native: Native, skill: string, name: string, text: str
     insert("places", { id: placeId, kind: "project", name, created_at: at }),
     insert("facts", { id: factId, place_id: placeId, text, created_at: at }),
     insert("fact_skills", { fact_id: factId, skill }),
+    update("guides", { finished_at: at }, { skill }),
   ]);
   if (!url) return factId;
   try {
     await addLink(native, factId, url, "");
   } catch (error) {
-    await db.batch([{ sql: "delete from places where id = ?", params: [placeId] }]);
+    await db.batch([
+      { sql: "delete from places where id = ?", params: [placeId] },
+      update("guides", { finished_at: null }, { skill }),
+    ]);
     throw error;
   }
   return factId;
@@ -193,7 +202,6 @@ export async function finishGuide(native: Native, skill: string, finished: Finis
   await checkFinished(native.db, skill, name, text);
   const factId = await addProject(native, skill, name, text, finished.url?.trim() ?? "");
   await closeGap(native, skill, factId);
-  await native.db.batch([update("guides", { finished_at: native.now().toISOString() }, { skill })]);
 }
 
 export interface ReviewCard {

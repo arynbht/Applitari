@@ -94,6 +94,16 @@ describe("checking what Claude named", () => {
     expect(await titles({ books: [{ ...book, isbn: "0-8044-2957-x" }] })).toContain(book.title);
   });
 
+  test.each([
+    ["Working with Terraform", "Cooking with Fire", false],
+    ["Terraform in Action", "Terraform: Up and Running", false],
+    ["SQL", "SQL in 10 minutes", true],
+    ["C++ Primer", "C++ Primer (5th edition)", true],
+  ])("%s is the book on a page called %s: %s", async (title, page, kept) => {
+    pages[BOOK]!.title = page;
+    expect((await titles({ books: [{ ...book, title }] })).includes(title)).toBe(kept);
+  });
+
   test("leaves out a book Open Library doesn’t have", async () => {
     delete pages[BOOK];
     expect(await titles()).toEqual([course.title]);
@@ -159,6 +169,18 @@ describe("a guide that can’t be built, or is built again", () => {
       "Claude named no book or course that could be found, so try again.",
     );
     expect(await guideFor(app.db, "Terraform")).toEqual(before);
+  });
+
+  test("says so and keeps the old guide when no step could be used", async () => {
+    const steps = [{ week: 1, kind: "read", text: "Read two chapters", uses: null }];
+    await expect(build({ steps })).rejects.toThrow("Claude gave no steps that could be used");
+    expect((await guideFor(app.db, "Terraform"))!.steps.length).toBeGreaterThan(1);
+  });
+
+  test("marks one step done, not every step with the same words", async () => {
+    const twice = [1, 2].map((week) => ({ week, kind: "make", text: "Do the exercises", uses: null }));
+    await finishStep(app, (await build({ steps: twice })).steps[0]!.id, true);
+    expect((await build({ steps: twice })).steps.map((s) => s.done)).toEqual([true, false]);
   });
 
   test("replaces the old one and keeps the steps already done when their words are the same", async () => {
