@@ -56,8 +56,8 @@ const opened = () => within(screen.getByRole("group", { name: "Behind this line"
 describe("reading the résumé", () => {
   test("names the job and counts the proven lines", async () => {
     show();
-    await line(/stock app|timetable/);
-    expect(headline()).toBe("Your résumé for Tidewell Energy. One of four lines is proven.");
+    await line(/timetable/);
+    expect(headline()).toBe("Your résumé for Tidewell Energy. Four of ten lines are proven.");
   });
 
   test("reads in the order of the PDF, with my name on top and my skills last", async () => {
@@ -70,7 +70,7 @@ describe("reading the résumé", () => {
       within(page)
         .getAllByRole("heading", { level: 2 })
         .map((h) => h.textContent),
-    ).toEqual(["Work", "Projects", "Skills"]);
+    ).toEqual(["Work", "Projects", "Study", "Skills"]);
     expect(within(page).getByText("Software engineer. Portland, Maine. Jun 2023 to now")).toBeTruthy();
   });
 
@@ -114,7 +114,7 @@ describe("reading the résumé", () => {
     const user = show();
     await user.click(await line(/timetable/));
     await user.click(opened().getByRole("button", { name: "Leave it out" }));
-    await screen.findByText("One of three lines is proven.");
+    await screen.findByText("Four of nine lines are proven.");
     expect(screen.queryByRole("button", { name: /timetable/ })).toBeNull();
     expect((await lines()).map((l) => l.factId)).not.toContain("timetable");
   });
@@ -127,7 +127,7 @@ describe("wording it for the job", () => {
     const timetable = (await lines()).find((l) => l.factId === "timetable")!;
     native.answers.push({ lines: [{ id: timetable.id, text: "Made sailing timetables load 60% faster." }] });
     await user.click(button("Word it for this job"));
-    expect(await screen.findByText("One line changed. Three kept their words.")).toBeTruthy();
+    expect(await screen.findByText("One line changed. Nine kept their words.")).toBeTruthy();
     expect(await line(/Made sailing timetables/)).toBeTruthy();
   });
 
@@ -150,7 +150,7 @@ describe("wording it for the job", () => {
     expect(button("Leave it out").disabled).toBe(true);
     expect(button("Change the words").disabled).toBe(true);
     finish({ lines: [] });
-    expect(await screen.findByText("No lines changed. All four kept their words.")).toBeTruthy();
+    expect(await screen.findByText("No lines changed. All ten kept their words.")).toBeTruthy();
   });
 
   test("starts again from my facts", async () => {
@@ -160,7 +160,7 @@ describe("wording it for the job", () => {
     await user.click(button("Start again from my facts"));
     expect(await line(/timetable/)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect((await lines()).length).toBeGreaterThan(4);
+    expect(await lines()).toHaveLength(10);
   });
 
   test("asks before starting again would replace words that were changed", async () => {
