@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { saveAnswer } from "@/data/answers";
-import { answersFor, markFilled, markSent, openApplications, type OpenApplication } from "@/data/applications";
+import { answersFor, formJobs, markFilled, markSent, type FormJob } from "@/data/applications";
 import { resumeFor } from "@/data/resumes";
 import { resumeFileName, type Resume } from "@/domain/resume";
 import type { BoardKind, Native } from "@/native/native";
@@ -67,7 +67,9 @@ function addressesOfPage(link: string): string[] {
   return [link, link.split("?")[0]!].map(addressOf).filter((address) => address !== null);
 }
 
-function isAt(job: OpenApplication, addresses: string[]): boolean {
+const hasYes = ({ state }: FormJob) => state === "approved" || state === "filled";
+
+function isAt(job: FormJob, addresses: string[]): boolean {
   const { boardKind, boardToken, sourceId } = job;
   const onBoard = boardKind && boardToken && sourceId ? boardPosting(boardKind, boardToken, sourceId) : null;
   return [onBoard, addressOf(job.url)].some((own) => own !== null && addresses.includes(own));
@@ -78,7 +80,7 @@ function base64(bytes: Uint8Array): string {
 }
 
 /** What the form is filled with: the résumé and answers of the application the person approved. */
-async function approvedReply(native: Native, makePdf: MakePdf, { jobId, company, title }: OpenApplication) {
+async function approvedReply(native: Native, makePdf: MakePdf, { jobId, company, title }: FormJob) {
   const resume = (await resumeFor(native.db, jobId))!;
   const answers = await answersFor(native, jobId);
   return {
@@ -94,15 +96,15 @@ async function approvedReply(native: Native, makePdf: MakePdf, { jobId, company,
 
 async function replyToPage(native: Native, makePdf: MakePdf, url: string) {
   const addresses = addressesOfPage(url);
-  const job = (await openApplications(native.db)).find((open) => isAt(open, addresses));
+  const job = (await formJobs(native.db)).find((known) => isAt(known, addresses));
   if (!job) return { state: "none" };
-  if (job.state === "ready") return { state: "waiting", company: job.company };
+  if (!hasYes(job)) return { state: job.state, company: job.company };
   return approvedReply(native, makePdf, job);
 }
 
 async function record(native: Native, what: "filled" | "sent", jobId: string) {
-  const open = await openApplications(native.db);
-  if (!open.some((job) => job.jobId === jobId && job.state !== "ready")) {
+  const jobs = await formJobs(native.db);
+  if (!jobs.some((job) => job.jobId === jobId && hasYes(job))) {
     throw new Error("That application isn’t approved and waiting to go out. Check it in Applitari.");
   }
   await (what === "filled" ? markFilled : markSent)(native, jobId);

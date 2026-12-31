@@ -3,7 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { answerExtension } from "@/work/bridge";
 import { addAnswer, prepareAnswers } from "./answers";
-import { approve, markFilled, markSent, openApplications, skip, takeBack } from "./applications";
+import { approve, markFilled, markSent, skip, takeBack } from "./applications";
 import { insert, update, type Db } from "./db";
 import { makeResume } from "./resumes";
 import { eraseAll } from "./settings";
@@ -96,8 +96,10 @@ describe("one I sent myself", () => {
     const id = await mine();
     const before = await rowOf(id);
     const makePdf = async () => new Uint8Array();
-    expect((await openApplications(db)).map((job) => job.jobId)).not.toContain(id);
-    expect(await answerExtension(app, makePdf, { type: "page", url: URL_OF_MINE })).toEqual({ state: "none" });
+    expect(await answerExtension(app, makePdf, { type: "page", url: URL_OF_MINE })).toEqual({
+      state: "sent",
+      company: "Vexley Tools",
+    });
     for (const type of ["filled", "sent"]) {
       await expect(answerExtension(app, makePdf, { type, jobId: id })).rejects.toThrow(/isn’t approved/);
     }

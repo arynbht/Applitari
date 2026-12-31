@@ -224,6 +224,19 @@ test("does nothing before the person has said yes", async () => {
   await expect(page.getByLabel("Email *")).toHaveValue("");
 });
 
+test("says why a job it knows can't be filled in", async () => {
+  for (const [state, title] of [
+    ["unprepared", "No résumé for this job yet"],
+    ["skipped", "You skipped this job"],
+    ["sent", "You already sent this one"],
+  ]) {
+    reply = () => ({ state, company: "Tidewell Energy" });
+    const [, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
+    await expect(panel.getByRole("heading", { level: 1 })).toHaveText(title!);
+    await expect(panel.getByRole("button", { name: "Fill it in" })).toHaveCount(0);
+  }
+});
+
 test("does nothing on a site it wasn't made for, and says when the key is wrong", async () => {
   const [page, panel] = await open("https://www.linkedin.com/jobs/1");
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("No form here that I know");
