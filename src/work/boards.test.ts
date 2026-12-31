@@ -66,6 +66,18 @@ describe("a board's list", () => {
     expect(job!.text).toBe("Café — 5 days\na week");
   });
 
+  test("keeps a table's cells apart and reads named letters", () => {
+    const html = "<table><tr><td>Pay</td><td>&euro;100</td></tr></table>Caf&eacute; &Eacute;cole &constructor;";
+    const [job] = readPostings("greenhouse", greenhouse({ ...gh(1), content: escaped(html) }));
+    expect(job!.text).toBe("Pay €100\n\nCafé École &constructor;");
+  });
+
+  test("reads a posting full of broken tags without stopping the app", () => {
+    const from = performance.now();
+    readPostings("greenhouse", greenhouse({ ...gh(1), content: "<a".repeat(200_000) }));
+    expect(performance.now() - from).toBeLessThan(1500);
+  });
+
   test("from Lever keeps its lists and yearly dollar pay", () => {
     expect(readPostings("lever", JSON.stringify([lever]))).toEqual([
       {
@@ -187,6 +199,14 @@ describe("checking a board", () => {
     await onlyTitles(app, ["baker"]);
     expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 0 });
     expect(await jobs(app)).toEqual([{ title: "Engineer", closedAt: null }]);
+  });
+
+  test("closes the jobs of a company I asked never to see", async () => {
+    const { app, board } = await following(() => greenhouse(gh(1)));
+    await checkBoard(app, board);
+    const value = JSON.stringify({ titles: [], places: [], remote: true, minPay: null, avoid: [board.company] });
+    await app.db.batch([update("settings", { value }, { key: "rules" })]);
+    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 1 });
   });
 
   test("notes what went wrong, closes nothing, and clears it next time", async () => {

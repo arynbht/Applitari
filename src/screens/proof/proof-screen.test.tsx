@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { useCallback, useState, type ReactNode } from "react";
@@ -110,7 +110,7 @@ describe("with what I have done", () => {
     await user.click(dialog().getByRole("button", { name: "Take it out" }));
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     await user.click(dialog().getByRole("button", { name: "Keep it" }));
-    expect(dialog().getByRole("textbox", { name: "What you did" })).toBeTruthy();
+    expect(document.activeElement).toBe(dialog().getByRole("textbox", { name: "What you did" }));
 
     await user.click(dialog().getByRole("button", { name: "Take it out" }));
     await user.click(dialog().getByRole("button", { name: "Take it out" }));
@@ -134,6 +134,21 @@ describe("with what I have done", () => {
     await user.type(dialog().getByRole("textbox", { name: "What you did" }), "   ");
     await user.click(dialog().getByRole("button", { name: "Save" }));
     expect((await dialog().findByRole("alert")).textContent).toBe("Write what you did.");
+  });
+
+  test("lets me change a place, and says when its dates are the wrong way round", async () => {
+    const user = show();
+    await bar(/stock app/);
+    await user.click(screen.getByRole("button", { name: "Change Tallis & Rowe" }));
+    const role = dialog().getByRole("textbox", { name: "Your role or course" });
+    await user.clear(role);
+    await user.type(role, "Developer");
+    fireEvent.change(dialog().getByLabelText("Ended"), { target: { value: "2020-01" } });
+    await user.click(dialog().getByRole("button", { name: "Save" }));
+    expect((await dialog().findByRole("alert")).textContent).toBe("That ends before it starts.");
+    fireEvent.change(dialog().getByLabelText("Ended"), { target: { value: "2023-05" } });
+    await user.click(dialog().getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Developer. Jul 2021 to May 2023")).toBeTruthy();
   });
 
   test("adds a place from the top of the page, with room for the résumé import beside it", async () => {

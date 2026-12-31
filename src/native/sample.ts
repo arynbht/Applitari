@@ -16,6 +16,7 @@ export async function sampleNative(): Promise<Native> {
     db,
     now: () => new Date(SAMPLE_NOW),
     claudeVersion: onlyInstalled,
+    saveExtension: onlyInstalled,
     askClaude: onlyInstalled,
     readBoard: onlyInstalled,
     look: async () => ({ opens: true, title: "" }),

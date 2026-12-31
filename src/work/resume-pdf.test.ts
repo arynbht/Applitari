@@ -176,6 +176,22 @@ describe("the résumé as a file", () => {
     expect(words(pages)).toContain(line);
   });
 
+  test("drops what can't be seen in pasted text, and writes one kind of hyphen", async () => {
+    const pages = await read({ ...resume, person: { ...person, name: "Ines\u200b Cal\u00adder\u2011Moss" } });
+    expect(words(pages)).toContain("Ines Calder-Moss");
+  });
+
+  test("is not made with an accent that stands alone", async () => {
+    const made = resumePdf({ ...resume, person: { ...person, name: "Ines Q\u0338" } }, font, bold);
+    await expect(made).rejects.toThrow("can’t write");
+  });
+
+  test("links only to a web page", async () => {
+    const links = ["code.example:8080/ines", "javascript:alert(1)"].map((url) => ({ label: "", url }));
+    const [page] = await read({ ...resume, person: { ...person, links } });
+    expect(page!.links).toEqual(["https://code.example:8080/ines"]);
+  });
+
   test("is not made with a letter the font cannot draw, and says which", async () => {
     const made = resumePdf({ ...resume, person: { ...person, name: "Ines 李" } }, font, bold);
     await expect(made).rejects.toThrow("The résumé font can’t write “李”. Take it out and try again.");

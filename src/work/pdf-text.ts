@@ -5,8 +5,9 @@ const MOST_PAGES = 10;
 export async function pdfText(bytes: Uint8Array): Promise<string> {
   if (bytes.length > BIGGEST_BYTES) throw new Error("That PDF is over 5 MB. Paste your résumé’s words instead.");
   const [{ getDocument, GlobalWorkerOptions }, worker] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+    // The build for older browsers: the window of an installed app can be a few years behind.
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
   ]);
   GlobalWorkerOptions.workerSrc = worker.default;
   const text = await wordsIn(getDocument({ data: bytes }));

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { insert, newId, type Statement } from "@/data/db";
+import { allPlaces } from "@/data/facts";
 import { addsClaims } from "@/domain/compose";
 import { numbersIn } from "@/domain/numbers";
 import type { Native } from "@/native/native";
@@ -8,6 +9,7 @@ import { ask, fromAStranger } from "./ask";
 /** A résumé of several pages is well under this. */
 const LONGEST_RESUME = 40_000;
 const LONGEST_SKILL = 60;
+const LONGEST_FACT = 600;
 const SHARE_OF_OWN_WORDS = 0.8;
 
 const SYSTEM =
@@ -29,7 +31,7 @@ const answer = z.object({
       town: z.string(),
       started: z.string().nullable(),
       ended: z.string().nullable(),
-      facts: z.array(z.object({ text: z.string().trim().min(1).max(600), skills: z.array(z.string()) })),
+      facts: z.array(z.object({ text: z.string().trim(), skills: z.array(z.string()) })),
     }),
   ),
 });
@@ -43,7 +45,7 @@ export interface FoundResume {
   person: ImportPerson;
   places: ImportPlace[];
   /** How many facts were left out, by why. */
-  dropped: { numbers: number; words: number };
+  dropped: { numbers: number; words: number; long: number };
 }
 
 /**
@@ -64,11 +66,13 @@ export async function readResume(native: Native, text: string): Promise<FoundRes
 
 function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume {
   const stated = new Set(numbersIn(resume));
-  const written = new Set(longWords(resume));
-  const dropped = { numbers: 0, words: 0 };
+  const written = new Set(wordsIn(resume));
+  const dropped = { numbers: 0, words: 0, long: 0 };
 
   const keeps = ({ text }: ImportFact) => {
-    if (numbersIn(text).some((n) => !stated.has(n))) dropped.numbers += 1;
+    if (!text) return false;
+    if (text.length > LONGEST_FACT) dropped.long += 1;
+    else if (numbersIn(text).some((n) => !stated.has(n))) dropped.numbers += 1;
     else if (!mostlyIn(written, text)) dropped.words += 1;
     else return true;
     return false;
@@ -80,29 +84,33 @@ function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume
       ...place,
       started: yearAndMonth(place.started),
       ended: yearAndMonth(place.ended),
-      facts: place.facts.filter(keeps).map((fact) => ({ text: fact.text, skills: skillsIn(resume, fact.skills) })),
+      facts: place.facts.filter(keeps).map((fact) => ({ text: fact.text, skills: skillsIn(fact) })),
     })),
     dropped,
   };
 }
 
-const longWords = (text: string): string[] =>
+const wordsIn = (text: string): string[] =>
   text
     .normalize("NFKC")
     .toLowerCase()
-    .match(/\p{L}{4,}/gu) ?? [];
+    .match(/\p{L}+/gu) ?? [];
 
+/** Short words are everywhere, so the long ones decide when there are any. */
 function mostlyIn(written: Set<string>, text: string): boolean {
-  const words = longWords(text);
+  const all = wordsIn(text);
+  const long = all.filter((word) => word.length >= 4);
+  const words = long.length > 0 ? long : all;
   return words.filter((word) => written.has(word)).length >= words.length * SHARE_OF_OWN_WORDS;
 }
 
 const yearAndMonth = (date: string | null) => (date && /^\d{4}-(0[1-9]|1[0-2])$/.test(date) ? date : null);
 
-function skillsIn(resume: string, skills: string[]): string[] {
+/** Only the skills its own words name. One from a list at the end says nothing about this fact. */
+function skillsIn({ text, skills }: ImportFact): string[] {
   const named = skills
     .map((skill) => skill.trim())
-    .filter((skill) => skill && skill.length <= LONGEST_SKILL && !addsClaims(skill, resume, [], [skill]));
+    .filter((skill) => skill && skill.length <= LONGEST_SKILL && !addsClaims(skill, text, [], [skill]));
   return [...new Set(named)];
 }
 
@@ -128,12 +136,23 @@ function detailsIn(resume: string, { name, email, phone, links }: ImportPerson):
   };
 }
 
-/** Saves what the person chose, all of it or none of it. Details they already wrote stay as they are. */
+/**
+ * Saves what the person chose, all of it or none of it. Details they already wrote stay as they are,
+ * and a place or a fact that is already there isn't added twice.
+ */
 export async function saveImport({ db, now }: Native, places: ImportPlace[], person?: ImportPerson): Promise<void> {
   const at = now().toISOString();
+  const saved = await allPlaces(db);
   const added = places.flatMap(({ facts, ...place }) => {
-    const placeId = newId();
-    return [insert("places", { ...place, id: placeId, created_at: at }), ...facts.flatMap(factRows(placeId, at))];
+    const there = saved.find(
+      (p) => p.kind === place.kind && plain(p.name) === plain(place.name) && p.started === place.started,
+    );
+    const placeId = there?.id ?? newId();
+    const isNew = (fact: ImportFact) => !there?.facts.some((f) => plain(f.text) === plain(fact.text));
+    return [
+      ...(there ? [] : [insert("places", { ...place, id: placeId, created_at: at })]),
+      ...facts.filter(isNew).flatMap(factRows(placeId, at)),
+    ];
   });
   await db.batch(person ? [...added, fillEmptyDetails(person)] : added);
 }

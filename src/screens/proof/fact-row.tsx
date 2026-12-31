@@ -1,15 +1,13 @@
 import { useId, useState, type MouseEvent } from "react";
 import type { Fact } from "@/data/facts";
-import { STANDING_LABEL } from "@/domain/standing";
+import { nextProof, STANDING_LABEL } from "@/domain/standing";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
+import { MarkedText } from "@/ui/marked-text";
 import { Problem } from "@/ui/notice";
 import { AddProof } from "@/screens/today/add-proof";
 import { FactForm } from "./fact-form";
 import styles from "./proof.module.css";
-
-/** Today's screen says a multiple the same way. */
-const sayNumber = (n: string) => ({ "2x": "double", "3x": "triple", half: "“half”" })[n] ?? n;
 
 /** One fact as a bar: mint with its proof on it, or butter with the one thing that would prove it. */
 export function FactRow({ fact }: { fact: Fact }) {
@@ -25,7 +23,7 @@ export function FactRow({ fact }: { fact: Fact }) {
   return (
     <li className={`${styles.row} ${styles[fact.standing]}`}>
       <p id={words} className={styles.words}>
-        {fact.text}
+        <MarkedText text={fact.text} number={fact.openNumber} />
       </p>
       <div className={styles.side}>
         {fact.proofs.map(({ label, url }, i) =>
@@ -41,14 +39,14 @@ export function FactRow({ fact }: { fact: Fact }) {
         )}
         {fact.standing === "word" ? (
           <Button aria-describedby={words} onClick={() => setOpen("proof")}>
-            {fact.openNumber ? `Where does ${sayNumber(fact.openNumber)} come from?` : "Add proof"}
+            {nextProof(fact.openNumber)}
           </Button>
         ) : null}
         <Button look="text" className={styles.change} aria-describedby={words} onClick={() => setOpen("change")}>
           Change
         </Button>
-        <em className={styles.standing}>{STANDING_LABEL[fact.standing]}</em>
       </div>
+      <em className={styles.standing}>{STANDING_LABEL[fact.standing]}</em>
       <Problem>{problem}</Problem>
       {open === "proof" ? <AddProof factId={fact.id} number={fact.openNumber} onClose={close} /> : null}
       {open === "change" ? <FactForm placeId={fact.placeId} fact={fact} onClose={close} /> : null}

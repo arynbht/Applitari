@@ -109,7 +109,7 @@ function Found({ found: { person, places, dropped }, onSaved, onAgain }: FoundPr
 
   const leftOut = whyLeftOut(dropped).map((sentence) => <p key={sentence}>{sentence}</p>);
 
-  if (places.length === 0)
+  if (places.length === 0 && !Object.values(person).some((detail) => detail.length > 0))
     return (
       <>
         {leftOut}
@@ -142,11 +142,14 @@ function ticked(places: ImportPlace[], isTicked: (name: string) => boolean): Imp
   });
 }
 
-function whyLeftOut({ numbers, words }: FoundResume["dropped"]): string[] {
+function whyLeftOut({ numbers, words, long }: FoundResume["dropped"]): string[] {
   const lines = (n: number) => `${capital(count(n))} ${n === 1 ? "line was" : "lines were"} left out because`;
   return [
     numbers ? `${lines(numbers)} ${numbers === 1 ? "its number isn’t" : "their numbers aren’t"} in your résumé.` : "",
     words ? `${lines(words)} ${words === 1 ? "it isn’t" : "they aren’t"} in your résumé’s own words.` : "",
+    long
+      ? `${lines(long)} ${long === 1 ? "it is" : "they are"} over 600 characters. Add the main points yourself.`
+      : "",
   ].filter(Boolean);
 }
 
