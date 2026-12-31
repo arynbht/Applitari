@@ -83,8 +83,7 @@ describe("a company I never want to see", () => {
   });
 
   test("has its open jobs skipped and an unsent yes taken back, and what went out stays", async () => {
-    await hideCompany(app, "Acme");
-    expect(await everySearch(app.db)).toEqual({ neverShow: ["Acme"], country: "" });
+    await saveEverySearch(app, { neverShow: ["Acme"], country: "" });
     expect(await states()).toEqual([
       { id: "a", skipped: 1, state: null },
       { id: "b", skipped: 1, state: "ready" },
@@ -93,10 +92,15 @@ describe("a company I never want to see", () => {
     ]);
   });
 
+  test("is that company alone, not every one with its name inside theirs", async () => {
+    await hideCompany(app, "Acme");
+    expect((await states()).map((job) => (job as { skipped: number }).skipped)).toEqual([1, 0, 0, 0]);
+  });
+
   test("is listed once, and the country stays as I set it", async () => {
     await saveEverySearch(app, { neverShow: ["Tidewell"], country: "US" });
     await hideCompany(app, "Acme");
     await hideCompany(app, "Acme");
-    expect(await everySearch(app.db)).toEqual({ neverShow: ["Tidewell", "Acme"], country: "US" });
+    expect(await everySearch(app.db)).toEqual({ neverShow: ["Tidewell", '"Acme"'], country: "US" });
   });
 });

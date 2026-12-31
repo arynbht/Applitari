@@ -1,7 +1,7 @@
 /** The columns of the sheet, how each one sorts, and what goes into the download. */
 
 import { nextStep, statusOf, STATUSES, type Interview, type SentState } from "./applied";
-import { capital, count, pay } from "./words";
+import { capital, count, payOf } from "./words";
 
 export interface SheetJob {
   jobId: string;
@@ -10,6 +10,7 @@ export interface SheetJob {
   place: string;
   payMin: number | null;
   payMax: number | null;
+  paySaid: string;
   url: string;
   state: SentState;
   outside: number;
@@ -176,7 +177,7 @@ export function sheetRows(jobs: SheetJob[], clock: string, given: Given[]): stri
         job.heardOn ?? "",
         next?.what ?? "",
         next?.when ?? "",
-        pay(job.payMin, job.payMax),
+        payOf(job),
         job.place,
         job.outside ? "Sent outside the app" : "Made for this job",
         job.signInUrl,

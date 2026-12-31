@@ -17,6 +17,11 @@ test.each([
   expect(sameJobKey(company, title)).not.toBe(sameJobKey("Quillon Labs", "Engineer"));
 });
 
+test("C, C++ and C# are three jobs", () => {
+  const keys = ["C developer", "C++ developer", "C# developer"].map((title) => sameJobKey("Quillon", title));
+  expect(new Set(keys).size).toBe(3);
+});
+
 test("a company named only by its legal form still has a name", () => {
   expect(sameJobKey("Company Co", "Engineer")).not.toBe(sameJobKey("Limited", "Engineer"));
 });

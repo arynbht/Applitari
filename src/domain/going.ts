@@ -11,6 +11,7 @@ export interface Sent {
   asks: number;
   proven: number;
   waited: number;
+  interviews: unknown[];
   answeredOn: string | null;
 }
 
@@ -31,7 +32,8 @@ const allOf = (n: number, what: string) =>
 export function whatGotInterviews(jobs: Sent[]): Finding | null {
   if (jobs.length < ENOUGH) return null;
   const read = jobs.filter((job) => job.asks > 0);
-  const wantsToTalk = (job: Sent) => job.state === "interview" || job.state === "offer";
+  // One that said no after an interview still wanted to talk.
+  const wantsToTalk = (job: Sent) => job.state === "interview" || job.state === "offer" || job.interviews.length > 0;
   const talk = read.filter(wantsToTalk).map((job) => job.proven);
   const others = read.filter((job) => !wantsToTalk(job)).map((job) => job.proven);
   if (talk.length === 0 || others.length === 0) return null;

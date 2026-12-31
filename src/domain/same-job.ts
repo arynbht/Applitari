@@ -5,6 +5,9 @@ const bare = (text: string) =>
     .normalize("NFKD")
     .toLowerCase()
     .replace(/&/g, " and ")
+    // C, C++ and C# are three jobs.
+    .replace(/(?<=[\p{L}\p{N}+])\+/gu, " plus ")
+    .replace(/(?<=[\p{L}\p{N}])#/gu, " sharp ")
     .replace(/[^\p{L}\p{N}\s]/gu, "");
 
 const joined = (text: string) => text.replace(/\s+/g, "");
@@ -16,4 +19,10 @@ const joined = (text: string) => text.replace(/\s+/g, "");
 export function sameJobKey(company: string, title: string): string {
   const name = joined(bare(company).replace(LEGAL_FORM, "")) || joined(bare(company));
   return `${name} ${joined(bare(title))}`;
+}
+
+/** Whether two places are the same, or one isn't given. Only for places the same source wrote. */
+export function samePlace(one: string, other: string): boolean {
+  const [a, b] = [joined(bare(one)), joined(bare(other))];
+  return !a || !b || a === b;
 }

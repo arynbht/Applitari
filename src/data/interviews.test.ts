@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample, fillSent } from "@/sample/fill";
+import { insert, update } from "./db";
 import {
   addAsked,
   addInterview,
@@ -23,6 +24,16 @@ beforeEach(async () => {
 });
 const ready = async (id: string) => (await preparation(app.db, id))!;
 const time = { day: "2026-12-15", at: "09:00", minutes: 30, how: "phone" as const };
+
+test("something private a posting asks for is never prepared for", async () => {
+  await app.db.batch([
+    update("jobs", { posting: "Protected veteran status. Python." }, { id: "larkspur" }),
+    insert("asks", { id: "v", job_id: "larkspur", position: 90, text: "Protected veteran status", quote: "veteran" }),
+  ]);
+  expect((await ready("larkspur")).questions.map((q) => q.askId)).not.toContain("v");
+  const ref = { askId: "v", question: "What is your protected veteran status?" };
+  await expect(savePlan(app, ref, "I served")).rejects.toThrow("never kept");
+});
 
 test("there is nothing to prepare for a job that hasn't gone out", async () => {
   expect(await preparation(app.db, "tidewell")).toBeNull();

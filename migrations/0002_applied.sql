@@ -49,6 +49,10 @@ create table applications (
   check (instr(substr(status_url, 9, instr(substr(status_url, 9) || '/', '/')), '@') = 0)
 ) strict;
 
+-- The résumé as it went out, with the details on top of it. Those can change afterwards, and what was
+-- sent can't. One sent before this was kept has none.
+alter table resumes add column sent text check (sent is null or (json_valid(sent) and json_type(sent) = 'object'));
+
 -- Version 1 kept the day of a reply only in the history.
 insert into applications (job_id, state, resume_id, approved_at, sent_at, answered_at, heard_at)
 select a.job_id, a.state, a.resume_id, a.approved_at, a.sent_at, e.first, e.last

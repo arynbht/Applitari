@@ -31,7 +31,7 @@ test("a job that doesn't add up says why in its own words, and its company can b
   await page.getByRole("button", { name: "Hide Ferrowby Staffing" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Six new jobs");
   await page.getByRole("button", { name: "Companies and country" }).click();
-  await expect(page.getByLabel("Companies never to show")).toHaveValue("Ferrowby Staffing");
+  await expect(page.getByLabel("Companies never to show")).toHaveValue('"Ferrowby Staffing"');
 });
 
 test("a search can be added and removed with the keyboard, and what was left out can be read @phone", async ({

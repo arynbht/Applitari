@@ -17,14 +17,23 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
-#[tauri::command]
-fn db_all(db: State<'_, Db>, statement: Statement) -> Result<Vec<Map<String, Value>>, String> {
-    db.all(&statement)
+/// The person's data, or why it can't be opened. Every screen that asks for it gets to say so.
+struct Data(Result<Db, String>);
+
+impl Data {
+    fn open(&self) -> Result<&Db, String> {
+        self.0.as_ref().map_err(Clone::clone)
+    }
 }
 
 #[tauri::command]
-fn db_batch(db: State<'_, Db>, statements: Vec<Statement>) -> Result<(), String> {
-    db.batch(&statements)
+fn db_all(data: State<'_, Data>, statement: Statement) -> Result<Vec<Map<String, Value>>, String> {
+    data.open()?.all(&statement)
+}
+
+#[tauri::command]
+fn db_batch(data: State<'_, Data>, statements: Vec<Statement>) -> Result<(), String> {
+    data.open()?.batch(&statements)
 }
 
 #[tauri::command]
@@ -163,9 +172,10 @@ fn bridge_key(db: &Db) -> Result<String, String> {
     serde_json::from_str(text).map_err(|e| e.to_string())
 }
 
-fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let folder = app.path().app_data_dir()?;
-    std::fs::create_dir_all(&folder)?;
+fn open_data(app: &AppHandle) -> Result<Db, String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| format!("Your data folder couldn't be made: {e}"))?;
     let file = folder.join("applitari.db");
     // The app was called Vocatari, and kept everything under that name.
     db::bring_over(
@@ -174,15 +184,31 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             .join("vocatari.db"),
         &file,
     )?;
-    let db = Db::open(&file)?;
+    Db::open(&file)
+}
+
+fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    tray(app.handle())?;
+    let opened = open_data(app.handle()).and_then(|db| {
+        let key = bridge_key(&db)?;
+        Ok((db, key))
+    });
+    let (db, key) = match opened {
+        Ok(opened) => opened,
+        // Nothing can run without the data, but the window can still say what is wrong.
+        Err(problem) => {
+            app.manage(Data(Err(problem)));
+            return Ok(());
+        }
+    };
     let handle = app.handle().clone();
     let bridge = Bridge::new(
-        bridge_key(&db)?,
+        key,
         Box::new(move |message| {
             let _ = handle.emit("bridge", message);
         }),
     );
-    app.manage(db);
+    app.manage(Data(Ok(db)));
     app.manage(bridge.clone());
     tauri::async_runtime::spawn(async move {
         if let Err(error) = bridge.serve().await {
@@ -197,7 +223,6 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             tokio::time::sleep(Duration::from_secs(300)).await;
         }
     });
-    tray(app.handle())?;
     Ok(())
 }
 
@@ -207,9 +232,17 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_opener::init())
         .setup(start)
-        // Closing the window keeps the morning search running. Quit is in the tray.
+        // Closing the window keeps the morning search running. Quit is in the tray. Without the
+        // data there is nothing to keep running, and opening the app again tries once more.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window
+                    .try_state::<Data>()
+                    .is_none_or(|data| data.0.is_err())
+                {
+                    window.app_handle().exit(0);
+                    return;
+                }
                 api.prevent_close();
                 let _ = window.hide();
             }

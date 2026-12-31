@@ -1,5 +1,5 @@
 import type { Search } from "@/domain/posting";
-import { isAvoided } from "@/domain/rules";
+import { isAvoided, onlyNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
 import { skipped } from "./applications";
 import { newId, update, type Db, type Param, type Statement } from "./db";
@@ -65,7 +65,7 @@ export async function removeSearch({ db }: Native, id: string): Promise<void> {
 
 /** What holds for every search. */
 export interface EverySearch {
-  /** Companies never to show. */
+  /** Companies never to show. One in quotes is that exact name. */
   neverShow: string[];
   /** The two-letter code of the country the person works from, or empty. */
   country: string;
@@ -104,8 +104,9 @@ export async function saveEverySearch(native: Native, { neverShow, country }: Ev
   ]);
 }
 
-/** Never shows this company again, in any search. */
+/** Never shows this company again, in any search. Others with the name inside theirs still show. */
 export async function hideCompany(native: Native, company: string): Promise<void> {
   const every = await everySearch(native.db);
-  await saveEverySearch(native, { ...every, neverShow: [...every.neverShow.filter((c) => c !== company), company] });
+  const name = onlyNamed(company);
+  await saveEverySearch(native, { ...every, neverShow: [...every.neverShow.filter((c) => c !== name), name] });
 }

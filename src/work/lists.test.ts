@@ -96,6 +96,16 @@ describe("what a list is asked", () => {
 describe("a list that refuses", () => {
   beforeEach(() => search("Web", ["web", "frontend"]));
 
+  test("one title doesn't hold up the others, now or the next morning", async () => {
+    await search("Odd", ["odd", "nurse"]);
+    reply = (question) => (question.kind === "search" && question.words === "odd" ? { status: 500, body: "" } : jobs());
+    expect((await look()).problem).toMatch("error (500)");
+    expect(words()).toEqual(["web", "odd", "frontend", "nurse"]);
+    later(0.1);
+    await look();
+    expect(words().slice(4)).toEqual(["odd"]);
+  });
+
   test("because it had enough is left alone for an hour, and I'm told", async () => {
     reply = () => ({ status: 429, body: "" });
     const { problem, reached } = await look();

@@ -45,3 +45,6 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 `#/resume/<id>` of a job applied to outside the app still offers "Make the résumé", then refuses. · seen on Applied
 - 2026-12-31 [tool] `scripts/shots.mjs` reads its folder from a variable named after another project. · seen on Applied
 - 2026-12-31 An interview that is coming up doesn't show on Today. Where it goes has to be decided. · seen on interview practice
+- 2026-12-31 The address check behind "Open the posting" looks at the first host only, not at where it redirects. It returns a title and nothing else. · seen on the review
+- 2026-12-31 Taking a company off "never to show" doesn't bring back the jobs that were skipped for it. · seen on the review
+- 2026-12-31 An application sent before résumés were kept as sent still shows today's details on top of its résumé. · seen on the review

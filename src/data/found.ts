@@ -3,11 +3,12 @@ import { doubtsOf } from "@/domain/doubts";
 import type { ListKind } from "@/domain/lists";
 import type { ListedPosting, Posting, Search } from "@/domain/posting";
 import { fitsAny, isAvoided } from "@/domain/rules";
-import { sameJobKey } from "@/domain/same-job";
+import { sameJobKey, samePlace } from "@/domain/same-job";
 import type { Native } from "@/native/native";
 import type { Board } from "./boards";
 import { insert, newId, update, type Db, type Statement } from "./db";
 import { doubtRows } from "./doubts";
+import { asked } from "./list-questions";
 import { noted, type Looked } from "./looks";
 import { everySearch, savedSearches } from "./searches";
 
@@ -15,6 +16,8 @@ import { everySearch, savedSearches } from "./searches";
 const LONGEST_POSTING = 60_000;
 /** A source can drop a job for a day by mistake, so a shorter absence doesn't count. */
 const AWAY_DAYS = 3;
+/** A role that opens again this long after an application is a new chance, not the same job. */
+const SAME_FOR_DAYS = 180;
 
 export interface Found {
   added: number;
@@ -28,9 +31,10 @@ interface SavedJob {
   boardId: string | null;
   company: string;
   title: string;
+  place: string;
   state: string | null;
   read: number;
-  sent: number;
+  sentAt: string | null;
   skipped: number;
   remote: number;
   closedAt: string | null;
@@ -42,8 +46,8 @@ interface SavedJob {
 
 const savedJobs = (db: Db): Promise<SavedJob[]> =>
   db.all<SavedJob>(
-    `select j.id, j.source_id as sourceId, j.public_list as publicList, j.board_id as boardId, j.company, j.title,
-      a.state, j.read_at is not null as read, a.sent_at is not null as sent, j.skipped_at is not null as skipped,
+    `select j.id, j.source_id as sourceId, j.public_list as publicList, j.board_id as boardId, j.company, j.title, j.place,
+      a.state, j.read_at is not null as read, a.sent_at as sentAt, j.skipped_at is not null as skipped,
       j.remote, j.closed_at as closedAt, j.left_at as leftAt, j.first_posted_at as firstPostedAt,
       j.updated_at as updatedAt, j.closes_at as closesAt
     from jobs j left join applications a on a.job_id = j.id`,
@@ -106,7 +110,7 @@ const reopened = (job: SavedJob, at: Date): { statements: Statement[]; again: bo
 
 /** A job this app already has, still listed. One that was put up again is new once more. */
 function knownJob(job: SavedJob, posting: Posting, at: Date): { statements: Statement[]; outcome: "new" | "seen" } {
-  if (job.sent) return { statements: [], outcome: "seen" };
+  if (job.sentAt) return { statements: [], outcome: "seen" };
   const back = job.closedAt ? reopened(job, at) : { statements: [], again: false };
   return {
     statements: [...back.statements, ...refreshed(job, posting)],
@@ -121,12 +125,17 @@ const once = <P extends Posting>(postings: P[]): P[] => [...new Map(postings.map
  * posting is only replaced while nothing was read from it. One the person said yes to stays put.
  */
 function onTheirOwnPage(job: SavedJob, board: Board, posting: Posting, at: Date): Statement[] {
-  if (job.state !== null && job.state !== "ready") return [];
+  // One the person pasted keeps what they pasted.
+  if (!job.publicList || (job.state !== null && job.state !== "ready")) return [];
   const moved = {
     public_list: null,
     board_id: board.id,
     source_id: posting.sourceId,
     url: posting.url,
+    title: posting.title,
+    place: posting.place,
+    remote: posting.remote,
+    ...((posting.payMin ?? posting.payMax) === null ? {} : { pay_min: posting.payMin, pay_max: posting.payMax }),
     first_posted_at: posting.firstPostedAt,
     // The list's own dates don't hold for the company's page.
     updated_at: posting.updatedAt ?? null,
@@ -145,6 +154,10 @@ function onTheirOwnPage(job: SavedJob, board: Board, posting: Posting, at: Date)
   ];
 }
 
+/** Whether a job already here stands for the same one found elsewhere. The company's own page decides. */
+const standsFor = (job: SavedJob, at: Date): boolean =>
+  job.sentAt ? daysSince(job.sentAt, at) < SAME_FOR_DAYS : !job.closedAt || job.boardId !== null;
+
 interface Sorted {
   statements: Statement[];
   looked: Looked[];
@@ -154,7 +167,9 @@ interface Sorted {
 function sortBoard(board: Board, postings: Posting[], saved: SavedJob[], searches: Search[], at: Date): Sorted {
   const own = new Map(saved.filter((job) => job.boardId === board.id).map((job) => [job.sourceId, job]));
   const elsewhere = new Map(
-    saved.filter((job) => job.publicList && !job.closedAt).map((job) => [sameJobKey(job.company, job.title), job]),
+    saved
+      .filter((job) => job.boardId !== board.id && standsFor(job, at))
+      .map((job) => [sameJobKey(job.company, job.title), job]),
   );
   const sorted: Sorted = { statements: [], looked: [], added: 0 };
   const note = (posting: Posting, outcome: Looked["outcome"], jobId: string | null, statements: Statement[] = []) => {
@@ -202,7 +217,7 @@ export async function saveFound(native: Native, board: Board, listed: Posting[])
   const never = isAvoided(board.company, neverShow);
   const stillThere = new Set(never ? [] : postings.map((p) => p.sourceId));
   const gone = saved.filter(
-    (job) => job.boardId === board.id && !job.sent && !job.closedAt && !stillThere.has(job.sourceId ?? ""),
+    (job) => job.boardId === board.id && !job.sentAt && !job.closedAt && !stillThere.has(job.sourceId ?? ""),
   );
   const { statements, looked, added } = never
     ? {
@@ -230,9 +245,6 @@ const neverShown = (key: string, company: string, { title, place, url }: Posting
   jobId: null,
 });
 
-/** Whether a job already here stands for the same one on a list. The company's own page decides. */
-const standsFor = (job: SavedJob) => !job.closedAt || job.sent === 1 || job.boardId !== null;
-
 /**
  * Keeps what a public list answered to one question. The answer is a slice of the list, so a job
  * that isn't in it has not closed.
@@ -249,7 +261,9 @@ export async function saveListed(
   const searches = await savedSearches(db);
   const { neverShow } = await everySearch(db);
   const known = new Map(saved.filter((job) => job.publicList === list).map((job) => [job.sourceId, job]));
-  const twins = new Map(saved.filter(standsFor).map((job) => [sameJobKey(job.company, job.title), job.id]));
+  const here = saved
+    .filter((job) => standsFor(job, at))
+    .map(({ id, publicList, place, company, title }) => ({ id, publicList, place, key: sameJobKey(company, title) }));
   const seenAt = at.toISOString();
   let added = 0;
 
@@ -268,10 +282,13 @@ export async function saveListed(
       };
     }
     if (!fitsAny(posting, searches)) return { statements: [], outcome: "no_fit", jobId: null };
-    const twin = twins.get(key);
-    if (twin) return { statements: [], outcome: "same", jobId: twin };
+    // One list writes its places one way, so there two places are two jobs.
+    const twin = here.find(
+      (job) => job.key === key && (job.publicList !== list || samePlace(job.place, posting.place)),
+    );
+    if (twin) return { statements: [], outcome: "same", jobId: twin.id };
     const id = newId();
-    twins.set(key, id);
+    here.push({ id, key, publicList: list, place: posting.place });
     added += 1;
     const statements = newJob(id, posting.company, posting, { public_list: list, seen_at: seenAt }, at);
     return { statements, outcome: "new", jobId: id };
@@ -290,38 +307,9 @@ export async function saveListed(
   await db.batch([
     ...sorted.flatMap(({ statements }) => statements),
     ...(await noted(native, { source: list, asked: [question] }, looked)),
-    {
-      sql: `insert into list_questions (list, question, asked_at) values (?, ?, ?)
-        on conflict (list, question) do update set asked_at = excluded.asked_at`,
-      params: [list, question.toLowerCase(), seenAt],
-    },
+    asked(list, question, at),
   ]);
   return { added, closed: 0 };
-}
-
-/** The questions put to a list before, and when. */
-export async function askedBefore(db: Db, list: ListKind): Promise<Map<string, string>> {
-  const rows = await db.all<{ question: string; at: string }>(
-    "select question, asked_at as at from list_questions where list = ?",
-    [list],
-  );
-  return new Map(rows.map(({ question, at }) => [question, at]));
-}
-
-/** Open jobs from a list that it hasn't named since `since`, the longest unseen first. */
-export const notSeenSince = (db: Db, list: ListKind, since: Date, most: number) =>
-  db.all<{ id: string; url: string }>(
-    `select j.id, j.url from jobs j left join applications a on a.job_id = j.id
-    where j.public_list = ? and j.closed_at is null and j.skipped_at is null and a.sent_at is null
-      and coalesce(j.seen_at, '') < ?
-    order by j.seen_at, j.id limit ?`,
-    [list, since.toISOString(), most],
-  );
-
-/** Notes that a list still has a job, or that it has closed there. */
-export function saveStillOpen({ db, now }: Native, jobId: string, open: boolean): Promise<void> {
-  const at = now().toISOString();
-  return db.batch([update("jobs", open ? { seen_at: at } : { closed_at: at, left_at: at }, { id: jobId })]);
 }
 
 /** Closes what is past its closing date, and lets go of what earlier looks noted a week ago. */

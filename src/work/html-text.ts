@@ -67,7 +67,7 @@ export const tidyLines = (text: string): string =>
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-const UNSEEN = /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi;
+const UNSEEN = /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi;
 const TAG = /<(\/?)([a-z][a-z0-9-]*)(?:"[^"<]*"|'[^'<]*'|[^'"<>])*>/gi;
 const OWN_LINE = new Set(
   "address article aside blockquote br dd div dl dt footer h1 h2 h3 h4 h5 h6 header hr li ol p pre section table tr ul".split(

@@ -77,6 +77,8 @@ test("a company never to show is matched on whole words", () => {
   expect(isAvoided("Tidewell Labs", ["Tide"])).toBe(false);
   expect(isAvoided("acme (us)", ["Acme (US)"])).toBe(true);
   expect(isAvoided("Tidewell Labs", [""])).toBe(false);
+  expect(isAvoided("tidewell", ['"Tidewell"'])).toBe(true);
+  expect(isAvoided("Tidewell Labs", ["“Tidewell”"])).toBe(false);
 });
 
 test("my skills are counted where a posting names them", () => {

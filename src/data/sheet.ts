@@ -1,15 +1,22 @@
 import type { SentState } from "@/domain/applied";
 import { dayOf, longDay } from "@/domain/days";
 import { readPay } from "@/domain/pay";
+import { sameJobKey } from "@/domain/same-job";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db } from "./db";
 import { webAddress } from "./jobs";
-import { momentOn, nothingHeard, recordReply } from "./sent";
+import { heardOn, momentOn, nothingHeard, recordReply, type SentJob } from "./sent";
 
 const LONGEST_POSTING = 60_000;
 
-const A_PASSWORD =
-  /\b(?:pass ?(?:word|code|phrase)|passwd|pwd|pin)\b\s*(?:is\b(?! (?:in|with|kept|saved|not)\b)|[:=])\s*\S/i;
+const A_PASSWORD = new RegExp(
+  String.raw`\b(?:pass ?(?:word|code|phrase)|passwd|pwd|pw|pin)\b` +
+    // "Password: hunter2", but not "password is in my manager" or "PIN - kept at home".
+    String.raw`(?:\s*(?:is\b|[:=]|[-–—]\s)(?!\s*(?:in|with|kept|saved|not)\b)\s*\S` +
+    // "Password hunter2": a word with letters and digits in it.
+    String.raw`|\s+(?=\S*\d)(?=\S*[a-z])\S+)`,
+  "i",
+);
 
 /** There is no place for a password, so words that hold one are refused. */
 function noPassword(words: string): string {
@@ -81,6 +88,7 @@ export async function changeJob({ db }: Native, jobId: string, words: Partial<Jo
         place: place?.trim(),
         pay_min: read?.min,
         pay_max: read?.max,
+        pay_said: read?.said,
         url: url === undefined ? undefined : siteAddress(url),
       },
       { id: jobId },
@@ -91,6 +99,14 @@ export async function changeJob({ db }: Native, jobId: string, words: Partial<Jo
 /** What the person says the status is. "Sent" takes back an answer written down by mistake. */
 export function setStatus(native: Native, jobId: string, state: SentState): Promise<void> {
   return state === "sent" ? nothingHeard(native, jobId) : recordReply(native, jobId, state);
+}
+
+/** The day they were last heard from. Without one there was no answer, which can't be so after an interview. */
+export async function setHeardOn(native: Native, { jobId, state }: Pick<SentJob, "jobId" | "state">, day: string) {
+  if (day) return heardOn(native, jobId, day);
+  if (state !== "sent" && state !== "heard")
+    throw new Error("Choose the day. To take back what they said, change the status.");
+  return nothingHeard(native, jobId);
 }
 
 function pastDay(day: string, now: Date): string {
@@ -120,14 +136,25 @@ export interface SentYourself extends JobWords {
 const MADE_HERE = "Its résumé was made here. Approve it on Today, then press “I sent it” there.";
 const ALREADY: Partial<Record<string, string>> = { ready: MADE_HERE, approved: MADE_HERE, filled: MADE_HERE };
 
-/** A job already here at this address, and how far its application has got. */
-async function jobAt(db: Db, url: string) {
-  if (!url) return null;
-  const [job] = await db.all<{ id: string; state: string | null }>(
-    "select j.id, a.state from jobs j left join applications a on a.job_id = j.id where j.url = ? limit 1",
-    [url],
+/**
+ * The same job, if it is already here, and how far its application has got. A company can list every
+ * job at one address, so the name has to agree unless a source gave that one its own. One that went out before counts only at this address:
+ * a role can open again.
+ */
+async function alreadyHere(db: Db, { company, title, url }: Pick<JobWords, "company" | "title" | "url">) {
+  type Here = { id: string; company: string; title: string; url: string; listed: number; state: string | null };
+  const jobs = await db.all<Here>(
+    `select j.id, j.company, j.title, j.url, j.source_id is not null as listed, a.state from jobs j left join applications a on a.job_id = j.id
+    where j.url = ? or (a.sent_at is null and j.closed_at is null)`,
+    [url || null],
   );
-  return job ?? null;
+  const same = jobs.filter((job) => sameJobKey(job.company, job.title) === sameJobKey(company, title));
+  const atThisAddress = jobs.filter((job) => url && job.url === url);
+  return (
+    atThisAddress.find((job) => job.listed) ??
+    atThisAddress.find((job) => same.includes(job)) ??
+    same.find((job) => job.state === null || ALREADY[job.state])
+  );
 }
 
 /**
@@ -141,12 +168,12 @@ export async function addSentYourself({ db, now }: Native, typed: SentYourself):
   if (posting.length > LONGEST_POSTING) throw new Error("That is too long for a posting. Paste only the posting.");
   const at = pastDay(typed.sentOn, now());
   const [url, pay] = [siteAddress(typed.url), readPay(typed.pay)];
-  const known = await jobAt(db, url);
+  const known = await alreadyHere(db, { company, title, url });
   if (known?.state) throw new Error(ALREADY[known.state] ?? "That one is already in your list.");
   const id = known?.id ?? newId();
   await db.batch([
     ...(known
-      ? []
+      ? [{ sql: "update jobs set posting = ? where id = ? and posting = ''", params: [posting, id] }]
       : [
           insert("jobs", {
             id,
@@ -157,6 +184,7 @@ export async function addSentYourself({ db, now }: Native, typed: SentYourself):
             place: typed.place.trim(),
             pay_min: pay.min,
             pay_max: pay.max,
+            pay_said: pay.said,
             found_at: now().toISOString(),
           }),
         ]),

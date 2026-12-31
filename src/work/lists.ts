@@ -1,4 +1,5 @@
-import { askedBefore, notSeenSince, saveListed, saveStillOpen, type Found } from "@/data/found";
+import { saveListed, type Found } from "@/data/found";
+import { askedBefore, noteAsked, notSeenSince, saveStillOpen } from "@/data/list-questions";
 import { noted, waitingUntil } from "@/data/looks";
 import { everySearch, savedSearches } from "@/data/searches";
 import { LISTS, type ListKind } from "@/domain/lists";
@@ -51,11 +52,13 @@ function titlesToAsk(searches: Search[]): string[] {
   return inTurn.filter((_, i) => same.indexOf(same[i]!) === i);
 }
 
+const anHourBefore = (at: Date) => new Date(at.getTime() - HOUR_MS);
+
 /** Those not asked within the hour, the longest ago first. */
 async function questionsFor({ db, now }: Native, list: ListKind): Promise<string[]> {
   const asked = await askedBefore(db, list);
   const last = (title: string) => asked.get(title.toLowerCase()) ?? "";
-  const anHourAgo = new Date(now().getTime() - HOUR_MS).toISOString();
+  const anHourAgo = anHourBefore(now()).toISOString();
   return titlesToAsk(await savedSearches(db))
     .filter((title) => last(title) <= anHourAgo)
     .sort((a, b) => last(a).localeCompare(last(b)))
@@ -84,13 +87,26 @@ async function lookAt(native: Native, list: ListKind): Promise<ListLook> {
     return said;
   };
 
+  const failed = async (error: unknown) => {
+    done.problem = error instanceof Error ? error.message : String(error);
+    const waitUntil = error instanceof Refused ? error.waitUntil : undefined;
+    await db.batch(await noted(native, { source: list, asked: [], problem: done.problem, waitUntil }));
+  };
+
   try {
     for (const words of questions) {
+      // Written down first, as long enough ago to ask again. One that fails goes behind the others.
+      await noteAsked(db, list, words, anHourBefore(now()));
       const { status, body } = await ask({ kind: "search", words, country });
-      if (status !== 200) throw refusal(list, status, now());
-      done.added += (await saveListed(native, list, words, READERS[list].read(body, now()))).added;
+      if (status === 429) throw refusal(list, status, now());
+      try {
+        if (status !== 200) throw refusal(list, status, now());
+        done.added += (await saveListed(native, list, words, READERS[list].read(body, now()))).added;
+      } catch (error) {
+        await failed(error);
+      }
     }
-    for (const { id, url } of await notSeenSince(db, list, from, MOST_LOOKED_UP)) {
+    for (const { id, url } of await notSeenSince(db, list, anHourBefore(from), MOST_LOOKED_UP)) {
       const names = READERS[list].names(url);
       if (!names) continue;
       const { status } = await ask({ kind: "job", ...names });
@@ -100,9 +116,7 @@ async function lookAt(native: Native, list: ListKind): Promise<ListLook> {
       done.closed += Number(closed);
     }
   } catch (error) {
-    done.problem = error instanceof Error ? error.message : String(error);
-    const waitUntil = error instanceof Refused ? error.waitUntil : undefined;
-    await db.batch(await noted(native, { source: list, asked: [], problem: done.problem, waitUntil }));
+    await failed(error);
   }
   return done;
 }

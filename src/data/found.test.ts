@@ -5,10 +5,12 @@ import { skip } from "./applications";
 import { addBoard, type Board } from "./boards";
 import { insert, update, type Param } from "./db";
 import { noteDoubts } from "./doubts";
-import { clearOut, notSeenSince, saveFound, saveListed, saveStillOpen } from "./found";
+import { clearOut, saveFound, saveListed } from "./found";
+import { notSeenSince, saveStillOpen } from "./list-questions";
 import { listJobs } from "./jobs";
 import { latestLook } from "./looks";
 import { hideCompany, saveSearch } from "./searches";
+import { addSentYourself } from "./sheet";
 
 let app: FakeNative;
 let board: Board;
@@ -118,6 +120,32 @@ describe("the same job in two places", () => {
     ]);
     await onList(listed("c", "Tidewell Inc", { title: "Web engineer" }));
     expect(await listJobs(app.db)).toHaveLength(1);
+  });
+
+  test("takes its title, place and pay from their page too", async () => {
+    await onList(listed("c", "Tidewell", { title: "Web engineer", payMin: 90_000, payMax: 90_000 }));
+    await onBoard(posting("a", { title: "Web Engineer", place: "Boston" }));
+    const row = () => one("select title, place, remote, pay_min as pay from jobs");
+    expect(await row()).toEqual({ title: "Web Engineer", place: "Boston", remote: 0, pay: 90_000 });
+  });
+
+  test("isn't one job when a list has it in two places", async () => {
+    const at = (id: string, place: string) => listed(id, "Harbor", { title: "Web support", place });
+    await onList(
+      at("de", "Remote in Germany"),
+      at("us", "Remote in the United States"),
+      at("us2", "remote in the United States"),
+    );
+    expect(await listJobs(app.db)).toHaveLength(2);
+  });
+
+  test("isn't offered again after I applied outside the app, until half a year later", async () => {
+    const mine = { company: "Tidewell", title: "Web engineer", place: "", pay: "", url: "", posting: "" };
+    await addSentYourself(app, { ...mine, sentOn: "2026-12-01" });
+    expect(await onBoard(posting("a", { title: "Web engineer" }))).toMatchObject({ added: 0 });
+    expect(await onList(listed("c", "Tidewell", { title: "Web engineer" }))).toMatchObject({ added: 0 });
+    later(200);
+    expect(await onList(listed("c", "Tidewell", { title: "Web engineer" }))).toMatchObject({ added: 1 });
   });
 
   test("keeps the words that were read when it moves, and stays put once I said yes", async () => {

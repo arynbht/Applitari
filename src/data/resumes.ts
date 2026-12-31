@@ -83,9 +83,13 @@ async function skillsByFact(db: Db): Promise<Map<string, string[]>> {
   return byFact;
 }
 
+/** A job's résumé: as it went out once it did, and until then as it stands now. */
 export async function resumeFor(db: Db, jobId: string): Promise<Resume | null> {
-  const [made] = await db.all<{ id: string }>("select id from resumes where job_id = ?", [jobId]);
+  const [made] = await db.all<{ id: string; sent: string | null }>("select id, sent from resumes where job_id = ?", [
+    jobId,
+  ]);
   if (!made) return null;
+  if (made.sent) return JSON.parse(made.sent) as Resume;
   const places = await placesWithLines(db, made.id);
   const skills = await skillsByFact(db);
   const named = places.flatMap((p) => p.lines).flatMap((l) => skills.get(l.factId) ?? []);

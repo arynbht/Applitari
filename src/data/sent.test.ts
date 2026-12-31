@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { approve, markSent } from "./applications";
+import { resumeFor } from "./resumes";
 import { noteFollowUp, recordReply, sentJobs, whatWorks } from "./sent";
 
 let app: FakeNative;
@@ -30,6 +31,15 @@ describe("what went out", () => {
       expect.objectContaining({ jobId: "palmetto", company: "Palmetto Transit", state: "sent", days: 2, quiet: false }),
       expect.objectContaining({ jobId: "tidewell", title: "Backend engineer", state: "sent", days: 12, quiet: true }),
     ]);
+  });
+
+  test("keeps the résumé as it went out, whatever I change about myself later", async () => {
+    await send("tidewell", 2);
+    const before = await resumeFor(app.db, "tidewell");
+    await app.db.batch([{ sql: "update person set email = 'new@example.com'" }]);
+    await app.db.batch([{ sql: "update places set role = 'Chief of everything'" }]);
+    expect(await resumeFor(app.db, "tidewell")).toEqual(before);
+    expect((await resumeFor(app.db, "palmetto"))!.person.email).toBe("new@example.com");
   });
 
   test.each([

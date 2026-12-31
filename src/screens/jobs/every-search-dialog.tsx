@@ -55,7 +55,7 @@ function Fields({ every, onClose }: { every: EverySearch; onClose: () => void })
         name="neverShow"
         rows={4}
         defaultValue={every.neverShow.join("\n")}
-        hint="One on each line. Their open jobs are skipped, and a yes that hasn’t gone out is taken back."
+        hint="One on each line. “Apple” in quotes leaves out Apple alone, and without them every name with Apple in it. Their open jobs are skipped, and a yes that hasn’t gone out is taken back."
       />
       <SelectField
         label="The country you work from"

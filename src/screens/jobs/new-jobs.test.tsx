@@ -167,7 +167,7 @@ describe("jobs that don't add up", () => {
     const user = show();
     await user.click(await screen.findByRole("button", { name: "Hide Ferrowby Staffing" }));
     expect(await screen.findByText(/^Ferrowby Staffing won’t be shown again/)).toBeTruthy();
-    expect((await everySearch(native.db)).neverShow).toEqual(["Ferrowby Staffing"]);
+    expect((await everySearch(native.db)).neverShow).toEqual(['"Ferrowby Staffing"']);
     await waitFor(() => expect(headline()).toMatch(/^Six new jobs/));
   });
 

@@ -36,8 +36,17 @@ export function fits(posting: Judged, search: Search): boolean {
 export const fitsAny = (posting: Judged, searches: Search[]): boolean =>
   searches.some((search) => fits(posting, search));
 
+const QUOTED = /^["“](.+)["”]$/;
+
+/** A name in quotes stands for that company alone, and not for others whose names have it too. */
+export const onlyNamed = (company: string): string => `"${company.trim()}"`;
+
 /** Whether the company is one the person said never to show. */
-export const isAvoided = (company: string, neverShow: string[]): boolean => saysOneOf(company, neverShow);
+export const isAvoided = (company: string, neverShow: string[]): boolean =>
+  written(neverShow).some((name) => {
+    const only = QUOTED.exec(name.trim())?.[1];
+    return only ? only.trim().toLowerCase() === company.trim().toLowerCase() : says(company, name);
+  });
 
 /** How many of the person's own skills a posting names: a guess at the fit before anyone reads it. */
 export const skillsNamed = (text: string, skills: string[]): number =>

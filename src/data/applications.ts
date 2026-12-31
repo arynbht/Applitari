@@ -1,5 +1,6 @@
 import type { BoardKind, Native } from "@/native/native";
 import { update, type Db, type Statement } from "./db";
+import { resumeFor } from "./resumes";
 
 export interface Answer {
   key: string;
@@ -62,8 +63,12 @@ export function markFilled({ db }: Native, jobId: string): Promise<void> {
 }
 
 /** The person says it went out, or the extension saw them press the form's own button. */
-export function markSent({ db, now }: Native, jobId: string): Promise<void> {
-  return db.batch([update("applications", { state: "sent", sent_at: now().toISOString() }, { job_id: jobId })]);
+export async function markSent({ db, now }: Native, jobId: string): Promise<void> {
+  const resume = await resumeFor(db, jobId);
+  await db.batch([
+    update("applications", { state: "sent", sent_at: now().toISOString() }, { job_id: jobId }),
+    ...(resume ? [update("resumes", { sent: JSON.stringify(resume) }, { job_id: jobId })] : []),
+  ]);
 }
 
 /** Skipping takes back a yes that hasn't gone out, so nothing fills in the form of a skipped job. */

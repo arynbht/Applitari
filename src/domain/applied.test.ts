@@ -81,6 +81,7 @@ describe("how it's going says only what the numbers support", () => {
     asks,
     waited: 5,
     answeredOn: state === "sent" ? null : "2026-12-01",
+    interviews: [],
   });
   const rest = [one("sent", 1), one("rejected", 1), one("sent", 0), one("sent", 1)];
 
@@ -91,6 +92,11 @@ describe("how it's going says only what the numbers support", () => {
   test("nothing when one without an interview has as much proven", () => {
     expect(whatGotInterviews([one("interview", 3), one("sent", 3), ...rest])).toBeNull();
     expect(whatGotInterviews([one("interview", 3), one("offer", 1), ...rest])).toBeNull();
+  });
+
+  test("one that said no after an interview wanted to talk too", () => {
+    const saidNo = { ...one("rejected", 1), interviews: ["one"] };
+    expect(whatGotInterviews([one("interview", 4), one("interview", 4), saidNo, ...rest])).toBeNull();
   });
 
   test("nothing when nobody wants to talk, or everybody does", () => {
@@ -129,10 +135,10 @@ test("answers are named by what they are about", () => {
 
 test("pay is read the ways people write it", () => {
   for (const typed of ["$110k to $130k", "110,000 - 130,000", "110 to 130k", "130k, 110k"]) {
-    expect(readPay(typed), typed).toEqual({ min: 110_000, max: 130_000 });
+    expect(readPay(typed), typed).toEqual({ min: 110_000, max: 130_000, said: "" });
   }
-  expect(readPay(" ")).toEqual({ min: null, max: null });
-  expect(readPay("120k")).toEqual({ min: 120_000, max: 120_000 });
+  expect(readPay(" ")).toEqual({ min: null, max: null, said: "" });
+  expect(readPay("120k")).toEqual({ min: 120_000, max: 120_000, said: "" });
   for (const typed of ["a lot", "1 2 3"]) expect(() => readPay(typed)).toThrow("Write the pay like");
 });
 
@@ -152,6 +158,11 @@ describe("a download", () => {
     "never runs %j as a formula",
     (text) => expect(cellOf(text)).toBe(`'${text}`),
   );
+
+  test("nor one in the middle, where cells are split at semicolons or tabs", () => {
+    expect(cellOf("Dev;=1+1")).toBe("Dev;'=1+1");
+    expect(cellOf("Dev\t@SUM(A1)")).toBe("Dev\t'@SUM(A1)");
+  });
 
   test("leaves ordinary words alone", () => {
     for (const text of ["$110k to $130k", "a=b", "2026-12-09", "Café"]) expect(cellOf(text)).toBe(text);

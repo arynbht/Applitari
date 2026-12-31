@@ -8,6 +8,8 @@ import { insert, newId, update, type Db, type Statement } from "./db";
 import { allPlaces } from "./facts";
 import { recordReply } from "./sent";
 
+const NEVER_KEPT = "One of those is about you, not the work, such as age, health or family. Those are never kept.";
+
 export interface ExpectedQuestion {
   askId: string;
   ask: string;
@@ -42,7 +44,9 @@ export async function expectedQuestions(db: Db, jobId: string): Promise<Expected
     where k.job_id = ? order by k.position`,
     [jobId],
   );
-  return rows.map(({ notes, factIds, saidAt, ...row }) => {
+  // A posting can ask for something private, such as a veteran's status. That is never prepared for.
+  const about = rows.filter((row) => !isPrivateToAsk(row.ask));
+  return about.map(({ notes, factIds, saidAt, ...row }) => {
     const noteFacts = JSON.parse(factIds) as string[];
     // Notes about one fact say nothing about another that answers the ask now.
     const fits = row.factId === null || noteFacts[0] === row.factId;
@@ -182,6 +186,7 @@ export type QuestionRef = { askId: string; question: string } | { id: string };
 /** Keeps something for a question. One from a posting has no row until there is something to keep. */
 async function keepFor(native: Native, ref: QuestionRef, kept: { plan?: string; said_at?: string }): Promise<void> {
   if ("id" in ref) return native.db.batch([update("interview_questions", kept, { id: ref.id })]);
+  if (isPrivateToAsk(ref.question)) throw new Error(NEVER_KEPT);
   const row = {
     sql: `insert into interview_questions (id, job_id, kind, ask_id, question, written_by, created_at)
       select ?, job_id, 'expected', id, ?, 'app', ? from asks where id = ?
@@ -231,8 +236,7 @@ export async function addToAsk(native: Native, jobId: string, typed: string): Pr
 /** Writes down what an interview really asked, one question on each line. */
 export async function addAsked(native: Native, jobId: string, interviewId: string, typed: string): Promise<void> {
   const questions = checkedQuestions(typed);
-  if (questions.some(isPrivateToAsk))
-    throw new Error("One of those is about you, not the work, such as age, health or family. Those are never kept.");
+  if (questions.some(isPrivateToAsk)) throw new Error(NEVER_KEPT);
   await keepQuestions(
     native,
     questions.map((question) => ({ job_id: jobId, interview_id: interviewId, kind: "asked", question })),

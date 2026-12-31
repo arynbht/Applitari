@@ -18,6 +18,8 @@ interface SentRow {
   place: string;
   payMin: number | null;
   payMax: number | null;
+  /** Pay in the posting's own terms, when it isn't dollars a year. */
+  paySaid: string;
   url: string;
   state: SentState;
   /** 1 when the person sent it themselves, outside the app. */
@@ -89,7 +91,8 @@ function withDays({ sentAt, answeredAt, heardAt, letGoAt, followedUpAt, ...job }
 /** Applications that went out, the latest first. */
 export async function sentJobs(db: Db, now: Date): Promise<SentJob[]> {
   const rows = await db.all<SentRow & Moments>(
-    `select j.id as jobId, j.company, j.title, j.place, j.pay_min as payMin, j.pay_max as payMax, j.url,
+    `select j.id as jobId, j.company, j.title, j.place, j.pay_min as payMin, j.pay_max as payMax,
+      j.pay_said as paySaid, j.url,
       j.closed_at is not null as closed, a.state, a.outside, a.sent_at as sentAt, a.answered_at as answeredAt,
       a.heard_at as heardAt, a.let_go_at as letGoAt, a.next_step as nextWritten, a.sign_in_url as signInUrl,
       a.sign_in_as as signInAs, a.status_url as statusUrl, a.contact, a.notes,
@@ -164,14 +167,17 @@ export async function recordReply(
   ]);
 }
 
-/** Puts right the day they were last heard from. An application with no answer yet becomes heard back. */
+/**
+ * Puts right the day they were last heard from. When they answered only once, that is the day they
+ * answered too. An application with no answer yet becomes heard back.
+ */
 export async function heardOn(native: Native, jobId: string, day: string): Promise<void> {
   await checkHeardOn(native, jobId, day);
   const at = momentOn(day, native.now());
   await native.db.batch([
     {
       sql: `update applications set state = iif(state = 'sent', 'heard', state), let_go_at = null,
-        answered_at = min(coalesce(answered_at, ?), ?), heard_at = ? where job_id = ?`,
+        answered_at = iif(answered_at is heard_at, ?, min(answered_at, ?)), heard_at = ? where job_id = ?`,
       params: [at, at, at, jobId],
     },
   ]);

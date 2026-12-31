@@ -3,6 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample, fillSent } from "@/sample/fill";
 import { sheetRows, sorted, type ColumnId } from "@/domain/sheet";
 import { clockOf } from "@/domain/days";
+import { insert } from "./db";
 import { exportAll } from "./settings";
 import { approve } from "./applications";
 import { heardOn, letGo, noteFollowUp, recordReply, sentJobs } from "./sent";
@@ -14,6 +15,7 @@ import {
   hideColumns,
   keep,
   keepPosting,
+  setHeardOn,
   setSentOn,
   setStatus,
   takenDown,
@@ -48,18 +50,29 @@ describe("what I keep beside an application", () => {
     });
   });
 
-  test.each(["Password: hunter2", "my pwd=abc", "the PIN is 1234", "passcode: 99"])(
-    "never holds a password: %s",
-    async (words) => {
-      for (const field of ["notes", "contact", "signInAs", "next"] as const) {
-        await expect(keep(app, "penrose", { [field]: words })).rejects.toThrow(/Passwords are never kept/);
-      }
-    },
-  );
+  test.each([
+    "Password: hunter2",
+    "my pwd=abc",
+    "the PIN is 1234",
+    "passcode: 99",
+    "password hunter2",
+    "Password - hunter",
+    "pw: hunter2",
+  ])("never holds a password: %s", async (words) => {
+    for (const field of ["notes", "contact", "signInAs", "next"] as const) {
+      await expect(keep(app, "penrose", { [field]: words })).rejects.toThrow(/Passwords are never kept/);
+    }
+  });
 
   test("lets me write about passwords without one", async () => {
-    await keep(app, "penrose", { notes: "Password is in my password manager." });
-    expect((await one("penrose")).notes).toContain("manager");
+    for (const notes of [
+      "Password is in my password manager.",
+      "Password - kept at home",
+      "Reset the password twice",
+    ]) {
+      await keep(app, "penrose", { notes });
+      expect((await one("penrose")).notes).toBe(notes);
+    }
   });
 
   test.each(["javascript:alert(1)", "https://me:secret@a.example", "not an address", "localhost"])(
@@ -90,6 +103,33 @@ describe("putting right what the sheet says", () => {
     });
     await expect(changeJob(app, "penrose", { company: " " })).rejects.toThrow("Say which company");
     await expect(changeJob(app, "penrose", { pay: "plenty" })).rejects.toThrow("Write the pay like");
+  });
+
+  test("pay that isn't dollars a year keeps its words, and is in the download", async () => {
+    await changeJob(app, "penrose", { pay: "€60 an hour" });
+    const job = await one("penrose");
+    expect(job).toMatchObject({ payMin: null, payMax: null, paySaid: "€60 an hour" });
+    expect(sheetRows([job], clockOf(app.now()), [])[1]).toContain("€60 an hour");
+    await changeJob(app, "penrose", { pay: "$1,200,000" });
+    expect(await one("penrose")).toMatchObject({ payMax: 1_200_000, paySaid: "" });
+    await changeJob(app, "penrose", { pay: "$1200k" });
+    expect((await one("penrose")).payMax).toBe(1_200_000);
+  });
+
+  test("clearing the day they were last heard from doesn't undo what they said", async () => {
+    await recordReply(app, "osier", "offer");
+    await expect(setHeardOn(app, await one("osier"), "")).rejects.toThrow("change the status");
+    expect((await one("osier")).state).toBe("offer");
+    await setStatus(app, "osier", "heard");
+    await setHeardOn(app, await one("osier"), "");
+    expect(await one("osier")).toMatchObject({ state: "sent", heardOn: null });
+  });
+
+  test("the only day they answered can move later as well as earlier", async () => {
+    const id = await addSentYourself(app, { ...typed, sentOn: "2026-11-01" });
+    await setHeardOn(app, await one(id), "2026-11-02");
+    await setHeardOn(app, await one(id), "2026-11-25");
+    expect(await one(id)).toMatchObject({ answeredOn: "2026-11-25", heardOn: "2026-11-25" });
   });
 
   test("the day it went out, but not to after they answered or to a day that hasn't come", async () => {
@@ -164,17 +204,35 @@ describe("one I sent myself", () => {
   });
 
   test("doesn't become a second copy of a job already here", async () => {
-    const [job] = await app.db.all<{ id: string; url: string }>(
-      "select id, url from jobs where url <> '' and id not in (select job_id from applications) limit 1",
-    );
-    if (job) {
-      expect(await addSentYourself(app, { ...typed, url: job.url })).toBe(job.id);
-      await expect(addSentYourself(app, { ...typed, url: job.url })).rejects.toThrow("already in your list");
-    }
-    await app.db.batch([{ sql: "update jobs set url = 'https://tidewell.example/1' where id = 'tidewell'" }]);
-    await expect(addSentYourself(app, { ...typed, url: "tidewell.example/1" })).rejects.toThrow(/made here/);
+    const at = { id: "vexley", company: "Vexley Tools Inc", title: "engineer", posting: "Tools.", found_at: "now" };
+    await app.db.batch([insert("jobs", { ...at, url: "https://vexley.example/jobs" })]);
+    const url = "vexley.example/jobs";
+    expect(await addSentYourself(app, { ...typed, url })).toBe("vexley");
+    await expect(addSentYourself(app, { ...typed, url })).rejects.toThrow("already in your list");
+    const tidewell = { ...typed, company: "Tidewell Energy", title: "Backend engineer" };
+    await expect(addSentYourself(app, tidewell)).rejects.toThrow(/made here/);
     await approve(app, "tidewell");
-    await expect(addSentYourself(app, { ...typed, url: "tidewell.example/1" })).rejects.toThrow(/made here/);
+    await expect(addSentYourself(app, tidewell)).rejects.toThrow(/made here/);
+  });
+
+  test("marks the open one here as sent, even without its address", async () => {
+    const open = { id: "open", company: "Vexley Tools", title: "Engineer", posting: "Tools.", found_at: "now" };
+    await app.db.batch([insert("jobs", open)]);
+    expect(await addSentYourself(app, typed)).toBe("open");
+  });
+
+  test("is its own job when another role shares the address", async () => {
+    const page = { url: "https://vexley.example/careers", posting: "", found_at: "now", company: "Vexley Tools" };
+    await app.db.batch([insert("jobs", { id: "designer", title: "Designer", ...page })]);
+    const id = await addSentYourself(app, { ...typed, url: page.url, pay: "$60 an hour" });
+    expect(id).not.toBe("designer");
+    expect(await one(id)).toMatchObject({ title: "Engineer", payMin: null, paySaid: "$60 an hour" });
+    expect(await one("designer")).toBeUndefined();
+  });
+
+  test("can be a second try at a role from long ago", async () => {
+    const first = await addSentYourself(app, { ...typed, sentOn: "2026-01-05" });
+    expect(await addSentYourself(app, typed)).not.toBe(first);
   });
 
   test("needs a company, a role and a day that has come", async () => {

@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { heardOn } from "@/data/sent";
-import { changeJob, keep, setSentOn, setStatus, type GivenAnswer } from "@/data/sheet";
+import { changeJob, keep, setHeardOn, setSentOn, setStatus, type GivenAnswer } from "@/data/sheet";
 import type { SentJob } from "@/data/sent";
 import { nextStep, SAYABLE, statusOf, type SentState, type Status } from "@/domain/applied";
 import { shortDay } from "@/domain/days";
 import { answersOf, postingOf, siteName, type ColumnId } from "@/domain/sheet";
-import { pay } from "@/domain/words";
+import { payOf } from "@/domain/words";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { useCopy } from "@/ui/copy";
@@ -88,7 +87,7 @@ function HeardCell({ job, clock }: CellProps) {
     <EditCell
       what={`last heard for ${job.company}`}
       boxes={[{ label: "Last heard", value: job.heardOn ?? "", type: "date", max: clock.slice(0, 10) }]}
-      save={(n, [day]) => (day ? heardOn(n, job.jobId, day) : setStatus(n, job.jobId, "sent"))}
+      save={(n, [day = ""]) => setHeardOn(n, job, day)}
     >
       {job.heardOn ? shortDay(job.heardOn) : <Nothing>Nothing</Nothing>}
     </EditCell>
@@ -116,7 +115,7 @@ function NextCell({ job, clock }: CellProps) {
 }
 
 function PayCell({ job }: CellProps) {
-  const written = pay(job.payMin, job.payMax);
+  const written = payOf(job);
   return (
     <EditCell
       what={`pay and place for ${job.company}`}
@@ -124,7 +123,9 @@ function PayCell({ job }: CellProps) {
         { label: "Pay", value: written },
         { label: "Place", value: job.place },
       ]}
-      save={(n, [amount = "", place = ""]) => changeJob(n, job.jobId, { pay: amount, place })}
+      save={(n, [amount = "", place = ""]) =>
+        changeJob(n, job.jobId, { pay: amount === written ? undefined : amount, place })
+      }
     >
       {written || <Nothing>Pay not given</Nothing>}
       {job.place ? <small>{job.place}</small> : null}
