@@ -10,15 +10,18 @@ export async function pdfText(bytes: Uint8Array): Promise<string> {
   ]);
   GlobalWorkerOptions.workerSrc = worker.default;
   const text = await wordsIn(getDocument({ data: bytes }));
+  if (text === null) throw new Error("That PDF is over ten pages. Paste your résumé’s words instead.");
   if (!text) throw new Error("That PDF has no words in it, only a picture. Paste your résumé’s words instead.");
   return text;
 }
 
-async function wordsIn(loading: ReturnType<typeof import("pdfjs-dist").getDocument>): Promise<string> {
+/** Nothing when there are too many pages to be a résumé. */
+async function wordsIn(loading: ReturnType<typeof import("pdfjs-dist").getDocument>): Promise<string | null> {
   try {
     const pdf = await loading.promise;
+    if (pdf.numPages > MOST_PAGES) return null;
     const pages: string[] = [];
-    for (let number = 1; number <= Math.min(pdf.numPages, MOST_PAGES); number += 1) {
+    for (let number = 1; number <= pdf.numPages; number += 1) {
       const { items } = await (await pdf.getPage(number)).getTextContent();
       pages.push(items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : "")).join(""));
     }

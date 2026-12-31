@@ -195,6 +195,17 @@ describe("bringing in my résumé", () => {
     expect((await dialog().findByRole("alert")).textContent).toBe(sentence);
   });
 
+  test("refuses a PDF too long to be a résumé, rather than reading part of it", async () => {
+    const pdf = await PDFDocument.create();
+    for (let page = 0; page < 11; page += 1) pdf.addPage().drawText("Baker");
+    const user = await open();
+    const file = new File([new Uint8Array(await pdf.save())], "book.pdf", { type: "application/pdf" });
+    await user.upload(dialog().getByLabelText("Or choose a PDF"), file);
+    expect((await dialog().findByRole("alert")).textContent).toBe(
+      "That PDF is over ten pages. Paste your résumé’s words instead.",
+    );
+  });
+
   test("says what to do when a PDF is only a picture", async () => {
     const pdf = await PDFDocument.create();
     pdf.addPage();
