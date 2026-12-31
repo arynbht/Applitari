@@ -2,13 +2,16 @@
 //! list of remote jobs, and a look at whether a link opens. No website is read through an account.
 
 use serde::{Deserialize, Serialize};
-use std::net::{IpAddr, Ipv6Addr};
-use std::time::Duration;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::time::{Duration, Instant};
 use url::{Host, Url};
 
 const MOST_BYTES: usize = 30_000_000;
 /// A public list answers with twenty jobs at most.
 const MOST_LIST_BYTES: usize = 5_000_000;
+const MOST_REDIRECTS: usize = 5;
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
+const LEADS_INSIDE: &str = "That link leads into a private network.";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -52,9 +55,9 @@ fn client(
 ) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent("Applitari")
-        .timeout(Duration::from_secs(30))
+        .timeout(LONGEST_WAIT)
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() > 5 || !may_follow(attempt.url()) {
+            if attempt.previous().len() > MOST_REDIRECTS || !may_follow(attempt.url()) {
                 attempt.stop()
             } else {
                 attempt.follow()
@@ -245,25 +248,121 @@ fn title_of(page: &str) -> String {
         .collect()
 }
 
+/// The addresses a request may be pinned to, unless any of them is inside the person's network.
+fn public_only(addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, String> {
+    if addresses.iter().any(|a| is_private(a.ip())) {
+        Err(LEADS_INSIDE.into())
+    } else {
+        Ok(addresses)
+    }
+}
+
+/// Whether an address says by itself that it is inside, with nothing to look up.
+fn is_inside(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Ipv4(ip)) => is_private(ip.into()),
+        Some(Host::Ipv6(ip)) => is_private(ip.into()),
+        Some(Host::Domain(name)) => {
+            let name = name.trim_end_matches('.');
+            !name.contains('.') || name.ends_with(".local") || name.ends_with(".localhost")
+        }
+        None => false,
+    }
+}
+
+/// Where a redirect goes on to, or nothing when it isn't a link that may be opened.
+fn redirected(from: &Url, to: &str) -> Result<Option<Url>, String> {
+    let Ok(next) = from.join(to) else {
+        return Ok(None);
+    };
+    if matches!(next.scheme(), "http" | "https") && is_inside(&next) {
+        return Err(LEADS_INSIDE.into());
+    }
+    Ok(safe(next.as_str()).ok())
+}
+
+enum Answer<Page> {
+    Moved(String),
+    Came(Page),
+}
+
+/// Goes where a link leads, one redirect at a time, and asks only addresses it has checked.
+/// Nothing comes back when the link doesn't open.
+async fn follow<Page, Finding, Asking>(
+    mut url: Url,
+    find: impl Fn(String) -> Finding,
+    ask: impl Fn(Url, Vec<SocketAddr>) -> Asking,
+) -> Result<Option<Page>, String>
+where
+    Finding: Future<Output = Option<Vec<SocketAddr>>>,
+    Asking: Future<Output = Option<Answer<Page>>>,
+{
+    for _ in 0..=MOST_REDIRECTS {
+        let host = url.host_str().unwrap_or_default().to_owned();
+        let Some(addresses) = find(host).await else {
+            return Ok(None);
+        };
+        match ask(url.clone(), public_only(addresses)?).await {
+            Some(Answer::Came(page)) => return Ok(Some(page)),
+            Some(Answer::Moved(to)) => match redirected(&url, &to)? {
+                Some(next) => url = next,
+                None => return Ok(None),
+            },
+            None => return Ok(None),
+        }
+    }
+    Ok(None)
+}
+
+async fn find(host: String) -> Option<Vec<SocketAddr>> {
+    let addresses = tokio::net::lookup_host((host, 443)).await.ok()?;
+    Some(addresses.collect())
+}
+
+/// A client that reaches this host only at these addresses. A proxy would look the name up again,
+/// so it uses none.
+fn pinned(
+    host: &str,
+    addresses: &[SocketAddr],
+    wait: Duration,
+) -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .user_agent("Applitari")
+        .timeout(wait)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .resolve_to_addrs(host, addresses)
+        .build()
+}
+
+async fn ask(
+    url: Url,
+    addresses: Vec<SocketAddr>,
+    until: Instant,
+) -> Option<Answer<reqwest::Response>> {
+    let wait = until.saturating_duration_since(Instant::now());
+    let client = pinned(url.host_str()?, &addresses, wait).ok()?;
+    let reply = client.get(url).send().await.ok()?;
+    match reply.status().as_u16() {
+        301 | 302 | 303 | 307 | 308 => {
+            let to = reply.headers().get(reqwest::header::LOCATION)?;
+            let to = std::str::from_utf8(to.as_bytes()).ok()?;
+            Some(Answer::Moved(to.to_owned()))
+        }
+        _ if reply.status().is_success() => Some(Answer::Came(reply)),
+        _ => None,
+    }
+}
+
 pub async fn look(address: &str) -> Result<Looked, String> {
     let url = safe(address)?;
-    let host = url.host_str().unwrap_or_default().to_owned();
-    let closed = Looked {
-        opens: false,
-        title: String::new(),
+    let until = Instant::now() + LONGEST_WAIT;
+    let Some(reply) = follow(url, find, |url, addresses| ask(url, addresses, until)).await? else {
+        return Ok(Looked {
+            opens: false,
+            title: String::new(),
+        });
     };
-    let Ok(mut addresses) = tokio::net::lookup_host((host, 443)).await else {
-        return Ok(closed);
-    };
-    if addresses.any(|a| is_private(a.ip())) {
-        return Err("That link leads into a private network.".into());
-    }
-    let Ok(reply) = client(is_safe)?.get(url).send().await else {
-        return Ok(closed);
-    };
-    if !reply.status().is_success() {
-        return Ok(closed);
-    }
     let page = read(reply, 3_000_000).await.unwrap_or_default();
     Ok(Looked {
         opens: true,
@@ -399,5 +498,147 @@ mod tests {
         );
         assert_eq!(title_of("İ<title>ok</title>"), "ok");
         assert_eq!(title_of("no title here"), "");
+    }
+
+    fn at(ip: &str) -> Vec<SocketAddr> {
+        vec![SocketAddr::new(ip.parse().unwrap(), 443)]
+    }
+
+    const PUBLIC: &str = "93.184.216.34";
+
+    type Asked = Vec<(String, Vec<SocketAddr>)>;
+
+    /// Follows a link through made-up lookups and answers, and keeps what was asked, and where.
+    async fn walk(
+        lookup: impl Fn(&str) -> Vec<SocketAddr>,
+        answer: impl Fn(&Url) -> Answer<()>,
+    ) -> (Result<Option<()>, String>, Asked) {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let end = follow(
+            safe("https://start.example/").unwrap(),
+            |host| std::future::ready(Some(lookup(&host))),
+            |url, addresses| {
+                asked.borrow_mut().push((url.to_string(), addresses));
+                std::future::ready(Some(answer(&url)))
+            },
+        )
+        .await;
+        (end, asked.into_inner())
+    }
+
+    fn moved_once(to: &str) -> impl Fn(&Url) -> Answer<()> {
+        move |url| {
+            if url.host_str() == Some("start.example") {
+                Answer::Moved(to.into())
+            } else {
+                Answer::Came(())
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_redirect_into_a_private_network_is_refused_before_it_is_asked() {
+        let lookup = |host: &str| match host {
+            "inside.example" => [at(PUBLIC), at("10.0.0.8")].concat(),
+            _ => at(PUBLIC),
+        };
+        for to in [
+            "https://inside.example/admin",
+            "//inside.example/",
+            "https://127.0.0.1/",
+            "http://169.254.169.254/latest",
+            "https://[::1]/",
+            "http://localhost:8080/",
+            "https://router.local/",
+            "https://localhost./",
+        ] {
+            let (end, asked) = walk(lookup, moved_once(to)).await;
+            assert_eq!(end, Err(LEADS_INSIDE.into()), "{to}");
+            assert_eq!(asked.len(), 1, "{to}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_link_that_starts_inside_is_refused_before_it_is_asked() {
+        let (end, asked) = walk(|_| at("192.168.1.1"), |_| Answer::Came(())).await;
+        assert_eq!(end, Err(LEADS_INSIDE.into()));
+        assert!(asked.is_empty());
+    }
+
+    #[tokio::test]
+    async fn each_address_is_asked_where_it_was_checked() {
+        let looked = std::cell::Cell::new(0);
+        let changes_its_answer = |_: &str| {
+            looked.set(looked.get() + 1);
+            if looked.get() == 1 {
+                at(PUBLIC)
+            } else {
+                at("127.0.0.1")
+            }
+        };
+        let (end, asked) = walk(changes_its_answer, |_| Answer::Came(())).await;
+        assert_eq!(end, Ok(Some(())));
+        assert_eq!(asked, [("https://start.example/".into(), at(PUBLIC))]);
+        assert_eq!(looked.get(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_pinned_request_goes_to_the_checked_address_and_not_where_the_name_points() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let answered = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                .unwrap();
+        });
+        let client = pinned("nowhere.invalid", &[address], LONGEST_WAIT).unwrap();
+        let url = format!("http://nowhere.invalid:{}/", address.port());
+        assert_eq!(client.get(url).send().await.unwrap().status(), 204);
+        answered.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_link_that_moves_to_another_public_page_still_opens() {
+        for to in ["https://other.example/jobs", "//other.example/"] {
+            let (end, asked) = walk(|_| at(PUBLIC), moved_once(to)).await;
+            assert_eq!(end, Ok(Some(())), "{to}");
+            assert_eq!(asked.len(), 2, "{to}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_link_may_move_five_times_and_no_more() {
+        for (moves, opens) in [(5, Some(())), (6, None)] {
+            let left = std::cell::Cell::new(moves);
+            let answer = |_: &Url| {
+                if left.get() == 0 {
+                    return Answer::Came(());
+                }
+                left.set(left.get() - 1);
+                Answer::Moved("/next".into())
+            };
+            let (end, asked) = walk(|_| at(PUBLIC), answer).await;
+            assert_eq!(end, Ok(opens), "{moves}");
+            assert_eq!(asked.len(), 6, "{moves}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_redirect_to_a_link_that_may_not_be_opened_does_not_open() {
+        for to in [
+            "http://other.example/",
+            "https://other.example:8443/",
+            "https://me@other.example/",
+            "https://93.184.216.34/",
+            "mailto:jobs@other.example",
+            "https://[",
+        ] {
+            let (end, asked) = walk(|_| at(PUBLIC), moved_once(to)).await;
+            assert_eq!(end, Ok(None), "{to}");
+            assert_eq!(asked.len(), 1, "{to}");
+        }
     }
 }
