@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { makeResume, resumeFor, resumeJob } from "@/data/resumes";
-import type { Resume, ResumeLine as Line, ResumePlace } from "@/domain/resume";
+import { resumeFileName, type Resume, type ResumeLine as Line, type ResumePlace } from "@/domain/resume";
 import { capital, count, span } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
@@ -9,9 +9,7 @@ import { Dialog } from "@/ui/dialog";
 import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
 import { linkTo } from "@/ui/route";
-import { resumeFileName } from "@/work/resume-pdf";
 import { wordForJob } from "@/work/word-resume";
-import { makePdf } from "./download";
 import { ResumeLine } from "./resume-line";
 import styles from "./resume.module.css";
 
@@ -130,6 +128,7 @@ function Written({ jobId, job, resume }: WrittenProps) {
     setNote(null);
     let said: string | null = null;
     await run(async (n) => {
+      const { makePdf } = await import("./download");
       const name = resumeFileName(resume.person.name, job.company);
       said = `Saved as ${await n.saveFile(name, await makePdf(resume))}.`;
     });

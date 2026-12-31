@@ -12,6 +12,7 @@ beforeEach(async () => {
 });
 
 const START = "when can you start";
+const EXTRA = "why do you want to work here";
 const answerTo = async (key: string, jobId = "tidewell") => (await answersFor(app, jobId)).find((a) => a.key === key);
 
 test("lists what was saved", async () => {
@@ -66,10 +67,10 @@ test("copies new and replaced answers into an application that is waiting", asyn
 test("keeps drafts and answers changed for this job", async () => {
   await changeAnswer(app, "tidewell", START, "In May");
   await saveAnswer(app, "When can you start?", "Monday");
-  const draft = await answerTo("extra");
+  const draft = await answerTo(EXTRA);
   await prepareAnswers(app, "tidewell");
   expect((await answerTo(START))?.answer).toBe("In May");
-  expect(await answerTo("extra")).toEqual(draft);
+  expect(await answerTo(EXTRA)).toEqual(draft);
 });
 
 test("takes a forgotten answer out of an application that is waiting", async () => {
@@ -95,8 +96,8 @@ test("changes one answer for one job", async () => {
 });
 
 test("a draft the person rewrites is their own words, numbers and all", async () => {
-  await changeAnswer(app, "tidewell", "extra", "I have 9 years of this.");
-  expect(await answerTo("extra")).toMatchObject({ answer: "I have 9 years of this.", drafted: 0 });
+  await changeAnswer(app, "tidewell", EXTRA, "I have 9 years of this.");
+  expect(await answerTo(EXTRA)).toMatchObject({ answer: "I have 9 years of this.", drafted: 0 });
 });
 
 test.each([
