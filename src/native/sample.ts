@@ -33,6 +33,7 @@ export async function sampleNative(): Promise<Native> {
       return name;
     },
     openUrl: async () => undefined,
+    afterErase: async () => undefined,
     onTick: () => () => undefined,
     onBridge: () => () => undefined,
   };
