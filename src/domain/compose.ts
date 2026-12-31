@@ -61,7 +61,8 @@ function names(text: string, skill: string): boolean {
     .trim()
     .replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
     .replace(/\s+/g, "\\s+");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${words}s?(?![\\p{L}\\p{N}+#])`, "iu").test(text);
+  // A "+" or "#" is part of the name (C++, C#) unless a letter or digit follows it (AWS+Redis).
+  return new RegExp(`(?<![\\p{L}\\p{N}])${words}s?\\d*(?![\\p{L}\\p{N}]|[+#](?![\\p{L}\\p{N}]))`, "iu").test(text);
 }
 
 /**

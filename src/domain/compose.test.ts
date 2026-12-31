@@ -69,8 +69,14 @@ describe("new wording for a line", () => {
       expect(adds(text), text).toBe(true);
   });
 
+  test("may not slip a skill in with a version number or a joining sign", () => {
+    for (const text of ["Used Python3", "Used AWS+Redis", "Used AWS#1 tools"])
+      expect(addsClaims(text, fact, [], ["Python", "AWS"]), text).toBe(true);
+  });
+
   test("is not caught by a skill that only sits inside a longer word", () => {
     expect(adds("Cut JavaScript load time")).toBe(false);
     expect(addsClaims("Wrote C++", "Wrote C++", [], known)).toBe(false);
+    expect(addsClaims("Wrote C#", "Wrote C#", [], known)).toBe(false);
   });
 });
