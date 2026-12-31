@@ -3,7 +3,7 @@ import { fit, tally, type Standing } from "@/domain/standing";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db, type Statement } from "./db";
 import { doubtsByJob, noteDoubts, returnsByJob } from "./doubts";
-import type { Ask, Job } from "./today";
+import { ASKS, JOB_COLUMNS, JOBS_AND_APPLICATIONS, type Ask, type Job } from "./today";
 
 /** The same limit as the database's. */
 const LONGEST_POSTING = 60_000;
@@ -16,10 +16,8 @@ const NONE_CHOSEN = "no_match:";
 /** That key for one ask, from NONE_CHOSEN and the ask's row. */
 const KEY_OF_ASK = "? || job_id || ':' || json_array(quote, skill, text)";
 
-const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax,
-  j.pay_said as paySaid, j.public_list as publicList, j.source_id is not null as listed,
-  j.first_posted_at as firstPostedAt, p.state`;
-const JOBS_AND_APPLICATIONS = "jobs j left join applications p on p.job_id = j.id";
+/** What Jobs shows of a job on top of what Today does. */
+const COLUMNS_WITH_ORIGIN = `${JOB_COLUMNS}, j.source_id is not null as listed, j.first_posted_at as firstPostedAt`;
 
 /** Where a job was found, and what there is to say about whether it adds up. */
 interface Origin {
@@ -45,21 +43,13 @@ type OpenedJob = Job &
 
 export async function jobById(db: Db, id: string): Promise<OpenedJob | null> {
   const [job] = await db.all<Omit<OpenedJob, "asks" | "returns" | "doubts">>(
-    `select ${JOB_COLUMNS}, j.posting, j.read_at is not null as read, j.skipped_at is not null as skipped,
+    `select ${COLUMNS_WITH_ORIGIN}, j.posting, j.read_at is not null as read, j.skipped_at is not null as skipped,
       j.closed_at is not null as closed, j.updated_at as updatedAt, j.closes_at as closesAt
     from ${JOBS_AND_APPLICATIONS} where j.id = ?`,
     [id],
   );
   if (!job) return null;
-  const asks = await db.all<Ask>(
-    `select a.id, a.job_id as jobId, a.text, a.quote, a.skill, a.must, s.standing,
-      s.fact_id as factId, f.text as fact, s.open_number as openNumber
-    from asks a
-    join ask_standing s on s.ask_id = a.id
-    left join facts f on f.id = s.fact_id
-    where a.job_id = ? order by a.position`,
-    [id],
-  );
+  const asks = await db.all<Ask>(`${ASKS} where a.job_id = ? order by a.position`, [id]);
   const [returns, doubts] = [await returnsByJob(db), await doubtsByJob(db)];
   return { ...job, asks, returns: returns.get(id) ?? [], doubts: doubts.get(id) ?? [] };
 }
@@ -83,7 +73,7 @@ export async function listJobs(db: Db): Promise<ListedJob[]> {
   const jobs = await db.all<
     Omit<ListedJob, "asks" | "standings" | "counts" | "returns" | "doubts"> & { found: string }
   >(
-    `select ${JOB_COLUMNS}, j.read_at is not null as read, j.skipped_at is not null as skipped,
+    `select ${COLUMNS_WITH_ORIGIN}, j.read_at is not null as read, j.skipped_at is not null as skipped,
       j.remote, j.found_at as found
     from ${JOBS_AND_APPLICATIONS} where j.closed_at is null and p.sent_at is null order by j.found_at desc, j.id`,
   );
