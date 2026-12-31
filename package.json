@@ -7,7 +7,7 @@
   "type": "module",
   "packageManager": "pnpm@10.32.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "vite",
@@ -24,6 +24,7 @@
     "e2e": "playwright test",
     "deadcode": "knip",
     "check": "pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm deadcode",
+    "extension": "node scripts/extension-rules.ts",
     "shots": "node scripts/shots.mjs",
     "full": "playwright test --trace off && cargo test --manifest-path src-tauri/Cargo.toml"
   },

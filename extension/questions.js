@@ -1,25 +1,7 @@
-// What a form's question means. Plain sums, shared by the page script and its tests.
-// `key` has to give the same answer as `questionKey` in src/domain/questions.ts, and `isPrivate`
-// has to catch everything that `isPrivate` there does. extension/questions.test.ts checks both.
+// What a form's plain fields ask for. Which questions are the same, and which are private, comes
+// from rules.js.
 globalThis.vocatariQuestions = (() => {
-  const key = (text) =>
-    text
-      .toLowerCase()
-      .replace(/[*✱]|\(required\)|\brequired\b/g, "")
-      .replace(/[^\p{L}\p{N}$]+/gu, " ")
-      .trim();
-
-  // The person answers these by hand, every time. When unsure, a question is private.
-  const PRIVATE = new RegExp(
-    [
-      "gender|pronoun|\\bsex\\b|sexual|orientation|transgender|lgbt",
-      "\\brace\\b|racial|ethnic|hispanic|latin[oax]",
-      "veteran|military|disab|medical|pregnan|marital",
-      "birth|\\bage\\b|how old|religio",
-      "social security|\\bssn\\b|passport|driver s licen|national id|tax id",
-      "criminal|convict|felony|arrest|password",
-    ].join("|"),
-  );
+  const { questionKey: key, isPrivate } = globalThis.vocatariRules;
 
   const DETAILS = [
     ["first", /^(legal |preferred )?first name$/],
@@ -51,5 +33,5 @@ globalThis.vocatariQuestions = (() => {
   }
 
   const detail = (question) => DETAILS.find(([, words]) => words.test(key(question)))?.[0];
-  return { key, isPrivate: (text) => PRIVATE.test(key(text)), details, detail };
+  return { key, isPrivate, details, detail };
 })();
