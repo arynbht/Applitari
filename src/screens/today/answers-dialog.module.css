@@ -1,0 +1,58 @@
+.body {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.rows {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.row {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-height: 62px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+
+.row h3 {
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.answer {
+  white-space: pre-line;
+}
+
+.facts {
+  font-size: 14px;
+  color: var(--sub);
+}
+
+.facts ul {
+  list-style: disc;
+  padding-left: 18px;
+}
+
+.change {
+  font-size: 14px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}

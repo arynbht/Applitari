@@ -34,3 +34,5 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2026-12-31 `src/work/bridge.ts` and `src/work/boards.ts` each list the job board hosts; export one list. · seen on T-0013
 - 2026-12-31 After "Stop following", a Greenhouse job whose posting is on the company's own site no longer matches its form, because the board's name went with the board. Read from the code, not run. · seen on T-0013
 - 2026-12-31 The extension panel says "This job isn't in Vocatari yet" for a job already sent, or one with no résumé yet. · seen on T-0013
+- 2026-12-31 Only "Make the résumé" on Today calls `prepareAnswers`, so an application made on the résumé page, or an answer saved for every form afterwards, doesn't reach the job's answers. Read from the code, not run. · seen on T-0011
+- 2026-12-31 src/screens/today/application.module.css: `.main` is no longer used, since "Make the résumé" is a `Button` now. · seen on T-0011
