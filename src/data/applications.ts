@@ -16,9 +16,10 @@ export function answersFor({ db }: Native, jobId: string): Promise<Answer[]> {
   );
 }
 
-export interface OpenApplication {
+export interface FormJob {
   jobId: string;
-  state: "ready" | "approved" | "filled";
+  /** Only an approved or filled one can go into a form. An unprepared one has no résumé yet. */
+  state: "approved" | "filled" | "waiting" | "sent" | "unprepared" | "skipped";
   company: string;
   title: string;
   url: string;
@@ -28,16 +29,30 @@ export interface OpenApplication {
   boardToken: string | null;
 }
 
-/** Applications that haven't gone out, for jobs that aren't skipped. Those with a yes come first. */
-export function openApplications(db: Db): Promise<OpenApplication[]> {
-  return db.all<OpenApplication>(
-    `select j.id as jobId, a.state, j.company, j.title, j.url, j.source_id as sourceId,
-      b.kind as boardKind, b.token as boardToken
-    from applications a
-    join jobs j on j.id = a.job_id
+/** Every job a form could be for. Those with a yes come first, then those waiting for one. */
+export function formJobs(db: Db): Promise<FormJob[]> {
+  return db.all<FormJob>(
+    `select j.id as jobId, j.company, j.title, j.url, j.source_id as sourceId,
+      b.kind as boardKind, b.token as boardToken,
+      case
+        when a.sent_at is not null then 'sent'
+        when j.skipped_at is not null then 'skipped'
+        when a.job_id is null then 'unprepared'
+        when a.state = 'ready' then 'waiting'
+        else a.state
+      end as state
+    from jobs j
+    left join applications a on a.job_id = j.id
     left join boards b on b.id = j.board_id
-    where a.state in ('ready', 'approved', 'filled') and j.skipped_at is null
-    order by a.state = 'ready', a.approved_at desc, j.id`,
+    order by
+      case
+        when a.sent_at is not null then 2
+        when j.skipped_at is not null then 4
+        when a.job_id is null then 3
+        when a.state = 'ready' then 1
+        else 0
+      end,
+      a.approved_at desc, j.id`,
   );
 }
 
