@@ -49,7 +49,9 @@ describe("jobs found on a board", () => {
   test("are added once, with what the board said", async () => {
     expect(await save("a", "b")).toEqual({ added: 2, closed: 0 });
     expect(await save("a", "b")).toEqual({ added: 0, closed: 0 });
-    const [first] = await app.db.all("select company, title, posting, found_at as foundAt from jobs order by source_id");
+    const [first] = await app.db.all(
+      "select company, title, posting, found_at as foundAt from jobs order by source_id",
+    );
     expect(first).toEqual({
       company: "Tidewell",
       title: "Engineer a",

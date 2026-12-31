@@ -3,6 +3,11 @@ import { SAVED_ANSWERS } from "@/sample/data";
 import { isPrivate, questionKey } from "./questions";
 
 describe("questionKey", () => {
+  test("keeps C, C++ and C# apart, with or without a star", () => {
+    const keys = ["Do you know C?", "Do you know C++?", "Do you know C#? *"].map(questionKey);
+    expect(keys).toEqual(["do you know c", "do you know c plus plus", "do you know c sharp"]);
+  });
+
   test.each(SAVED_ANSWERS)("gives the sample's key %s", (key, question) => {
     expect(questionKey(question)).toBe(key);
   });

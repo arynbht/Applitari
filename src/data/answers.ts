@@ -73,10 +73,21 @@ export async function changeAnswer({ db }: Native, jobId: string, key: string, a
 }
 
 /** What a draft may lean on. */
-export function factsToDraftFrom(db: Db): Promise<{ id: string; at: string; fact: string }[]> {
-  return db.all(`
-    select f.id, p.name as at, f.text as fact from facts f join places p on p.id = f.place_id
+export async function factsToDraftFrom(db: Db) {
+  const facts = await db.all<{ id: string; at: string; fact: string; skills: string }>(`
+    select f.id, p.name as at, f.text as fact,
+      (select json_group_array(skill) from fact_skills where fact_id = f.id) as skills
+    from facts f join places p on p.id = f.place_id
     where f.retired_at is null order by f.created_at, f.rowid`);
+  return facts.map((f) => ({ ...f, skills: JSON.parse(f.skills) as string[] }));
+}
+
+/** Every skill any fact or posting names, to notice one that a draft has no fact for. */
+export async function knownSkills(db: Db): Promise<string[]> {
+  const known = await db.all<{ skill: string }>(
+    "select skill from fact_skills union select skill from asks where skill <> ''",
+  );
+  return known.map((k) => k.skill);
 }
 
 /** The job's posting and how far its application has got, which is null before there is one. */

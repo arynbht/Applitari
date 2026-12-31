@@ -29,6 +29,13 @@ test("adds an answer, and replaces it however the question is typed", async () =
   ]);
 });
 
+test("keeps the answers about C++ and C# apart", async () => {
+  await saveAnswer(app, "How many years of C++?", "Eight");
+  await saveAnswer(app, "How many years of C#?", "None");
+  const years = (await savedAnswers(app.db)).filter((a) => a.question.startsWith("How many years"));
+  expect(years.map((a) => a.answer)).toEqual(["Eight", "None"]);
+});
+
 test("never saves an answer to a private question", async () => {
   await expect(saveAnswer(app, "What is your gender?", "x")).rejects.toThrow(
     "Vocatari never saves or drafts answers to questions like this, so answer it on the form yourself.",

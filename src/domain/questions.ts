@@ -102,6 +102,9 @@ const PRIVATE = [
     "in combat",
   ),
   words("vets", "(?:a|protected|disabled|war|army|navy|era|us) vet", "vet status"),
+  words("branch of service", "discharge status"),
+  // Family and genes
+  words("marital", "married", "spouses?", "divorced", "have (?:any )?(?:children|kids|dependents?)", "genetic\\w*"),
   // Age and birth date
   /birth/,
   words("ages?", "aged", "born", "how old", "old enough", "d ?o ?b", "elderly", "senior citizens?", "are you a minor"),
@@ -166,20 +169,25 @@ const PRIVATE = [
   /^(your )?(drivers?|driving) licen[cs]e$/,
 ];
 
-/** One key for a question however it is typed: case, punctuation, "*" and "(required)" aside. */
+/**
+ * One key for a question however it is typed: case, punctuation, "*" and "(required)" aside. A "+" or
+ * "#" that ends a word is part of its name, so C, C++ and C# stay three questions.
+ */
 export function questionKey(text: string): string {
   return text
     .normalize("NFKC")
     .toLowerCase()
     .replace(/\((required|optional)\)/g, " ")
     .replace(/['’]/g, "")
+    .replace(/(?<=[\p{L}\p{N}+])\+/gu, " plus ")
+    .replace(/(?<=[\p{L}\p{N}])#/gu, " sharp ")
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 }
 
 /** True for what is never saved, answered or sent to Claude. When unsure, a question is private. */
 export function isPrivate(text: string): boolean {
-  // A key drops "+" and "#", which are all that say "40+" is an age and "license #" a number.
+  // "License#" asks for a number here, where in a key "#" is the end of a name such as C#.
   const spelled = withoutAccents(text).replace(/\+/g, " plus ").replace(/#/g, " number ");
   return [spelled, splitFieldName(spelled)].some((asked) => {
     const key = questionKey(asked);

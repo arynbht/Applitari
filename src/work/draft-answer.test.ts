@@ -50,6 +50,7 @@ test.each([
   ["no fact", { answer: "Queries.", facts: [] }, /named no fact/],
   ["a number the named facts lack", { answer: "I cut it by 75%.", facts: ["timetable"] }, /75%/],
   ["a number only an unnamed fact has", { answer: "I checked 200.", facts: ["timetable"] }, /200/],
+  ["a skill no named fact shows", { answer: "I run Terraform daily.", facts: ["timetable"] }, /claims a skill/],
   ["too many words", { answer: "word ".repeat(121), facts: ["timetable"] }, /over 120 words/],
 ])("asks once more, saying what was wrong, after %s", async (_why, wrong, said) => {
   app.answers = [wrong, good];
