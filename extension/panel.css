@@ -1,0 +1,185 @@
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  src: url("font.woff2") format("woff2");
+}
+
+/* The same colours, by the same meanings, as src/ui/global.css. */
+:root {
+  --field: #16307a;
+  --pale: #cfdcff;
+  --band: #e9eefb;
+  --edge: #a9b8e2;
+  --ink: #0f1d45;
+  --sub: #44527e;
+  --butter: #ffd974;
+  --press: 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--band);
+  color: var(--ink);
+  font:
+    15px/1.4 "Hanken Grotesk",
+    system-ui,
+    sans-serif;
+}
+
+header {
+  background: var(--field);
+  color: #fff;
+  padding: 16px 20px 20px;
+}
+
+#job {
+  font-weight: 650;
+}
+
+h1 {
+  margin: 14px 0 6px;
+  font-size: 29px;
+  font-weight: 640;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+#note {
+  color: var(--pale);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field);
+  color: #fff;
+  font-weight: 680;
+  cursor: pointer;
+  transition: transform var(--press);
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#go {
+  margin-top: 16px;
+  background: var(--butter);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--field);
+  outline-offset: 2px;
+}
+
+header :focus-visible {
+  outline-color: var(--butter);
+}
+
+main {
+  padding: 16px 20px 28px;
+}
+
+form {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-bottom: 14px;
+  padding: 14px 16px 16px;
+  border: 2px dashed var(--field);
+  border-radius: 8px;
+}
+
+label {
+  width: 100%;
+  font-weight: 680;
+}
+
+label :is(input:not([type="checkbox"]), select) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 500;
+}
+
+.keep {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-weight: 500;
+}
+
+.keep input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--field);
+}
+
+h2 {
+  margin: 18px 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+dl,
+ul {
+  display: grid;
+  gap: 4px;
+}
+
+dl div,
+li {
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+dt {
+  color: var(--sub);
+  font-size: 13px;
+}
+
+dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

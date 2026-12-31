@@ -1,0 +1,226 @@
+// Loads the real extension in a real browser, against stand-in forms and a stand-in for the app's
+// door. What is checked is what the page itself holds when a person presses its Submit button.
+import { createServer, type Server } from "node:http";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { build } from "vite";
+
+const EXTENSION = join(import.meta.dirname, "../extension");
+const KEY = "a-key-for-testing";
+const PDF = Buffer.from("%PDF-1.4\nA made-up résumé for a test.\n%%EOF");
+
+type Question = { type: string; url?: string; jobId?: string; question?: string; answer?: string };
+type Reply = Record<string, unknown>;
+
+const PERSON = {
+  name: "Ines Calder",
+  email: "ines.calder@example.com",
+  phone: "555 0142",
+  place: "Portland, Maine",
+  links: [{ label: "Website", url: "https://ines-calder.example" }],
+};
+
+let context: BrowserContext;
+let door: Server;
+let heard: Question[];
+let reply: (question: Question) => Reply;
+let answers: Record<string, string>;
+
+async function form(name: "greenhouse" | "ashby") {
+  const built = (await build({
+    configFile: false,
+    logLevel: "silent",
+    build: { write: false, rolldownOptions: { input: join(import.meta.dirname, `forms/${name}.tsx`) } },
+  })) as unknown as { output: [{ code: string }] };
+  return `<!doctype html><html lang="en"><title>${name}</title><body><script type="module">${built.output[0].code}</script></body></html>`;
+}
+
+test.beforeAll(async () => {
+  door = createServer((request, response) => {
+    let body = "";
+    request.on("data", (piece) => (body += piece));
+    request.on("end", () => {
+      const from = request.headers.origin ?? "";
+      if (request.headers["x-vocatari-key"] !== KEY || !from.startsWith("chrome-extension://"))
+        return response.writeHead(403).end();
+      const question = JSON.parse(body) as Question;
+      heard.push(question);
+      response.end(JSON.stringify(reply(question)));
+    });
+  });
+  await new Promise<void>((ready) => door.listen(47_615, "127.0.0.1", ready));
+
+  context = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "vocatari-")), {
+    channel: "chromium",
+    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+  });
+  const pages: Record<string, string> = {
+    "boards.greenhouse.io": await form("greenhouse"),
+    "jobs.ashbyhq.com": await form("ashby"),
+    "jobs.lever.co": await readFile(join(import.meta.dirname, "forms/lever.html"), "utf8"),
+  };
+  pages["www.linkedin.com"] = pages["jobs.lever.co"]!;
+  pages["careers.tidewell.example"] =
+    '<h1>Work with us</h1><iframe width="800" height="900" src="https://boards.greenhouse.io/embed/job_app?for=tidewell&token=1"></iframe>';
+  await context.route(/^https:/, (route) => {
+    const page = pages[new URL(route.request().url()).host];
+    return page ? route.fulfill({ contentType: "text/html; charset=utf-8", body: page }) : route.abort();
+  });
+});
+
+test.afterAll(async () => {
+  await context.close();
+  await new Promise((closed) => door.close(closed));
+});
+
+test.beforeEach(async () => {
+  for (const page of context.pages().slice(1)) await page.close();
+  heard = [];
+  answers = {
+    "are you legally authorized to work in the united states": "Yes",
+    "will you now or in the future need visa sponsorship": "No",
+  };
+  reply = (question) => {
+    if (question.type === "learned") return { ok: true };
+    if (question.type !== "page") return { ok: true };
+    return {
+      state: "approved",
+      jobId: "tidewell",
+      company: "Tidewell Energy",
+      title: "Backend engineer",
+      person: PERSON,
+      answers,
+      file: { name: "Ines Calder, Tidewell Energy.pdf", data: PDF.toString("base64") },
+    };
+  };
+});
+
+/** The page, and the panel beside it. The panel opens as a tab here, told which page is its own. */
+async function open(url: string, key = KEY): Promise<[Page, Page]> {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.bringToFront();
+  const tab = await worker.evaluate(async (saved) => {
+    await chrome.storage.local.set({ key: saved });
+    return (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id;
+  }, key);
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 820 });
+  await panel.goto(`chrome-extension://${new URL(worker.url()).host}/panel.html?tab=${tab}`);
+  return [page, panel];
+}
+
+const submit = async (page: Page) => {
+  await page.getByRole("button", { name: "Submit application" }).click();
+  return page.evaluate(() => window.sent);
+};
+
+test("fills what is known, asks the one new question, and never presses Submit", async () => {
+  const [page, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Ready to fill this in");
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("One new question");
+  await expect(panel.getByText("Veteran status")).toBeVisible();
+  expect(await page.evaluate(() => window.sent)).toBeUndefined();
+
+  await panel.getByLabel("Can you be on call one week in eight?").fill("Yes");
+  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-new.png` });
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Over to you");
+  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-done.png` });
+
+  expect(await submit(page)).toEqual({
+    first: "Ines",
+    last: "Calder",
+    email: "ines.calder@example.com",
+    phone: "555 0142",
+    resume: `Ines Calder, Tidewell Energy.pdf, ${PDF.length} bytes`,
+    website: "https://ines-calder.example",
+    authorized: "Yes",
+    shift: "Yes",
+  });
+  expect(heard).toContainEqual({
+    type: "learned",
+    question: "Can you be on call one week in eight?",
+    answer: "Yes",
+  });
+
+  await panel.getByRole("button", { name: "I sent it" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Written down as sent");
+  expect(heard.at(-1)).toEqual({ type: "sent", jobId: "tidewell" });
+  expect(heard.filter((q) => q.type === "filled")).toHaveLength(1);
+});
+
+test("asks whether it went through when the form is gone", async () => {
+  const [page, panel] = await open("https://jobs.ashbyhq.com/orchard/1/application");
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Over to you");
+  await expect(panel.getByText("Gender")).toBeVisible();
+  const sent = await submit(page);
+  expect(sent).toMatchObject({ name: "Ines Calder", authorized: "Yes", visa: "No" });
+  expect(sent).not.toHaveProperty("gender");
+
+  // The panel looks again when the person comes back to the tab.
+  await page.bringToFront();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Did it go through?");
+});
+
+test("leaves what the person typed, and their private questions, alone", async () => {
+  const [page, panel] = await open("https://jobs.lever.co/kestrel/1/apply");
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Over to you");
+  expect(await submit(page)).toEqual({
+    resume: "Ines Calder, Tidewell Energy.pdf",
+    name: "Ines Calder",
+    email: "ines.calder@example.com",
+    phone: "555 0199",
+    visa: "0",
+    race: "",
+  });
+});
+
+test("an answer for this time only is not remembered", async () => {
+  const [, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await panel.getByLabel("Can you be on call one week in eight?").fill("No");
+  await panel.getByLabel("Remember it for other forms").uncheck();
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Over to you");
+  expect(heard.some((q) => q.type === "learned")).toBe(false);
+});
+
+test("finds a form that sits inside a company's own page", async () => {
+  const worker = context.serviceWorkers()[0]!;
+  const page = await context.newPage();
+  await page.goto("https://careers.tidewell.example/backend");
+  await page.frameLocator("iframe").getByLabel("Email *").waitFor();
+  await page.bringToFront();
+  const tab = await worker.evaluate(
+    async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id,
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${new URL(worker.url()).host}/panel.html?tab=${tab}`);
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Ready to fill this in");
+  expect(heard[0]?.url).toBe("https://boards.greenhouse.io/embed/job_app?for=tidewell&token=1");
+});
+
+test("does nothing before the person has said yes", async () => {
+  reply = () => ({ state: "waiting", company: "Tidewell Energy" });
+  const [page, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Waiting for your yes");
+  await expect(panel.getByRole("button", { name: "Fill it in" })).toHaveCount(0);
+  await expect(page.getByLabel("Email *")).toHaveValue("");
+});
+
+test("does nothing on a site it wasn't made for, and says when the key is wrong", async () => {
+  const [page, panel] = await open("https://www.linkedin.com/jobs/1");
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("No form here that I know");
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+
+  const [, other] = await open("https://boards.greenhouse.io/tidewell/jobs/1", "wrong");
+  await expect(other.getByRole("heading", { level: 1 })).toHaveText("Connect to Vocatari");
+});

@@ -27,7 +27,7 @@ export default defineConfig(
   {
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ["*.js", "scripts/*.mjs"] },
+        projectService: { allowDefaultProject: ["*.js", "scripts/*.mjs", "extension/*.js"] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -69,5 +69,9 @@ export default defineConfig(
     ),
   },
   { files: ["**/*.test.*", "src/sample/data.ts"], rules: { "max-lines": "off", "no-restricted-imports": "off" } },
-  { files: ["*.js", "scripts/*.mjs"], extends: [ts.configs.disableTypeChecked], rules: { "no-undef": "off" } },
+  {
+    files: ["*.js", "scripts/*.mjs", "extension/*.js"],
+    extends: [ts.configs.disableTypeChecked],
+    rules: { "no-undef": "off" },
+  },
 );
