@@ -1,6 +1,7 @@
 import wasm from "sql.js/dist/sql-wasm.wasm?url";
 import { memoryDb } from "@/data/memory";
 import { fillSample, fillSent, SAMPLE_NOW, writtenAlready } from "@/sample/fill";
+import { fillRoles } from "@/sample/roles";
 import { fillSearches } from "@/sample/searches";
 import type { Native } from "./native";
 
@@ -14,6 +15,7 @@ export async function sampleNative(): Promise<Native> {
   await fillSample(db);
   await fillSent(db);
   await fillSearches(db);
+  await fillRoles(db);
   return {
     sample: true,
     db,
