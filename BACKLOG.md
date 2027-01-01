@@ -78,3 +78,4 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2027-01-01 src/screens/jobs/found-row.tsx: if a job from the latest look closes after a yes, its row under the new jobs doesn’t say it has closed. Read from the code, not run. · seen on T-0034
 - 2027-01-01 src/screens/jobs/where-it-looked.tsx: "Where it looked" counts a checked company that is no longer followed under "Companies you follow". Read from the code, not run. · seen on T-0040
 - 2027-01-01 src/data/boards.ts (`unfollowedBoardsWithOpenJobs`): when the only open job of a company no longer followed drops off its page by mistake, it closes and the company isn't checked again, so the job never reopens. This follows A2 as written. Read from the code, not run. · seen on T-0040
+- 2027-01-01 `src/screens/learn/learn-screen.test.tsx` ("lists the steps by week, and keeps a tick") failed once in a full `pnpm test` run, then passed alone and in the next full run. It looks timing-dependent. · seen on T-0041
