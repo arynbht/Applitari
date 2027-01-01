@@ -1,0 +1,354 @@
+{
+  "date": "2027-01-01",
+  "budget": {
+    "lines": 1500,
+    "cards": 5,
+    "minutes": 45
+  },
+  "deliver": "merge",
+  "riskPaths": {
+    "auth": [
+      "**/auth/**",
+      "**/oauth/**",
+      "**/auth.*",
+      "**/auth-*",
+      "**/auth_*",
+      "**/*.auth.*",
+      "**/*-auth.*",
+      "**/*_auth.*",
+      "**/oauth.*",
+      "**/sign-in/**",
+      "**/sign-in.*",
+      "**/signin/**",
+      "**/signin.*",
+      "**/sign-up/**",
+      "**/sign-up.*",
+      "**/signup/**",
+      "**/signup.*",
+      "**/login/**",
+      "**/login.*",
+      "**/password/**",
+      "**/password.*",
+      "**/passwords/**",
+      "**/passwords.*",
+      "**/reset-password/**"
+    ],
+    "personalData": [
+      "**/pii/**",
+      "**/personal-data/**",
+      "**/privacy/**"
+    ],
+    "migrations": [
+      "**/migrations/**",
+      "**/migrate/**",
+      "**/*.sql"
+    ],
+    "contracts": [
+      "**/contracts/**",
+      "**/*.proto",
+      "**/openapi.*",
+      "**/*.graphql"
+    ],
+    "ciAgentConfig": [
+      ".github/**",
+      ".claude/**",
+      "**/CLAUDE.md",
+      "**/AGENTS.md",
+      "operatari.json"
+    ],
+    "dependencies": [
+      "**/package.json",
+      "**/pnpm-lock.yaml",
+      "**/package-lock.json",
+      "**/yarn.lock",
+      "pnpm-workspace.yaml",
+      "**/.npmrc",
+      "**/requirements*.txt",
+      "**/pyproject.toml",
+      "**/poetry.lock",
+      "**/uv.lock",
+      "**/go.mod",
+      "**/go.sum",
+      "**/Cargo.toml",
+      "**/Cargo.lock",
+      "**/Gemfile",
+      "**/Gemfile.lock"
+    ],
+    "money": [
+      "**/billing/**",
+      "**/billing.*",
+      "**/payment/**",
+      "**/payment.*",
+      "**/payments/**",
+      "**/payments.*",
+      "**/checkout/**",
+      "**/checkout.*",
+      "**/stripe/**",
+      "**/stripe.*",
+      "**/paypal/**",
+      "**/paypal.*",
+      "**/refunds/**",
+      "**/refunds.*",
+      "**/payouts/**",
+      "**/payouts.*"
+    ]
+  },
+  "cards": [
+    {
+      "id": "T-0043",
+      "title": "fix(jobs): a job that comes back isn't open twice or offered after I applied",
+      "why": "A job that closed can come back on its page or its list after the same job was found elsewhere. It is then open twice, and one I applied to is offered as new, so I could apply to one employer twice. A test of four such cases fails on develop. Also, a page that can't be saved for a company I stopped following is ignored without a word.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/data/found.ts",
+        "src/data/found.test.ts",
+        "src/work/morning.ts",
+        "src/work/morning.test.ts"
+      ],
+      "criteria": [
+        {
+          "text": "A closed job back on its company's page stays closed while the same job (`sameJobKey`) found elsewhere is open, on a public list or on another page of theirs; the look is noted as `same`, with the open job's id",
+          "check": "pnpm vitest run src/data/found.test.ts"
+        },
+        {
+          "text": "It also stays closed when the same job found elsewhere was applied to within `SAME_FOR_DAYS`, and it is offered again after that",
+          "check": "pnpm vitest run src/data/found.test.ts"
+        },
+        {
+          "text": "Both hold for a job back on a public list (`saveListed`), where two places on one list stay two jobs; and after the company is followed again",
+          "check": "pnpm vitest run src/data/found.test.ts"
+        },
+        {
+          "text": "A closed job with no such twin reopens as it does today, and is new again after `AWAY_DAYS`",
+          "check": "pnpm vitest run src/data/found.test.ts"
+        },
+        {
+          "text": "When checking a company I no longer follow fails because its jobs couldn't be saved, the morning says so; when its page can't be reached, it stays quiet as today",
+          "check": "pnpm vitest run src/work/morning.test.ts"
+        }
+      ],
+      "assumptions": [
+        "The same job means the same `sameJobKey`, as everywhere else in `found.ts`.",
+        "Jobs that are open twice already are left as they are."
+      ],
+      "outOfScope": [
+        "Joining jobs that are already open twice.",
+        "How long a job may be away before it counts as closed."
+      ],
+      "constraints": [
+        "No change to the database's shape."
+      ],
+      "lines": 330,
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0044",
+      "title": "fix(resume): know a skill by its real name, Rails and AWS+ included",
+      "why": "The check that stops a résumé from claiming a skill I can't show reads some names wrongly. It cuts the \"s\" off a name that only ends like a plural, so \"window functions\" counts as naming Windows and a good line is refused. And a single \"+\" with nothing after it hides a skill, so \"AWS+\" gets a claim past the check.",
+      "priority": "should",
+      "dependsOn": [],
+      "files": [
+        "src/domain/compose.ts",
+        "src/domain/compose.test.ts"
+      ],
+      "criteria": [
+        {
+          "text": "A kept skill that is a name ending in \"s\" (at least Windows, Rails, Ruby on Rails, Pandas, Jenkins, Kubernetes, Redis, Postgres, Sass) is never matched without its \"s\": \"window functions\" doesn't name Windows",
+          "check": "pnpm vitest run src/domain/compose.test.ts"
+        },
+        {
+          "text": "Ordinary skills are still one skill in the singular and the plural: API and APIs, database and databases, query and queries, class and classes",
+          "check": "pnpm vitest run src/domain/compose.test.ts"
+        },
+        {
+          "text": "\"AWS+\" names AWS at the end of a line, at the end of the text, and before a comma, a full stop or a closing bracket",
+          "check": "pnpm vitest run src/domain/compose.test.ts"
+        },
+        {
+          "text": "C, C++, C#, Python3+ and AWS#1 are read as they are today, both in the new wording and in the facts behind it",
+          "check": "pnpm vitest run src/domain/compose.test.ts"
+        }
+      ],
+      "assumptions": [
+        "A name that only ends like a plural can't be told from a plural by its letters, so a short list of such names is fine. A name not on the list is read as today."
+      ],
+      "outOfScope": [
+        "Words in the middle of a skill, such as Systems design and System design.",
+        "A library for plurals."
+      ],
+      "constraints": [
+        "A claim I can't show must never get past that is stopped today: when in doubt, the check refuses."
+      ],
+      "lines": 170,
+      "skipSkills": [
+        "cloud/hosting-changes"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0045",
+      "title": "fix(extension): I can say I sent it with a question left for the page",
+      "why": "In the browser extension \"I sent it\" is hidden while any new question is unanswered. Someone who answers it on the page instead only gets the button after the form is gone, so an application can be sent and never written down.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "extension/panel.js",
+        "e2e/extension.spec.ts",
+        "extension/version.js",
+        "src/work/extension-version.ts"
+      ],
+      "criteria": [
+        {
+          "text": "With a new question still unanswered in the panel, \"I sent it\" is there, after the questions, and pressing it writes the application down as sent",
+          "check": "pnpm exec playwright test e2e/extension.spec.ts --trace off"
+        },
+        {
+          "text": "With a question left, the panel says it can also be answered on the page; the question and what was typed in it stay until it is saved",
+          "check": "pnpm exec playwright test e2e/extension.spec.ts --trace off"
+        },
+        {
+          "text": "With no question left the panel reads as it does today",
+          "check": "pnpm exec playwright test e2e/extension.spec.ts --trace off"
+        },
+        {
+          "text": "The extension's version mark fits its files",
+          "check": "pnpm test"
+        }
+      ],
+      "assumptions": [
+        "`scripts/extension-rules.ts` writes `extension/version.js` and `src/work/extension-version.ts`; they aren't edited by hand.",
+        "The browser tests start their own browser and server, and run in the builder's sandbox."
+      ],
+      "outOfScope": [
+        "How the extension finds or fills questions.",
+        "The app's own screens."
+      ],
+      "constraints": [
+        "Keep the panel's look: its existing parts and styles."
+      ],
+      "lines": 130,
+      "ui": true,
+      "data": "none: the panel gets its questions from the page it filled",
+      "disciplines": [
+        "ux"
+      ],
+      "skipSkills": [
+        "testing/playwright-cli"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0046",
+      "title": "fix(app): erasing goes on when one step of it fails",
+      "why": "Erasing everything also changes the key the browser extension uses and deletes older copies of the data. If saving the new key fails, no copy is deleted, and the old key keeps working until the app is closed. So data the person asked to erase can stay, and something that knew the old key can still connect.",
+      "priority": "should",
+      "dependsOn": [],
+      "files": [
+        "src-tauri/src/lib.rs"
+      ],
+      "criteria": [
+        {
+          "text": "When the new key can't be saved, the running app stops accepting the old key all the same",
+          "check": "cargo test --manifest-path src-tauri/Cargo.toml"
+        },
+        {
+          "text": "When the new key can't be saved, the older copies are still deleted",
+          "check": "cargo test --manifest-path src-tauri/Cargo.toml"
+        },
+        {
+          "text": "The message names every step that failed, and a step that worked isn't named",
+          "check": "cargo test --manifest-path src-tauri/Cargo.toml"
+        },
+        {
+          "text": "When nothing fails, the new key is the one kept in settings and the one the app accepts, as today",
+          "check": "cargo test --manifest-path src-tauri/Cargo.toml"
+        }
+      ],
+      "assumptions": [
+        "A key that couldn't be saved may be used until the app is closed; the extension is then connected again, which erasing asks for anyway."
+      ],
+      "outOfScope": [
+        "What the screen shows while erasing.",
+        "How the key is made."
+      ],
+      "constraints": [
+        "No new crate.",
+        "Never write the key to a log or a message."
+      ],
+      "lines": 140,
+      "disciplines": [
+        "security"
+      ],
+      "skills": [
+        "`security/security-and-hardening`: input, sign-in, secrets, limits"
+      ]
+    },
+    {
+      "id": "T-0047",
+      "title": "fix(resume): keep a name written without spaces",
+      "why": "When a résumé is read in, a name, a mail address or a phone number is kept only when it stands in the résumé as whole words. Japanese, Chinese and Thai put no spaces between words, so a right name right beside other text comes back empty and has to be typed.",
+      "priority": "could",
+      "dependsOn": [],
+      "files": [
+        "src/work/read-resume.ts",
+        "src/work/read-resume.test.ts"
+      ],
+      "criteria": [
+        {
+          "text": "A name in Chinese, Japanese or Thai writing is kept when it stands in the résumé right beside other letters of that writing",
+          "check": "pnpm vitest run src/work/read-resume.test.ts"
+        },
+        {
+          "text": "A name in letters that do use spaces still has to stand as whole words: Ann isn't found in Annette, nor Ян in Январь",
+          "check": "pnpm vitest run src/work/read-resume.test.ts"
+        },
+        {
+          "text": "Korean, which does use spaces, still keeps a name that is followed by a short ending, as in 김민수는",
+          "check": "pnpm vitest run src/work/read-resume.test.ts"
+        },
+        {
+          "text": "A mail address, a phone number and a link still have to stand whole, also beside Japanese text",
+          "check": "pnpm vitest run src/work/read-resume.test.ts"
+        }
+      ],
+      "assumptions": [
+        "A single character alone, such as 王, isn't enough to be sure of; it comes back empty as today."
+      ],
+      "outOfScope": [
+        "Telling where words end in those languages in any other part of the app."
+      ],
+      "constraints": [
+        "A name the résumé doesn't have must still come back empty."
+      ],
+      "lines": 130,
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    }
+  ],
+  "questions": [],
+  "pushback": [
+    {
+      "about": "Proving Operatari on five small fixes",
+      "problem": "Five small cards on a project it has run on before is a weak proof: it says little about a new project, or about big cards.",
+      "evidence": "The cards are guessed at 130 to 330 lines; the limit is 600. Applitari has had 42 cards already.",
+      "cost": "A good result could be read as more than it is.",
+      "instead": "Run it, call it a first proof, and take the real one from your next piece of real work, not from work made up to test with."
+    },
+    {
+      "about": "Fixing the parked line on answers listed as given to the employer",
+      "problem": "Nothing records which answers really went into the form, so the sheet can't be put right without choosing how to record it.",
+      "evidence": "`src/data/sheet.ts` lists every answer of a sent application, and no table says which were held back.",
+      "cost": "A guess on that screen could tell you that you said something you didn't.",
+      "instead": "Left out of this run. It needs a decision on what to keep at the moment you say \"I sent it\"."
+    }
+  ]
+}
