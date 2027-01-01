@@ -61,7 +61,7 @@ const asPattern = (words: string) => words.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&
 /** A pattern for a skill's name in the singular and the plural, whichever of the two it is kept in. */
 function oneOrMany(skill: string): string {
   if (/([b-df-hj-np-tv-z]y|ies)$/i.test(skill)) return `${asPattern(skill.replace(/(y|ies)$/i, ""))}(?:ys?|ies?)`;
-  if (/(ch|sh|x|ss|zz|[^aeiou]us)es$/i.test(skill)) return `${asPattern(skill.slice(0, -2))}(?:es?)?`;
+  if (/(ch|sh|x|s|zz)es$/i.test(skill)) return `${asPattern(skill.slice(0, -2))}(?:es?)?`;
   // A final small "s" marks a plural, but not in Sass, Kubernetes or a short name like "aws".
   if (/(?<=..[^sS]|[A-Z]{2})s$/.test(skill) && !/kubernetes$/i.test(skill))
     return `${asPattern(skill.slice(0, -1))}(?:s(?:es)?)?`;

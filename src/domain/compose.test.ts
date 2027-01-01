@@ -111,6 +111,8 @@ describe("new wording for a line", () => {
       ["cache", "caches"],
       ["class", "classes"],
       ["status", "statuses"],
+      ["alias", "aliases"],
+      ["lens", "lenses"],
     ] as const)
       for (const [kept, written] of [
         [one, many],
