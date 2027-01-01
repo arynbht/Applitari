@@ -21,6 +21,8 @@ export interface Posting {
   closesAt?: string;
   /** The posting as plain text, with its line breaks. */
   text: string;
+  /** Its words are a question of their own that wasn't asked, so it can't be kept as a new job. */
+  wordless?: true;
 }
 
 /** A job on a public list, where every job can be a different company's. */

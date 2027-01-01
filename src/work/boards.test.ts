@@ -203,6 +203,10 @@ describe("following a board", () => {
     ["https://jobs.ashbyhq.com/tidewell?utm=x", "ashby"],
     ["https://careers.smartrecruiters.com/tidewell", "smartrecruiters"],
     ["https://jobs.smartrecruiters.com/tidewell/744000012345678-engineer", "smartrecruiters"],
+    [
+      "https://jobs.smartrecruiters.com/oneclick-ui/company/tidewell/publication/1a2b?dcr_ci=tidewell",
+      "smartrecruiters",
+    ],
   ])("works out the board from %s", async (address, kind) => {
     const app = await fakeNative();
     expect(await followBoard(app, address)).toMatchObject({ kind, token: "tidewell", company: "Tidewell" });

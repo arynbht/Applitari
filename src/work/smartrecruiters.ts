@@ -34,6 +34,8 @@ type ListedJob = z.infer<typeof listedJob>;
 const page = z.object({ totalFound: z.number(), content: z.array(z.unknown()) });
 
 const section = z.object({ title: words, text: words }).catch({ title: "", text: "" });
+/** One taken down can still be at its own address, and then says so. */
+const takenDown = z.object({ active: z.literal(false) });
 const wholeJob = z.object({
   postingUrl: words,
   jobAd: z.object({
@@ -85,6 +87,7 @@ const toPosting = (job: ListedJob, token: string, now: Date): Posting => ({
   payMax: null,
   firstPostedAt: dateGiven(job.releasedDate, now),
   text: "",
+  wordless: true,
 });
 
 function parsed<T>(shape: z.ZodType<T>, body: string): T {
@@ -122,6 +125,7 @@ function withWords(posting: Posting, job: WholeJob): Posting {
     ...payIn(job),
     url: own.startsWith(ITS_OWN_PAGES) ? own : posting.url,
     text: parts.join("\n\n"),
+    wordless: undefined,
   };
 }
 
@@ -129,50 +133,81 @@ async function readList({ readBoard, now }: Native, { token }: Board) {
   const postings: Posting[] = [];
   let company: string | undefined;
   let sent = 0;
+  let most = 0;
   for (let pages = 0; pages < MOST_PAGES; pages += 1) {
     const read = readPage(await readBoard("smartrecruiters", token, sent), token, now());
     postings.push(...read.postings);
     company ??= read.company;
     sent += read.sent;
-    if (read.sent === 0 || sent >= read.total) return { postings, company, whole: true };
+    most = Math.max(most, read.total);
+    if (read.sent === 0 || sent >= read.total) break;
   }
-  return { postings, company, whole: false };
+  // One that leaves while the pages are read moves the others up, and one of them falls between two pages.
+  const named = new Set(postings.map((posting) => posting.sourceId)).size;
+  return { postings, company, whole: named > 0 && named >= most };
+}
+
+type Answer = "open" | "gone" | "unknown";
+
+/** Asks about one job by itself. Nothing comes back when no more can be asked now. */
+async function askAbout(native: Native, { token }: Board, sourceId: string) {
+  const said = await native.readBoardJob("smartrecruiters", token, sourceId).catch(() => null);
+  if (!said || said.status === ENOUGH) return null;
+  const { status, body } = said;
+  let answer: Answer = status === 200 ? "open" : status === 404 || status === 410 ? "gone" : "unknown";
+  if (answer === "open" && isTakenDown(body)) answer = "gone";
+  return { answer, body };
+}
+
+function isTakenDown(body: string): boolean {
+  try {
+    return takenDown.safeParse(JSON.parse(body)).success;
+  } catch {
+    return false;
+  }
 }
 
 /** Asks for the words of each job that is wanted, until there are enough or it has had enough. */
-async function readWords(native: Native, { token }: Board, wanted: Posting[]) {
+async function readWords(native: Native, board: Board, wanted: Posting[]) {
   const read: Posting[] = [];
-  const gone: Posting[] = [];
-  let unreadable: Error | undefined;
+  let gone = 0;
+  let unreadable = false;
+  let stopped = false;
   for (const posting of wanted.slice(0, MOST_WORDS)) {
-    const { status, body } = await native.readBoardJob("smartrecruiters", token, posting.sourceId);
-    if (status === ENOUGH) break;
-    if (status === 200) {
-      try {
-        read.push(withWords(posting, parsed(wholeJob, body)));
-      } catch (error) {
-        unreadable = error as Error;
-      }
+    const said = await askAbout(native, board, posting.sourceId);
+    if (!said) {
+      stopped = true;
+      break;
     }
-    if (status === 404 || status === 410) gone.push(posting);
+    if (said.answer === "gone") gone += 1;
+    if (said.answer !== "open") continue;
+    try {
+      read.push(withWords(posting, parsed(wholeJob, said.body)));
+    } catch {
+      unreadable = true;
+    }
   }
-  // One odd job doesn't hold up the others. When none can be read, they are in another shape.
-  if (unreadable && read.length === 0) throw unreadable;
-  return { read, waiting: wanted.length - read.length - gone.length };
+  return {
+    read,
+    waiting: wanted.length - read.length - gone,
+    stopped,
+    // One odd job is no reason to say anything. When none can be read, they are in another shape.
+    problem: unreadable && read.length === 0 ? UNREADABLE : undefined,
+  };
 }
 
 /**
- * The jobs already here that a list too long to read whole didn't name, without those that are gone.
- * A few are asked about at each look, the longest ago first.
+ * The jobs already here that a list didn't name though it wasn't read whole, without those that are
+ * gone. A few are asked about at each look, the longest ago first.
  */
-async function stillOpen(native: Native, board: Board, postings: Posting[]): Promise<string[]> {
+async function stillOpen(native: Native, board: Board, postings: Posting[], mayAsk: boolean): Promise<string[]> {
   const named = new Set(postings.map((posting) => posting.sourceId));
   const unnamed = (await jobsOnBoard(native.db, board.id)).filter((job) => job.open && !named.has(job.sourceId));
   const gone = new Set<string>();
-  for (const { id, sourceId } of unnamed.slice(0, MOST_LOOKED_UP)) {
-    const { status } = await native.readBoardJob("smartrecruiters", board.token, sourceId);
-    if (status === ENOUGH) break;
-    if (status === 404 || status === 410) gone.add(sourceId);
+  for (const { id, sourceId } of mayAsk ? unnamed.slice(0, MOST_LOOKED_UP) : []) {
+    const said = await askAbout(native, board, sourceId);
+    if (!said) break;
+    if (said.answer === "gone") gone.add(sourceId);
     else await noteStillThere(native, id);
   }
   return unnamed.map((job) => job.sourceId).filter((id) => !gone.has(id));
@@ -181,7 +216,7 @@ async function stillOpen(native: Native, board: Board, postings: Posting[]): Pro
 /** What a look at a company's page brought. */
 export interface BoardList {
   postings: Posting[];
-  /** Jobs the list didn't name that are still open. */
+  /** Jobs the list didn't name that may still be open. */
   stillOpen?: string[];
   /** Jobs that fit and weren't read for want of a question. The next look goes on with them. */
   waiting?: number;
@@ -200,14 +235,14 @@ export async function readSmartrecruiters(
   wanted: (postings: Posting[]) => Promise<Posting[]>,
 ): Promise<BoardList> {
   const { postings, company, whole } = await readList(native, board);
-  if (postings.length === 0) return { postings, problem: NOBODY };
   const fresh = await wanted(postings);
-  const { read, waiting } = await readWords(native, board, fresh);
+  const { read, waiting, stopped, problem } = await readWords(native, board, fresh);
   const without = new Set(fresh);
   return {
     postings: [...postings.filter((posting) => !without.has(posting)), ...read],
-    stillOpen: whole ? [] : await stillOpen(native, board, postings),
+    stillOpen: whole ? [] : await stillOpen(native, board, postings, !stopped),
     waiting,
     company,
+    problem: postings.length === 0 ? NOBODY : problem,
   };
 }

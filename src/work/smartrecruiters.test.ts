@@ -36,6 +36,8 @@ let today: Date;
 let jobs: Listed[];
 /** What its own address says of one job. Nothing stands for an ordinary answer. */
 let say: (id: string) => { status: number; body: string } | undefined;
+/** What its list says from one job on. Nothing stands for an ordinary page. */
+let sayPage: (from: number) => object | undefined;
 let pages: number[];
 let asked: string[];
 
@@ -43,6 +45,7 @@ beforeEach(async () => {
   today = new Date("2026-12-09T15:00:00Z");
   jobs = [listed(1)];
   say = () => undefined;
+  sayPage = () => undefined;
   pages = [];
   asked = [];
   app = await fakeNative({
@@ -50,12 +53,8 @@ beforeEach(async () => {
     async readBoard(kind, token, from = 0) {
       expect([kind, token]).toEqual(["smartrecruiters", "TidewellEnergy"]);
       pages.push(from);
-      return JSON.stringify({
-        offset: from,
-        limit: 100,
-        totalFound: jobs.length,
-        content: jobs.slice(from, from + 100),
-      });
+      const page = { offset: from, limit: 100, totalFound: jobs.length, content: jobs.slice(from, from + 100) };
+      return JSON.stringify(sayPage(from) ?? page);
     },
     async readBoardJob(kind, token, job) {
       expect([kind, token]).toEqual(["smartrecruiters", "TidewellEnergy"]);
@@ -166,7 +165,89 @@ describe("a list in pages", () => {
   });
 });
 
+describe("closes no job that may still be open", () => {
+  const three = async () => {
+    const board = await follow();
+    jobs = [listed(1), listed(2), listed(3)];
+    await checkBoard(app, board);
+    asked = [];
+    return board;
+  };
+  const open = async () => (await saved()).filter((job) => !job.closed).map((job) => job.id);
+
+  test("when a page comes back empty before the end", async () => {
+    const board = await three();
+    jobs = Array.from({ length: 150 }, (_, i) => listed(i + 100, { name: "Baker" }));
+    sayPage = (from) => (from > 0 ? { totalFound: 150, content: [] } : undefined);
+    await searchFor({ titles: ["engineer"] });
+    expect(await checkBoard(app, board)).toMatchObject({ closed: 0 });
+    expect(await open()).toEqual(["1", "2", "3"]);
+  });
+
+  test("when one left while the pages were read, and another slipped between them", async () => {
+    const board = await three();
+    jobs = [...Array.from({ length: 100 }, (_, i) => listed(i + 100, { name: "Baker" })), ...jobs];
+    sayPage = (from) => {
+      if (from === 0) jobs.shift();
+      return undefined;
+    };
+    await searchFor({ titles: ["engineer"] });
+    expect(await checkBoard(app, board)).toMatchObject({ closed: 0 });
+    expect(asked).toEqual(["1"]);
+  });
+
+  test("when the whole list is empty, unless the job's own address says it is gone", async () => {
+    const board = await three();
+    jobs = [];
+    say = (id) =>
+      ({ "1": { status: 404, body: "" }, "2": { status: 200, body: JSON.stringify(whole("2", { active: false })) } })[
+        id
+      ];
+    expect(await checkBoard(app, board)).toMatchObject({ closed: 2 });
+    expect(await open()).toEqual(["3"]);
+    expect(await problem()).toMatch(/^SmartRecruiters lists no jobs under that name now\./);
+  });
+
+  test("and asks nothing more once it has had enough", async () => {
+    const board = await three();
+    jobs = Array.from({ length: 2100 }, (_, i) => listed(i + 100));
+    say = () => ({ status: 429, body: "" });
+    await checkBoard(app, board);
+    expect(asked).toEqual(["100"]);
+    expect(await open()).toEqual(["1", "2", "3"]);
+  });
+});
+
 describe("when something is wrong", () => {
+  test("a connection that drops halfway keeps what was read before it", async () => {
+    jobs = [listed(1), listed(2), listed(3)];
+    say = (id) => {
+      if (id === "2") throw new Error("Couldn't reach the job board. Check your connection.");
+      return undefined;
+    };
+    expect(await checkBoard(app, await follow())).toMatchObject({ added: 1, waiting: 2 });
+    expect(await saved()).toEqual([{ id: "1", closed: 0 }]);
+  });
+
+  test("a job taken down meanwhile isn't kept", async () => {
+    say = (id) => ({ status: 200, body: JSON.stringify(whole(id, { active: false })) });
+    expect(await checkBoard(app, await follow())).toMatchObject({ added: 0, waiting: 0 });
+  });
+
+  test("a job that fits only since I changed my search meanwhile waits for its words", async () => {
+    jobs = [listed(1), listed(2, { name: "Baker" })];
+    await searchFor({ titles: ["engineer"] });
+    app.readBoardJob = async (_kind, _token, job) => {
+      await searchFor({ titles: ["baker"] });
+      return { status: 200, body: JSON.stringify(whole(job)) };
+    };
+    const board = await follow();
+    await checkBoard(app, board);
+    expect(await saved()).toEqual([]);
+    await checkBoard(app, board);
+    expect(await app.db.all("select title, posting <> '' as words from jobs")).toEqual([{ title: "Baker", words: 1 }]);
+  });
+
   test("a name nobody has is said, since it answers with an empty list", async () => {
     jobs = [];
     expect(await checkBoard(app, await follow())).toMatchObject({ added: 0 });
@@ -193,9 +274,11 @@ describe("when something is wrong", () => {
     jobs = [{ id: "9", name: " " }];
     await expect(checkBoard(app, board)).rejects.toThrow("SmartRecruiters sent something Applitari can’t read.");
     expect(await saved()).toEqual([{ id: "1", closed: 0 }]);
-    jobs = [listed(1), listed(2)];
+    jobs = [listed(2)];
     say = () => ({ status: 200, body: "<html>" });
-    await expect(checkBoard(app, board)).rejects.toThrow("SmartRecruiters sent something Applitari can’t read.");
+    // The list itself was fine, so what it says of the other jobs still counts.
+    expect(await checkBoard(app, board)).toMatchObject({ added: 0, closed: 1 });
+    expect(await problem()).toBe("SmartRecruiters sent something Applitari can’t read.");
   });
 });
 

@@ -193,7 +193,7 @@ function sortBoard(board: Board, postings: Posting[], saved: SavedJob[], searche
       note(posting, known.outcome, job.id, known.statements);
       continue;
     }
-    if (!fitsAny(posting, searches)) {
+    if (posting.wordless || !fitsAny(posting, searches)) {
       note(posting, "no_fit", null);
       continue;
     }

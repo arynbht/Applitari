@@ -212,7 +212,8 @@ function boardAt(link: string): { kind: BoardKind; token: string } {
   const full = /^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`;
   const url = URL.canParse(full) ? new URL(full) : null;
   const kind = BOARD_HOSTS[url?.hostname ?? ""];
-  const token = url?.pathname.split("/")[1] ?? "";
+  // SmartRecruiters names the company later in the address of a form.
+  const token = url?.pathname.replace(/^\/oneclick-ui\/company\//, "/").split("/")[1] ?? "";
   // "embed" is Greenhouse's frame for other sites, not an employer's name.
   if (!kind || kind === EUROPE || !/^[A-Za-z0-9._-]{1,80}$/.test(token) || token === "embed")
     throw new Error(WHICH_LINKS);
