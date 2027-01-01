@@ -3,7 +3,7 @@ import type { Native } from "@/native/native";
 import type { Db } from "./db";
 
 const KEY = "failed_reads";
-const GIVE_UP_AFTER_DAYS = 3;
+const GIVE_UP_AFTER_DAYS = 2;
 
 /** The days each job's posting couldn't be read on, by job id. */
 type FailedReads = Record<string, string[]>;
@@ -17,6 +17,11 @@ async function failedReads(db: Db): Promise<FailedReads> {
 export async function givenUpOn(db: Db): Promise<Set<string>> {
   const failed = Object.entries(await failedReads(db));
   return new Set(failed.filter(([, days]) => days.length >= GIVE_UP_AFTER_DAYS).map(([id]) => id));
+}
+
+/** The jobs whose postings have failed at all, which the morning tries last. */
+export async function failedOn(db: Db): Promise<Set<string>> {
+  return new Set(Object.keys(await failedReads(db)));
 }
 
 /** Counts today against these jobs, and forgets the jobs that closed, were read or are gone. */

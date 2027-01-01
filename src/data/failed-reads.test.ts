@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { insert, update } from "./db";
-import { givenUpOn, noteFailedReads } from "./failed-reads";
+import { failedOn, givenUpOn, noteFailedReads } from "./failed-reads";
 
 async function withJobs(...ids: string[]) {
   let clock = new Date(2026, 11, 9, 7);
@@ -20,16 +20,22 @@ const kept = async (native: FakeNative) => {
 };
 
 describe("postings that couldn't be read", () => {
-  test("are given up on after three different days, not three tries", async () => {
+  test("are given up on after two different days, not two tries", async () => {
     const native = await withJobs("a");
-    for (const day of [9, 9, 9, 10]) {
+    for (const day of [9, 9]) {
       native.setDay(day);
       await noteFailedReads(native, ["a"]);
     }
     expect(await givenUpOn(native.db)).toEqual(new Set());
-    native.setDay(11);
+    native.setDay(10);
     await noteFailedReads(native, ["a"]);
     expect(await givenUpOn(native.db)).toEqual(new Set(["a"]));
+  });
+
+  test("are known from their first failure", async () => {
+    const native = await withJobs("a", "b");
+    await noteFailedReads(native, ["a"]);
+    expect(await failedOn(native.db)).toEqual(new Set(["a"]));
   });
 
   test("are kept as job ids and days only", async () => {
