@@ -1,5 +1,6 @@
 import type { SyntheticEvent } from "react";
 import { everySearch, saveEverySearch, type EverySearch } from "@/data/searches";
+import { countries } from "@/domain/country";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
@@ -10,23 +11,6 @@ import { Problem } from "@/ui/notice";
 import styles from "./jobs.module.css";
 
 const load = ({ db }: Native) => everySearch(db);
-
-/** Codes the platform can name that aren't one country. */
-const NOT_A_COUNTRY = new Set(["EU", "EZ", "QO", "UN", "XA", "XB", "ZZ"]);
-
-/** Every country by name, from the platform's own list. An old code gives way to today's. */
-export function countries(): [code: string, name: string][] {
-  const names = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
-  const letters = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
-  return letters
-    .flatMap((first) => letters.map((second) => first + second))
-    .filter((code) => !NOT_A_COUNTRY.has(code) && Intl.getCanonicalLocales(`und-${code}`)[0] === `und-${code}`)
-    .flatMap((code): [string, string][] => {
-      const name = names.of(code);
-      return name ? [[code, name]] : [];
-    })
-    .sort(([, a], [, b]) => a.localeCompare(b));
-}
 
 /** What holds for every search: companies never to show, and where the person works from. */
 export function EverySearchDialog({ onClose }: { onClose: () => void }) {

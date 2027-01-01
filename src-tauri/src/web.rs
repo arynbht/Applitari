@@ -1,14 +1,14 @@
 //! The only places Applitari goes on the web by itself: three job boards' public lists, one public
-//! list of remote jobs, and a look at whether a link opens. No website is read through an account.
+//! list of remote jobs, the US government's list for a person who asked it for a key, and a look at
+//! whether a link opens. No website is read through an account.
 
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, LOCATION, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 use url::{Host, Url};
 
 const MOST_BYTES: usize = 30_000_000;
-/// A public list answers with twenty jobs at most.
-const MOST_LIST_BYTES: usize = 5_000_000;
 const MOST_REDIRECTS: usize = 5;
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const LEADS_INSIDE: &str = "That link leads into a private network.";
@@ -26,13 +26,27 @@ pub enum Board {
 #[serde(rename_all = "lowercase")]
 pub enum List {
     Himalayas,
+    Usajobs,
+}
+
+/// What USAJOBS lets a question in with. It has no Debug, so it can't end up in a message.
+#[derive(Deserialize)]
+pub struct Access {
+    email: String,
+    key: String,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ListQuestion {
     /// Jobs for these words, open to people in this country, or in any when it is empty.
-    Search { words: String, country: String },
+    Search {
+        words: String,
+        country: String,
+        /// Remote jobs alone, or only the others.
+        remote: Option<bool>,
+        access: Option<Access>,
+    },
     /// Whether one job is still open, by the names in its address.
     Job { company: String, job: String },
 }
@@ -48,23 +62,6 @@ pub struct ListAnswer {
 pub struct Looked {
     opens: bool,
     title: String,
-}
-
-fn client(
-    may_follow: impl Fn(&Url) -> bool + Send + Sync + 'static,
-) -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .user_agent("Applitari")
-        .timeout(LONGEST_WAIT)
-        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() > MOST_REDIRECTS || !may_follow(attempt.url()) {
-                attempt.stop()
-            } else {
-                attempt.follow()
-            }
-        }))
-        .build()
-        .map_err(|e| e.to_string())
 }
 
 fn is_safe(url: &Url) -> bool {
@@ -109,11 +106,9 @@ async fn read(mut reply: reqwest::Response, most: usize) -> Result<Vec<u8>, Stri
 }
 
 pub async fn board(board: Board, token: &str) -> Result<String, String> {
-    let reply = client(is_safe)?
-        .get(board_url(board, token)?)
-        .send()
-        .await
-        .map_err(|_| "Couldn't reach the job board. Check your connection.")?;
+    let reply = fetch(board_url(board, token)?, is_safe, HeaderMap::new())
+        .await?
+        .ok_or("Couldn't reach the job board. Check your connection.")?;
     match reply.status().as_u16() {
         200 => String::from_utf8(read(reply, MOST_BYTES).await?)
             .map_err(|_| "The job board sent something unreadable.".into()),
@@ -124,10 +119,33 @@ pub async fn board(board: Board, token: &str) -> Result<String, String> {
     }
 }
 
-const HIMALAYAS: &str = "himalayas.app";
+impl List {
+    fn name(self) -> &'static str {
+        match self {
+            List::Himalayas => "Himalayas",
+            List::Usajobs => "USAJOBS",
+        }
+    }
 
-fn on_himalayas(url: &Url) -> bool {
-    is_safe(url) && url.host_str() == Some(HIMALAYAS)
+    fn host(self) -> &'static str {
+        match self {
+            List::Himalayas => "himalayas.app",
+            List::Usajobs => "data.usajobs.gov",
+        }
+    }
+
+    /// A list may send a question on only to itself, so a key goes nowhere else.
+    fn is_at(self, url: &Url) -> bool {
+        is_safe(url) && url.host_str() == Some(self.host())
+    }
+
+    /// Himalayas answers with twenty jobs at most, and USAJOBS with a hundred long ones.
+    fn most_bytes(self) -> usize {
+        match self {
+            List::Himalayas => 5_000_000,
+            List::Usajobs => MOST_BYTES,
+        }
+    }
 }
 
 /// The names in a job's address, each as one step of a path whatever it holds.
@@ -141,49 +159,96 @@ fn is_one_step(name: &str) -> bool {
 }
 
 fn list_url(list: List, question: &ListQuestion) -> Result<Url, String> {
-    let List::Himalayas = list;
-    let mut url =
-        Url::parse(&format!("https://{HIMALAYAS}/jobs/api")).map_err(|e| e.to_string())?;
+    let mut url = Url::parse(&format!("https://{}", list.host())).map_err(|e| e.to_string())?;
     match question {
-        ListQuestion::Search { words, country } => {
+        ListQuestion::Search {
+            words,
+            country,
+            remote,
+            ..
+        } => {
             let words = words.trim();
             if words.is_empty() || words.chars().count() > 100 {
                 return Err("Search for a job title of up to 100 characters.".into());
             }
-            let code = country.len() == 2 && country.chars().all(|c| c.is_ascii_uppercase());
-            if !country.is_empty() && !code {
-                return Err("That isn't a country's code.".into());
-            }
-            url.set_path("/jobs/api/search");
-            let mut query = url.query_pairs_mut();
-            query.append_pair("q", words).append_pair("sort", "recent");
-            if code {
-                query.append_pair("country", country);
+            match list {
+                List::Himalayas => {
+                    let code =
+                        country.len() == 2 && country.chars().all(|c| c.is_ascii_uppercase());
+                    if !country.is_empty() && !code {
+                        return Err("That isn't a country's code.".into());
+                    }
+                    url.set_path("/jobs/api/search");
+                    let mut query = url.query_pairs_mut();
+                    query.append_pair("q", words).append_pair("sort", "recent");
+                    if code {
+                        query.append_pair("country", country);
+                    }
+                }
+                List::Usajobs => {
+                    url.set_path("/api/Search");
+                    let mut query = url.query_pairs_mut();
+                    query
+                        .append_pair("PositionTitle", words)
+                        .append_pair("WhoMayApply", "Public")
+                        .append_pair("Fields", "Full")
+                        .append_pair("ResultsPerPage", "100")
+                        .append_pair("SortField", "opendate")
+                        .append_pair("SortDirection", "desc");
+                    if let Some(remote) = remote {
+                        query
+                            .append_pair("RemoteIndicator", if *remote { "True" } else { "False" });
+                    }
+                }
             }
         }
         ListQuestion::Job { company, job } => {
-            if !is_one_step(company) || !is_one_step(job) {
-                return Err("That isn't a job on Himalayas.".into());
+            if !matches!(list, List::Himalayas) || !is_one_step(company) || !is_one_step(job) {
+                return Err(format!("That isn't a job on {}.", list.name()));
             }
             url.path_segments_mut()
                 .map_err(|()| "That isn't a job on Himalayas.")?
-                .extend(["companies", company, "jobs", job]);
+                .extend(["jobs", "api", "companies", company, "jobs", job]);
         }
     }
     Ok(url)
 }
 
+/// USAJOBS knows a person by their key, and by the email they asked for it with as the program's name.
+fn list_headers(list: List, question: &ListQuestion) -> Result<HeaderMap, String> {
+    let mut headers = HeaderMap::new();
+    if let List::Usajobs = list {
+        let ListQuestion::Search {
+            access: Some(Access { email, key }),
+            ..
+        } = question
+        else {
+            return Err("USAJOBS needs your key. Add it in Settings.".into());
+        };
+        let secret = |text: &str| {
+            let mut value = HeaderValue::from_str(text)
+                .map_err(|_| "That email or key can't be sent. Check them in Settings.")?;
+            value.set_sensitive(true);
+            Ok::<_, String>(value)
+        };
+        headers.insert(USER_AGENT, secret(email)?);
+        headers.insert(HeaderName::from_static("authorization-key"), secret(key)?);
+    }
+    Ok(headers)
+}
+
 /// Asks a public list one thing. Any answer from it comes back, so the caller can stop when told to.
 pub async fn list(list: List, question: &ListQuestion) -> Result<ListAnswer, String> {
-    let reply = client(on_himalayas)?
-        .get(list_url(list, question)?)
-        .send()
-        .await
-        .map_err(|_| "Couldn't reach Himalayas. Check your connection.")?;
+    let name = list.name();
+    let url = list_url(list, question)?;
+    let headers = list_headers(list, question)?;
+    let reply = fetch(url, move |url| list.is_at(url), headers)
+        .await?
+        .ok_or_else(|| format!("Couldn't reach {name}. Check your connection."))?;
     let status = reply.status().as_u16();
     let body = if status == 200 {
-        String::from_utf8(read(reply, MOST_LIST_BYTES).await?)
-            .map_err(|_| "Himalayas sent something unreadable.")?
+        String::from_utf8(read(reply, list.most_bytes()).await?)
+            .map_err(|_| format!("{name} sent something unreadable."))?
     } else {
         String::new()
     };
@@ -199,22 +264,40 @@ fn is_private(ip: IpAddr) -> bool {
                 || v4.is_link_local()
                 || v4.is_unspecified()
                 || v4.is_multicast()
-                || v4.is_broadcast()
                 || a == 0
                 || (a == 100 && (64..128).contains(&b))
+                || v4.octets().starts_with(&[192, 0, 0])
+                // Networks that test themselves, and those kept for later.
+                || (a == 198 && (18..20).contains(&b))
+                || a >= 240
         }
         IpAddr::V6(v6) => {
             v6.to_ipv4_mapped().is_some_and(|v4| is_private(v4.into()))
-                || v6.is_loopback()
-                || v6.is_unspecified()
                 || v6.is_multicast()
                 || is_local_v6(v6)
+                || carries_v4(v6)
         }
     }
 }
 
 fn is_local_v6(ip: Ipv6Addr) -> bool {
     matches!(ip.segments()[0] & 0xffc0, 0xfe80 | 0xfec0) || ip.segments()[0] & 0xfe00 == 0xfc00
+}
+
+/// Addresses that stand for an IPv4 one a gateway would go on to, which may be inside. No website
+/// needs one, so none is asked. `::` and `::1` are among the first.
+fn carries_v4(ip: Ipv6Addr) -> bool {
+    matches!(
+        ip.segments(),
+        [0, 0, 0, 0, 0, 0, _, _]
+            | [0, 0, 0, 0, 0xffff, 0, _, _]
+            // NAT64, for everyone and for one network.
+            | [0x64, 0xff9b, 0, 0, 0, 0, _, _]
+            | [0x64, 0xff9b, 1, ..]
+            // Teredo and 6to4.
+            | [0x2001, 0, ..]
+            | [0x2002, ..]
+    )
 }
 
 /// A link can come from a stranger's posting, so it may only lead to a public website.
@@ -287,9 +370,10 @@ enum Answer<Page> {
 }
 
 /// Goes where a link leads, one redirect at a time, and asks only addresses it has checked.
-/// Nothing comes back when the link doesn't open.
+/// Nothing comes back when the link doesn't open, or moves to where it may not go.
 async fn follow<Page, Finding, Asking>(
     mut url: Url,
+    may_go: impl Fn(&Url) -> bool,
     find: impl Fn(String) -> Finding,
     ask: impl Fn(Url, Vec<SocketAddr>) -> Asking,
 ) -> Result<Option<Page>, String>
@@ -305,8 +389,8 @@ where
         match ask(url.clone(), public_only(addresses)?).await {
             Some(Answer::Came(page)) => return Ok(Some(page)),
             Some(Answer::Moved(to)) => match redirected(&url, &to)? {
-                Some(next) => url = next,
-                None => return Ok(None),
+                Some(next) if may_go(&next) => url = next,
+                _ => return Ok(None),
             },
             None => return Ok(None),
         }
@@ -338,26 +422,38 @@ fn pinned(
 async fn ask(
     url: Url,
     addresses: Vec<SocketAddr>,
+    headers: HeaderMap,
     until: Instant,
 ) -> Option<Answer<reqwest::Response>> {
     let wait = until.saturating_duration_since(Instant::now());
     let client = pinned(url.host_str()?, &addresses, wait).ok()?;
-    let reply = client.get(url).send().await.ok()?;
+    let reply = client.get(url).headers(headers).send().await.ok()?;
     match reply.status().as_u16() {
         301 | 302 | 303 | 307 | 308 => {
-            let to = reply.headers().get(reqwest::header::LOCATION)?;
+            let to = reply.headers().get(LOCATION)?;
             let to = std::str::from_utf8(to.as_bytes()).ok()?;
             Some(Answer::Moved(to.to_owned()))
         }
-        _ if reply.status().is_success() => Some(Answer::Came(reply)),
-        _ => None,
+        _ => Some(Answer::Came(reply)),
     }
 }
 
-pub async fn look(address: &str) -> Result<Looked, String> {
-    let url = safe(address)?;
+/// Every request goes out through here, so each one is checked at every step of its way.
+async fn fetch(
+    url: Url,
+    may_go: impl Fn(&Url) -> bool,
+    headers: HeaderMap,
+) -> Result<Option<reqwest::Response>, String> {
     let until = Instant::now() + LONGEST_WAIT;
-    let Some(reply) = follow(url, find, |url, addresses| ask(url, addresses, until)).await? else {
+    follow(url, may_go, find, |url, addresses| {
+        ask(url, addresses, headers.clone(), until)
+    })
+    .await
+}
+
+pub async fn look(address: &str) -> Result<Looked, String> {
+    let reply = fetch(safe(address)?, is_safe, HeaderMap::new()).await?;
+    let Some(reply) = reply.filter(|reply| reply.status().is_success()) else {
         return Ok(Looked {
             opens: false,
             title: String::new(),
@@ -391,6 +487,8 @@ mod tests {
         let question = ListQuestion::Search {
             words: words.into(),
             country: country.into(),
+            remote: None,
+            access: None,
         };
         list_url(List::Himalayas, &question)
     }
@@ -437,7 +535,7 @@ mod tests {
 
     #[test]
     fn a_list_can_only_redirect_to_itself() {
-        let may = |address: &str| on_himalayas(&Url::parse(address).unwrap());
+        let may = |address: &str| List::Himalayas.is_at(&Url::parse(address).unwrap());
         assert!(may("https://himalayas.app/jobs/api/search?q=a"));
         for bad in [
             "http://himalayas.app/jobs",
@@ -451,13 +549,62 @@ mod tests {
         }
     }
 
+    fn usajobs(words: &str, remote: Option<bool>, access: Option<(&str, &str)>) -> ListQuestion {
+        ListQuestion::Search {
+            words: words.into(),
+            country: "US".into(),
+            remote,
+            access: access.map(|(email, key)| Access {
+                email: email.into(),
+                key: key.into(),
+            }),
+        }
+    }
+
+    #[test]
+    fn usajobs_is_asked_as_its_documentation_says() {
+        let url = list_url(List::Usajobs, &usajobs("IT & data", Some(false), None)).unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://data.usajobs.gov/api/Search?PositionTitle=IT+%26+data&WhoMayApply=Public&Fields=Full\
+            &ResultsPerPage=100&SortField=opendate&SortDirection=desc&RemoteIndicator=False"
+        );
+        let job = ListQuestion::Job {
+            company: "a".into(),
+            job: "b".into(),
+        };
+        assert!(list_url(List::Usajobs, &job).is_err());
+    }
+
+    #[test]
+    fn a_key_goes_in_its_header_and_is_never_shown() {
+        let question = usajobs("nurse", None, Some(("me@example.com", "the-key")));
+        let headers = list_headers(List::Usajobs, &question).unwrap();
+        assert_eq!(headers[USER_AGENT], "me@example.com");
+        assert_eq!(headers["authorization-key"], "the-key");
+        let shown = format!("{headers:?}{}", list_url(List::Usajobs, &question).unwrap());
+        assert!(
+            !shown.contains("the-key") && !shown.contains("me@"),
+            "{shown}"
+        );
+        assert!(list_headers(List::Himalayas, &question).unwrap().is_empty());
+        assert!(list_headers(List::Usajobs, &usajobs("nurse", None, None)).is_err());
+        let split = usajobs("nurse", None, Some(("me@example.com", "a\r\nHost: b")));
+        assert!(list_headers(List::Usajobs, &split).is_err());
+    }
+
     #[test]
     fn the_screens_can_ask_a_list_two_things() {
         let read = |json: &str| serde_json::from_str::<ListQuestion>(json);
         assert!(read(r#"{"kind":"search","words":"web","country":""}"#).is_ok());
+        assert!(
+            read(r#"{"kind":"search","words":"web","country":"","remote":true,"access":{"email":"a@b","key":"k"}}"#)
+                .is_ok()
+        );
         assert!(read(r#"{"kind":"job","company":"a","job":"b"}"#).is_ok());
         assert!(read(r#"{"kind":"apply","url":"https://x.example"}"#).is_err());
         assert!(serde_json::from_str::<List>("\"himalayas\"").is_ok());
+        assert!(serde_json::from_str::<List>("\"usajobs\"").is_ok());
         assert!(serde_json::from_str::<List>("\"evil.example\"").is_err());
     }
 
@@ -484,10 +631,39 @@ mod tests {
             "::ffff:10.0.0.1",
             "fd00::1",
             "fe80::1",
+            "192.0.0.8",
+            "198.18.0.1",
+            "198.19.255.255",
+            "240.0.0.1",
+            "255.255.255.255",
+            "::",
+            "::1",
+            "::ffff:198.18.0.1",
+            "::ffff:240.0.0.1",
+            "::10.0.0.1",
+            "::ffff:0:10.0.0.1",
+            "64:ff9b::10.0.0.1",
+            "64:ff9b::5db8:d822",
+            "64:ff9b:1::1",
+            "2001:0:4136:e378::1",
+            "2002:a00:1::1",
+            "2002:5db8:d822::1",
         ] {
             assert!(is_private(ip.parse().unwrap()), "{ip}");
         }
-        assert!(!is_private("93.184.216.34".parse().unwrap()));
+        for ip in [
+            "93.184.216.34",
+            "198.17.255.255",
+            "198.20.0.1",
+            "223.255.255.1",
+            "::ffff:93.184.216.34",
+            "2606:2800:220:1::1",
+            "2001:4860:4860::8888",
+            "64:ff9c::1",
+            "2003::1",
+        ] {
+            assert!(!is_private(ip.parse().unwrap()), "{ip}");
+        }
     }
 
     #[test]
@@ -516,6 +692,7 @@ mod tests {
         let asked = std::cell::RefCell::new(Vec::new());
         let end = follow(
             safe("https://start.example/").unwrap(),
+            |url| url.host_str() != Some("elsewhere.example"),
             |host| std::future::ready(Some(lookup(&host))),
             |url, addresses| {
                 asked.borrow_mut().push((url.to_string(), addresses));
@@ -582,22 +759,90 @@ mod tests {
         assert_eq!(looked.get(), 1);
     }
 
-    #[tokio::test]
-    async fn a_pinned_request_goes_to_the_checked_address_and_not_where_the_name_points() {
+    /// A server on this computer that gives one answer, and then listens to no one.
+    fn answers(
+        reply: impl Into<String>,
+    ) -> (Url, Vec<SocketAddr>, std::thread::JoinHandle<String>) {
         use std::io::{Read, Write};
+        let reply = reply.into();
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = server.local_addr().unwrap();
-        let answered = std::thread::spawn(move || {
+        let heard = std::thread::spawn(move || {
             let (mut stream, _) = server.accept().unwrap();
-            let _ = stream.read(&mut [0; 1024]).unwrap();
-            stream
-                .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-                .unwrap();
+            let mut asked = [0; 2048];
+            let length = stream.read(&mut asked).unwrap();
+            stream.write_all(reply.as_bytes()).unwrap();
+            String::from_utf8_lossy(&asked[..length]).into_owned()
         });
-        let client = pinned("nowhere.invalid", &[address], LONGEST_WAIT).unwrap();
         let url = format!("http://nowhere.invalid:{}/", address.port());
+        (Url::parse(&url).unwrap(), vec![address], heard)
+    }
+
+    #[tokio::test]
+    async fn a_pinned_request_goes_to_the_checked_address_and_not_where_the_name_points() {
+        let (url, addresses, heard) =
+            answers("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+        let client = pinned("nowhere.invalid", &addresses, LONGEST_WAIT).unwrap();
         assert_eq!(client.get(url).send().await.unwrap().status(), 204);
-        answered.join().unwrap();
+        heard.join().unwrap();
+    }
+
+    #[test]
+    fn a_pinned_request_goes_through_no_proxy() {
+        // The test above again, on its own, where every request is told to use a proxy that isn't there.
+        let again = "web::tests::a_pinned_request_goes_to_the_checked_address_and_not_where_the_name_points";
+        let mut run = std::process::Command::new(std::env::current_exe().unwrap());
+        run.args(["--exact", again]);
+        for name in ["http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"] {
+            run.env(name, "http://127.0.0.1:9");
+        }
+        let said = run
+            .env_remove("no_proxy")
+            .env_remove("NO_PROXY")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&said.stdout);
+        assert!(said.contains("1 passed"), "{said}");
+    }
+
+    #[tokio::test]
+    async fn a_pinned_request_follows_no_redirect_by_itself() {
+        let (url, addresses, heard) = answers(
+            "HTTP/1.1 302 Found\r\nLocation: /inside\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        let client = pinned("nowhere.invalid", &addresses, LONGEST_WAIT).unwrap();
+        assert_eq!(client.get(url).send().await.unwrap().status(), 302);
+        heard.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_answer_is_a_move_or_whatever_else_they_said() {
+        let asking = |reply: &str| {
+            let (url, addresses, heard) = answers(reply);
+            let mut headers = HeaderMap::new();
+            headers.insert(USER_AGENT, HeaderValue::from_static("me@example.com"));
+            async move {
+                let until = Instant::now() + LONGEST_WAIT;
+                let answer = ask(url, addresses, headers, until).await.unwrap();
+                (answer, heard.join().unwrap())
+            }
+        };
+        let moved = "HTTP/1.1 307 Moved\r\nLocation: /on\r\nContent-Length: 0\r\n\r\n";
+        let (answer, heard) = asking(moved).await;
+        assert!(matches!(answer, Answer::Moved(to) if to == "/on"));
+        assert!(
+            heard.to_lowercase().contains("user-agent: me@example.com"),
+            "{heard}"
+        );
+        let (answer, _) = asking("HTTP/1.1 429 Slow\r\nContent-Length: 0\r\n\r\n").await;
+        assert!(matches!(answer, Answer::Came(reply) if reply.status() == 429));
+    }
+
+    #[tokio::test]
+    async fn a_question_is_not_sent_on_to_where_it_may_not_go() {
+        let (end, asked) = walk(|_| at(PUBLIC), moved_once("https://elsewhere.example/")).await;
+        assert_eq!(end, Ok(None));
+        assert_eq!(asked.len(), 1);
     }
 
     #[tokio::test]

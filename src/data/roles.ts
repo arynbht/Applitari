@@ -1,3 +1,4 @@
+import { currencyOf, personCountry } from "@/domain/country";
 import { isSearchedFor, roleKey } from "@/domain/roles";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db } from "./db";
@@ -93,6 +94,7 @@ export async function searchForRole(native: Native, id: string): Promise<void> {
     places: first?.places ?? [],
     remote: first?.remote ?? false,
     minPay: first?.minPay ?? null,
+    payCurrency: first?.payCurrency ?? currencyOf(personCountry()) ?? "USD",
   });
   await native.db.batch([{ sql: "delete from other_roles where id = ?", params: [id] }]);
 }

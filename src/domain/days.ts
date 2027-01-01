@@ -1,3 +1,5 @@
+import { locale } from "./country";
+
 /** Days are written "2026-12-09" and times "13:30", on the person's own clock. */
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -23,9 +25,9 @@ export const addDays = (day: string, n: number): string =>
   new Date(noon(day) + n * 86_400_000).toISOString().slice(0, 10);
 
 const written = (day: string, how: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", { ...how, timeZone: "UTC" }).format(noon(day));
+  new Intl.DateTimeFormat(locale(), { ...how, timeZone: "UTC" }).format(noon(day));
 
-/** "December 14". */
+/** "December 14", or "14 December". */
 export const longDay = (day: string): string => written(day, { month: "long", day: "numeric" });
 /** "Dec 14". */
 export const shortDay = (day: string): string => written(day, { month: "short", day: "numeric" });
@@ -34,8 +36,12 @@ export const weekday = (day: string): string => written(day, { weekday: "long" }
 /** "Mon, Dec 14". */
 export const nearDay = (day: string): string => `${written(day, { weekday: "short" })}, ${shortDay(day)}`;
 
-/** "10 am", "1:30 pm". */
+const countsTo12 = () =>
+  new Intl.DateTimeFormat(locale(), { hour: "numeric" }).resolvedOptions().hourCycle?.startsWith("h1") ?? true;
+
+/** "10 am" and "1:30 pm", or "10:00" and "13:30" where clocks count to 24. */
 export function clockTime(time: string): string {
+  if (!countsTo12()) return time;
   const [hour = 0, minute = 0] = time.split(":").map(Number);
   return `${hour % 12 || 12}${minute ? `:${two(minute)}` : ""} ${hour < 12 ? "am" : "pm"}`;
 }

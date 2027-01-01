@@ -199,11 +199,11 @@ test("what work I want becomes my first search", async () => {
   await user.click(button("Save and go on"));
   expect((await screen.findByRole("alert")).textContent).toMatch(/at least one place/);
   await user.type(box("Places"), "Bath");
-  await user.type(box("Least pay a year"), "30,000");
+  await user.type(box("Least pay a year"), "£30,000");
   await user.click(button("Save and go on"));
   expect(await headline("Find a first job.")).toBeTruthy();
   expect(await savedSearches(native.db)).toMatchObject([
-    { titles: ["baker", "pastry"], places: ["Bath"], remote: true, minPay: 30_000 },
+    { titles: ["baker", "pastry"], places: ["Bath"], remote: true, minPay: 30_000, payCurrency: "GBP" },
   ]);
   expect((await everySearch(native.db)).neverShow).toEqual(["Mill Kitchen"]);
 });

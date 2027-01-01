@@ -8,10 +8,12 @@ export interface Posting {
   /** "Boston", "Remote in the US", or empty. */
   place: string;
   remote: boolean;
-  /** Dollars a year, or null when the source gives no pay in dollars a year. */
+  /** For a whole year, or null when the source doesn't give that. */
   payMin: number | null;
   payMax: number | null;
-  /** Pay in the source's own terms when it isn't dollars a year, such as "$60 an hour". */
+  /** The currency of those two, as three letters. US dollars when it isn't here. */
+  payCurrency?: string;
+  /** Pay in the source's own terms when it isn't for a year, such as "$60 an hour". */
   paySaid?: string;
   /** Dates as ISO times. Each is there only when the source gave a sensible one. */
   firstPostedAt?: string;
@@ -36,6 +38,10 @@ export interface Search {
   places: string[];
   /** Remote jobs count, wherever they are. */
   remote: boolean;
-  /** The least a year's pay may be. A job that gives no yearly pay still passes. */
+  /** The least a year's pay may be. A job that gives no yearly pay in the same currency still passes. */
   minPay: number | null;
+  payCurrency: string;
 }
+
+/** Whether a place someone wrote says the job is remote. */
+export const saysRemote = (place: string): boolean => /(?<!\b(?:no|not|non)[ -])\bremote\b/i.test(place);

@@ -1,7 +1,7 @@
 /**
- * Writes extension/rules.js from src/domain/questions.ts, so the app and the extension agree on
- * which questions are the same and which are private. Then writes the mark of the extension's files
- * for both of them, so the app can tell an extension saved before it was updated.
+ * Writes extension/rules.js from src/domain/questions.ts and private-questions.ts, so the app and the
+ * extension agree on which questions are the same and which are private. Then writes the mark of the
+ * extension's files for both of them, so the app can tell an extension saved before it was updated.
  * extension/questions.test.ts fails when any of these is old.
  */
 import { createHash } from "node:crypto";
@@ -12,9 +12,11 @@ import { format, resolveConfig } from "prettier";
 const file = (path: string) => new URL(`../${path}`, import.meta.url);
 
 export async function extensionRules() {
-  const source = await readFile(file("src/domain/questions.ts"), "utf8");
-  const code = stripTypeScriptTypes(source).replace(/^export /gm, "");
-  const wrapped = `// Made from src/domain/questions.ts by "pnpm extension". Change it there, not here.
+  const sources = ["src/domain/private-questions.ts", "src/domain/questions.ts"].map((path) =>
+    readFile(file(path), "utf8"),
+  );
+  const code = stripTypeScriptTypes((await Promise.all(sources)).join("\n")).replace(/^(?:export |import .*)/gm, "");
+  const wrapped = `// Made from src/domain/questions.ts and private-questions.ts by "pnpm extension". Change them there, not here.
 globalThis.applitariRules = (() => {
 ${code}
 return { questionKey, isPrivate, isUnsure };

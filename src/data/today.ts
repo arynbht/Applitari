@@ -25,7 +25,8 @@ export interface Job {
   url: string;
   payMin: number | null;
   payMax: number | null;
-  /** Pay in the posting's own terms, when it isn't dollars a year. */
+  payCurrency: string;
+  /** Pay in the posting's own terms, when it isn't for a year. */
   paySaid: string;
   /** The public list it was found on, or nothing for the company's own page and what was pasted. */
   publicList: string | null;
@@ -44,7 +45,7 @@ export const ASKS = `
   left join facts f on f.id = s.fact_id`;
 
 export const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min as payMin, j.pay_max as payMax,
-  j.pay_said as paySaid, j.public_list as publicList, p.state`;
+  j.pay_currency as payCurrency, j.pay_said as paySaid, j.public_list as publicList, p.state`;
 export const JOBS_AND_APPLICATIONS = "jobs j left join applications p on p.job_id = j.id";
 
 /** Put there by a rule that is still on, and not taken back. */

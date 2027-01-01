@@ -105,7 +105,7 @@ describe("putting right what the sheet says", () => {
     await expect(changeJob(app, "penrose", { pay: "plenty" })).rejects.toThrow("Write the pay like");
   });
 
-  test("pay that isn't dollars a year keeps its words, and is in the download", async () => {
+  test("pay that isn't for a year keeps its words, and is in the download", async () => {
     await changeJob(app, "penrose", { pay: "€60 an hour" });
     const job = await one("penrose");
     expect(job).toMatchObject({ payMin: null, payMax: null, paySaid: "€60 an hour" });
@@ -114,6 +114,14 @@ describe("putting right what the sheet says", () => {
     expect(await one("penrose")).toMatchObject({ payMax: 1_200_000, paySaid: "" });
     await changeJob(app, "penrose", { pay: "$1200k" });
     expect((await one("penrose")).payMax).toBe(1_200_000);
+  });
+
+  test("pay is in the money of the country the job is in, or of the one that was written", async () => {
+    await changeJob(app, "penrose", { place: "Leeds, UK" });
+    await changeJob(app, "penrose", { pay: "45k" });
+    expect(await one("penrose")).toMatchObject({ payMax: 45_000, payCurrency: "GBP" });
+    await changeJob(app, "penrose", { pay: "€50k" });
+    expect(await one("penrose")).toMatchObject({ payMax: 50_000, payCurrency: "EUR" });
   });
 
   test("clearing the day they were last heard from doesn't undo what they said", async () => {
@@ -277,6 +285,12 @@ describe("the sheet", () => {
     expect(by("pay", true).slice(0, 2)).toEqual(["copperwick", "fennick"]);
     expect(by("pay", true).at(-1)).toBe("merrowdale");
     expect(by("pay", false).at(-1)).toBe("merrowdale");
+    await changeJob(app, "penrose", { pay: "£900k" });
+    const currencies = sorted(await all(), { by: "pay", down: true }, clock(), given)
+      .filter((j) => j.payMax !== null)
+      .map((j) => j.payCurrency);
+    // Pounds and dollars have no order between them, so each keeps to itself.
+    expect(currencies.filter((currency, i) => i > 0 && currency !== currencies[i - 1])).toHaveLength(1);
     expect(by("heard", false)[0]).toBe("copperwick");
     expect(by("next", false).slice(0, 2)).toEqual(["osier", "merrowdale"]);
     expect(by("next", false).slice(-2).sort()).toEqual(["copperwick", "quill"]);

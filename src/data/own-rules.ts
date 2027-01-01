@@ -97,6 +97,7 @@ type Candidate = Omit<RuledJob, "remote"> & {
 function candidates(db: Db, withPostings: boolean, only?: string): Promise<Candidate[]> {
   return db.all<Candidate>(
     `select j.id as jobId, j.company, j.title, j.place, j.remote, j.pay_min as payMin, j.pay_max as payMax,
+      j.pay_currency as payCurrency,
       ${withPostings ? "j.posting" : "''"} as posting, j.found_at as foundAt, j.read_at is not null as read,
       a.job_id is not null as made, exists (select 1 from doubts d where d.job_id = j.id) as doubtful,
       (select count(*) from asks k where k.job_id = j.id) as asks,

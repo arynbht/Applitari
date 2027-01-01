@@ -1,11 +1,13 @@
 import type { SyntheticEvent } from "react";
+import { saveCountry } from "@/data/searches";
 import { savePerson } from "@/data/settings";
 import { forgetTyped } from "@/data/start";
+import { countries } from "@/domain/country";
 import { shortLink, type Resume } from "@/domain/resume";
 import { webAddress } from "@/domain/web-address";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
-import { TextArea, TextField } from "@/ui/field";
+import { SelectField, TextArea, TextField } from "@/ui/field";
 import { formText, linesOf } from "@/ui/form";
 import { Problem } from "@/ui/notice";
 import type { PartProps } from "./start-screen";
@@ -18,7 +20,7 @@ type Link = Resume["person"]["links"][number];
 const linksFrom = (typed: string, before: Link[]): Link[] =>
   linesOf(typed).map((url) => before.find((link) => link.url === webAddress(url)) ?? { label: "", url });
 
-export function YouPart({ person, typed: { you = {} }, onDone, skip }: PartProps) {
+export function YouPart({ person, every, typed: { you = {} }, onDone, skip }: PartProps) {
   const { run, busy, problem } = useAct();
   const typing = useTyped("you");
 
@@ -36,6 +38,7 @@ export function YouPart({ person, typed: { you = {} }, onDone, skip }: PartProps
         place: said("place"),
         links: linksFrom(said("links"), person.links),
       });
+      if (said("country") !== every.country) await saveCountry(n, said("country"));
       await forgetTyped(n.db, "you");
     });
     if (saved) onDone();
@@ -66,6 +69,20 @@ export function YouPart({ person, typed: { you = {} }, onDone, skip }: PartProps
           defaultValue={you.place ?? person.place}
           hint="As it should stand on your résumé."
         />
+        <SelectField
+          label="Country you are in"
+          name="country"
+          autoComplete="country"
+          defaultValue={you.country ?? every.country}
+          hint="Dates, money and a résumé’s paper size follow it. So do the remote jobs you are shown."
+        >
+          <option value="">Not said, so this computer’s</option>
+          {countries().map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </SelectField>
       </div>
       <TextArea
         label="Links"

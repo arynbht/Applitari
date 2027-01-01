@@ -6,7 +6,8 @@ import { resumeFor } from "@/data/resumes";
 import { uploadKind } from "@/data/settings";
 import type { Paper } from "@/domain/letter";
 import { letterFileName, resumeFileName } from "@/domain/resume";
-import type { BoardKind, Native } from "@/native/native";
+import type { Native } from "@/native/native";
+import { BOARD_HOSTS, EUROPE, type Site } from "./board-hosts";
 import { EXTENSION_VERSION } from "./extension-version";
 import { makeFile, type MakePdf } from "./paper";
 
@@ -33,19 +34,6 @@ const markSentWith = z
 
 const OUT_OF_DATE =
   "Applitari was updated, so press “Save the extension” in its Settings, then the reload arrow on Applitari’s card in chrome://extensions.";
-
-/** Greenhouse keeps its European boards apart, so one name there is another company here. */
-const EUROPE = "greenhouse in Europe";
-type Site = BoardKind | typeof EUROPE;
-
-const BOARD_HOSTS: Partial<Record<string, Site>> = {
-  "boards.eu.greenhouse.io": EUROPE,
-  "job-boards.eu.greenhouse.io": EUROPE,
-  "boards.greenhouse.io": "greenhouse",
-  "job-boards.greenhouse.io": "greenhouse",
-  "jobs.lever.co": "lever",
-  "jobs.ashbyhq.com": "ashby",
-};
 
 const GREENHOUSE_PATH = /^\/([^/]+)\/jobs\/([^/]+)$/;
 const POSTING_PATHS: Record<Site, RegExp> = {

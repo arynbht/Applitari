@@ -10,6 +10,7 @@ export interface SheetJob {
   place: string;
   payMin: number | null;
   payMax: number | null;
+  payCurrency: string;
   paySaid: string;
   url: string;
   state: SentState;
@@ -130,9 +131,12 @@ export function sorted<J extends SheetJob>(jobs: J[], { by, down }: Sort, clock:
     key: sortKey(job, by, clock, given.filter((a) => a.jobId === job.jobId).length),
   }));
   const empty = (key: Key) => key === null || key === "";
+  // Amounts in two currencies have no order, so each currency keeps to itself.
+  const group = ({ job }: { job: J }) => (by === "pay" ? job.payCurrency : "");
   return keyed
     .sort((a, b) => {
       if (empty(a.key) || empty(b.key)) return Number(empty(a.key)) - Number(empty(b.key));
+      if (group(a) !== group(b)) return group(a) < group(b) ? -1 : 1;
       const order =
         typeof a.key === "number" && typeof b.key === "number"
           ? a.key - b.key

@@ -20,6 +20,7 @@ const search = (more: Partial<Search> = {}): Search => ({
   places: [],
   remote: false,
   minPay: null,
+  payCurrency: "USD",
   ...more,
 });
 const passes = (s: Partial<Search>, p: Partial<Posting> = {}) => fits(job(p), search(s));
@@ -58,6 +59,8 @@ describe("what fits", () => {
     expect(passes({ minPay: 150_001 })).toBe(false);
     expect(passes({ minPay: 130_000 }, { payMin: 120_000, payMax: null })).toBe(false);
     expect(passes({ minPay: 500_000 }, { payMin: null, payMax: null })).toBe(true);
+    expect(passes({ minPay: 500_000 }, { payCurrency: "GBP" })).toBe(true);
+    expect(passes({ minPay: 500_000, payCurrency: "GBP" }, { payCurrency: "GBP" })).toBe(false);
   });
 
   test("ignores a blank word", () => {

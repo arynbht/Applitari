@@ -4,8 +4,11 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[a-z]*[0-9][0-9,]*(?:\.[0-9]+)?(?:\s?%|\s?per ?cent|\s?(?:thousand|million|billion)|[a-z]*)|[a-z]+")
-        .expect("the pattern is fixed")
+    Regex::new(concat!(
+        r"[a-z]*(?:[0-9]{1,3}(?:\.[0-9]{3}){2,}|[0-9][0-9,]*(?:['’][0-9]{3})*(?:\.[0-9]+)?)",
+        r"(?:\s?%|\s?per ?cent|\s?(?:thousand|million|billion|lakhs?|crores?)|[a-z]*)|[a-z]+"
+    ))
+    .expect("the pattern is fixed")
 });
 
 fn word(token: &str) -> Option<&'static str> {
@@ -32,7 +35,9 @@ fn word(token: &str) -> Option<&'static str> {
         "ninety" => "90",
         "hundred" | "hundreds" => "100",
         "thousand" | "thousands" => "1000",
+        "lakh" | "lakhs" => "100000",
         "million" | "millions" => "1000000",
+        "crore" | "crores" => "10000000",
         "billion" => "1000000000",
         "half" | "halved" | "halving" => "half",
         "twice" | "double" | "doubled" | "doubling" => "2x",
@@ -49,13 +54,20 @@ fn read(token: &str) -> Option<String> {
         return None;
     }
     let end = token
-        .find(|c: char| !c.is_ascii_digit() && c != ',' && c != '.')
+        .find(|c: char| !c.is_ascii_digit() && !",.'’".contains(c))
         .unwrap_or(token.len());
-    let amount: f64 = token[..end].replace(',', "").parse().ok()?;
+    let mut digits = token[..end].replace([',', '\'', '’'], "");
+    // Two points or more stand between thousands, as in 1.200.000. One is a decimal point.
+    if digits.matches('.').count() > 1 {
+        digits = digits.replace('.', "");
+    }
+    let amount: f64 = digits.parse().ok()?;
     let tail = token[end..].trim();
     let times = match tail {
         "k" | "thousand" => 1e3,
+        "lakh" | "lakhs" => 1e5,
         "m" | "million" => 1e6,
+        "crore" | "crores" => 1e7,
         "b" | "bn" | "billion" => 1e9,
         _ => 1.0,
     };

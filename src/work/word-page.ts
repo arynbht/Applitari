@@ -3,6 +3,7 @@
  * system could trip over. A .docx is a zip of a few XML files, which are written here by hand.
  */
 
+import type { Paper } from "@/domain/country";
 import { zip } from "./zip";
 
 type Look = "Title" | "Subtitle" | "Heading1" | "Heading2" | "ListBullet" | "BodyText" | "Normal";
@@ -119,12 +120,16 @@ const core = (title: string, author: string) =>
   `${HEAD}<cp:coreProperties xmlns:cp="${PACKAGE}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">` +
   `<dc:title>${escaped(title)}</dc:title><dc:creator>${escaped(author)}</dc:creator></cp:coreProperties>`;
 
-/** US Letter with the margins of the PDF. */
-const PAGE =
-  '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
+const SIZES: Record<Paper, string> = { letter: 'w:w="12240" w:h="15840"', a4: 'w:w="11906" w:h="16838"' };
+
+/** The PDF's margins. */
+const pageOf = (paper: Paper) =>
+  `<w:sectPr><w:pgSz ${SIZES[paper]}/>` +
   '<w:pgMar w:top="1008" w:right="1008" w:bottom="1008" w:left="1008" w:header="504" w:footer="504" w:gutter="0"/></w:sectPr>';
 
-export function wordFile({ title, author }: { title: string; author: string }, page: WordParagraph[]): Uint8Array {
+type About = { title: string; author: string; paper: Paper };
+
+export function wordFile({ title, author, paper }: About, page: WordParagraph[]): Uint8Array {
   const urls = [...new Set(page.flatMap((p) => p.words.flatMap(({ url }) => url ?? [])))];
   const idOf = (url: string) => `link${urls.indexOf(url) + 1}`;
   const body = page.map((p) => paragraph(p, idOf)).join("");
@@ -137,7 +142,7 @@ export function wordFile({ title, author }: { title: string; author: string }, p
     ["_rels/.rels", PARTS],
     [
       "word/document.xml",
-      `${HEAD}<w:document xmlns:w="${W}" xmlns:r="${OFFICE}"><w:body>${body}${PAGE}</w:body></w:document>`,
+      `${HEAD}<w:document xmlns:w="${W}" xmlns:r="${OFFICE}"><w:body>${body}${pageOf(paper)}</w:body></w:document>`,
     ],
     ["word/_rels/document.xml.rels", relationships(links.join(""))],
     ["word/styles.xml", STYLES],

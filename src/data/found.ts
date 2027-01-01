@@ -80,6 +80,7 @@ function newJob(id: string, company: string, posting: Posting, origin: Origin, a
       remote: posting.remote,
       pay_min: posting.payMin,
       pay_max: posting.payMax,
+      pay_currency: posting.payCurrency,
       pay_said: posting.paySaid,
       ...dates(posting),
       posting: text,
@@ -137,7 +138,9 @@ function onTheirOwnPage(job: SavedJob, board: Board, posting: Posting, at: Date)
     title: posting.title,
     place: posting.place,
     remote: posting.remote,
-    ...((posting.payMin ?? posting.payMax) === null ? {} : { pay_min: posting.payMin, pay_max: posting.payMax }),
+    ...((posting.payMin ?? posting.payMax) === null
+      ? {}
+      : { pay_min: posting.payMin, pay_max: posting.payMax, pay_currency: posting.payCurrency ?? "USD" }),
     first_posted_at: posting.firstPostedAt,
     // The list's own dates don't hold for the company's page.
     updated_at: posting.updatedAt ?? null,

@@ -108,6 +108,12 @@ describe("the résumé as a file", () => {
     ]);
   });
 
+  test("is on A4 when the person is in a country that prints on it, with the same margins", async () => {
+    const [page] = await read({ ...resume, person: { ...person, place: "Leeds, United Kingdom" } });
+    expect(page!.size.map(Math.round)).toEqual([0, 0, 595, 842]);
+    expect(Math.max(...page!.items.map((item) => item.x + item.width))).toBeLessThanOrEqual(595.28 - MARGIN + 0.5);
+  });
+
   test("has links a reader can click", async () => {
     const [page] = await read(resume);
     expect(page!.links).toEqual(["https://code.example/ines", "https://ines-calder.example/"]);

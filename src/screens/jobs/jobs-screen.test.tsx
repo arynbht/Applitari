@@ -7,6 +7,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { addBoard } from "@/data/boards";
 import { insert, update } from "@/data/db";
 import { listJobs } from "@/data/jobs";
+import { writeFor } from "@/domain/country";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
 import { JobsScreen } from "./jobs-screen";
@@ -123,6 +124,35 @@ describe("a window on the jobs page", () => {
   });
 });
 
+describe("the official job sites", () => {
+  afterEach(() => void writeFor("US"));
+  const names = async () =>
+    within(await screen.findByRole("region", { name: "Official job sites" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+
+  test("are those of my country, open in the browser, and the others are one press away", async () => {
+    const user = show();
+    expect(await names()).toEqual(["State job banks", "USA.gov"]);
+    await user.click(screen.getByRole("link", { name: "State job banks" }));
+    expect(native.opened).toEqual(["https://www.careeronestop.org/JobSearch/FindJobs/state-job-banks.aspx"]);
+    await user.click(screen.getByRole("button", { name: "Show other countries" }));
+    expect(await names()).toHaveLength(8);
+  });
+
+  test("are all of them where none is known", async () => {
+    writeFor("JP");
+    show();
+    expect(await names()).toHaveLength(8);
+  });
+
+  test("for Ireland are its own and Europe's", async () => {
+    writeFor("IE");
+    show();
+    expect(await names()).toEqual(["JobsIreland", "EURES"]);
+  });
+});
+
 describe("pasting a posting", () => {
   async function paste(user: User) {
     await user.click(await screen.findByRole("button", { name: "Paste a posting" }));
@@ -130,6 +160,7 @@ describe("pasting a posting", () => {
     await user.type(dialog.getByRole("textbox", { name: "Company" }), "Larkspur");
     await user.type(dialog.getByRole("textbox", { name: "Job title" }), "Backend engineer");
     await user.type(dialog.getByRole("textbox", { name: "Link" }), "larkspur.example/jobs/1");
+    await user.type(dialog.getByRole("textbox", { name: "Place" }), "Remote in Canada");
     await user.type(dialog.getByRole("textbox", { name: "The posting" }), posting);
     await user.click(dialog.getByRole("button", { name: "Save and read it" }));
   }
@@ -141,6 +172,7 @@ describe("pasting a posting", () => {
     await waitFor(async () => expect((await rowOf("Larkspur")).textContent).toContain("two not yet."));
     expect(screen.queryByRole("dialog")).toBeNull();
     const [saved] = await listJobs(native.db);
+    expect(saved).toMatchObject({ place: "Remote in Canada", remote: 1 });
     expect(saved).toMatchObject({ company: "Larkspur", url: "https://larkspur.example/jobs/1" });
   });
 

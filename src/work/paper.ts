@@ -1,5 +1,6 @@
 /** A résumé or a cover letter as the file the person chose. Word says what the PDF says, in the same order. */
 
+import { paperAt } from "@/domain/country";
 import { isLetter, letterParagraphs, type Letter, type Paper } from "@/domain/letter";
 import { contactWords, placeDetails, RESUME_SECTIONS, type FileKind, type Resume } from "@/domain/resume";
 import { wordFile, type WordParagraph } from "./word-page";
@@ -22,7 +23,7 @@ const top = (person: Resume["person"]): WordParagraph[] => [
 ];
 
 export function resumeWord({ person, places, skills }: Resume): Uint8Array {
-  return wordFile({ title: `${person.name}, résumé`, author: person.name }, [
+  return wordFile({ title: `${person.name}, résumé`, author: person.name, paper: paperAt(person.place) }, [
     ...top(person),
     ...RESUME_SECTIONS.flatMap(([kind, title]) => {
       const own = places.filter((place) => place.kind === kind);
@@ -41,7 +42,7 @@ export function resumeWord({ person, places, skills }: Resume): Uint8Array {
 }
 
 export function letterWord({ person, text }: Letter): Uint8Array {
-  return wordFile({ title: `${person.name}, cover letter`, author: person.name }, [
+  return wordFile({ title: `${person.name}, cover letter`, author: person.name, paper: paperAt(person.place) }, [
     ...top(person),
     ...letterParagraphs(text).flatMap((lines) => said("BodyText", lines.join("\n"))),
   ]);

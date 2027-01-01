@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { everySearch } from "./data/searches";
+import { writeFor } from "./domain/country";
 import type { Native } from "./native/native";
 import { AppliedScreen } from "./screens/applied/applied-screen";
 import { SheetScreen } from "./screens/applied/sheet-screen";
@@ -49,6 +51,13 @@ export function App({ native }: { native: Native }) {
   const app = useMemo(() => ({ native, version, changed }), [native, version, changed]);
   const [trouble, setTrouble] = useState<string | null>(null);
   useEffect(() => startBackground(native, makePdf, changed, (error) => setTrouble(sentence(error))), [native, changed]);
+  // A country the person just said they are in changes how the days and money on show are written.
+  useEffect(() => {
+    void everySearch(native.db).then(
+      ({ country }) => writeFor(country) && changed(),
+      (error: unknown) => setTrouble(sentence(error)),
+    );
+  }, [native, version, changed]);
   const route = useRoute();
   const screen = SCREENS[route.screen] ?? SCREENS.today;
   return (

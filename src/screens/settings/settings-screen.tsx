@@ -1,5 +1,6 @@
 import { useId, useState, type SyntheticEvent } from "react";
 import { claudeUse, extensionKey, saveDailyLimit } from "@/data/settings";
+import { shortMoment } from "@/domain/dates";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
@@ -15,6 +16,7 @@ import { PersonForm } from "./person-form";
 import { SavedAnswers } from "./saved-answers";
 import styles from "./settings.module.css";
 import { UploadKind } from "./upload-kind";
+import { Usajobs } from "./usajobs";
 import { YourData } from "./your-data";
 
 export function SettingsScreen() {
@@ -34,6 +36,7 @@ export function SettingsScreen() {
           <OwnRulesLink />
           <Claude />
           <Extension />
+          <Usajobs />
           <YourData />
         </div>
       </div>
@@ -42,8 +45,6 @@ export function SettingsScreen() {
 }
 
 const findVersion = (native: Native) => native.claudeVersion();
-
-const WHEN = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function Claude() {
   const id = useId();
@@ -69,7 +70,7 @@ function Claude() {
             {use.last.map(({ id, at, purpose, problem }) => (
               <li key={id} className={styles.row}>
                 <b className={styles.name}>{purpose}</b>
-                <span className={styles.sub}>{WHEN.format(new Date(at))}</span>
+                <span className={styles.sub}>{shortMoment(at)}</span>
                 {problem ? <span className={styles.wrong}>{problem}</span> : null}
               </li>
             ))}

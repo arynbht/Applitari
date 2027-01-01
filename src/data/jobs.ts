@@ -1,4 +1,5 @@
 import type { Doubt } from "@/domain/doubts";
+import { saysRemote } from "@/domain/posting";
 import { fit, tally, type Standing } from "@/domain/standing";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db, type Statement } from "./db";
@@ -133,6 +134,7 @@ export async function addPasted(native: Native, pasted: Pasted): Promise<string>
       title,
       posting,
       place: pasted.place.trim(),
+      remote: saysRemote(pasted.place),
       url: webAddress(pasted.url),
       found_at: native.now().toISOString(),
     }),

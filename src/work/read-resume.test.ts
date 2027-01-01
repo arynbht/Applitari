@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { allPlaces } from "@/data/facts";
+import { writeFor } from "@/domain/country";
 import { alreadyThere, readResume, saveImport, type ImportPlace } from "./read-resume";
 
 const RESUME = `Robin Vale
@@ -208,6 +209,19 @@ describe("reading a résumé", () => {
     native.answers = [{ person, places: [place([], { started: "2018-04", ended: "1990-01" })] }];
     const found = await readResume(native, "Larkspur Bakery, 04.2018 to now. Call 5551990.");
     expect(found.places[0]).toMatchObject({ started: "2018-04", ended: null });
+  });
+
+  test("reads 03/04/2019 as people where I am write it, and puts right a month read the other way", async () => {
+    const bakery = "Larkspur Bakery, Baker, Bath, 03/04/2019 to 05/06/2021";
+    const swapped = [place([], { started: "2019-03", ended: "2021-05" })];
+    writeFor("GB");
+    native.answers = [{ person, places: swapped }];
+    const found = await readResume(native, bakery);
+    writeFor("US");
+    expect(native.asked[0]!.prompt).toContain("03/04/2019 is 2019-04\n05/06/2021 is 2021-06");
+    expect(found.places[0]).toMatchObject({ started: "2019-04", ended: "2021-06" });
+    native.answers = [{ person, places: swapped }];
+    expect((await readResume(native, bakery)).places[0]).toMatchObject({ started: "2019-03", ended: "2021-05" });
   });
 
   test("leaves out a place my résumé doesn't name, with its facts, and says how many", async () => {

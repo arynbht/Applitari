@@ -6,11 +6,12 @@ import putBack from "../../migrations/0004_put_back.sql?raw";
 import startAndVersions from "../../migrations/0005_start_and_versions.sql?raw";
 import letters from "../../migrations/0006_letters.sql?raw";
 import rulesAndRoles from "../../migrations/0007_rules_and_roles.sql?raw";
+import places from "../../migrations/0008_places.sql?raw";
 import { claimsIn, numbersIn } from "@/domain/numbers";
 import type { Db, Param, Statement } from "./db";
 
 /** The same migrations the installed app runs, in the same order. */
-const MIGRATIONS = [base, applied, searches, putBack, startAndVersions, letters, rulesAndRoles];
+const MIGRATIONS = [base, applied, searches, putBack, startAndVersions, letters, rulesAndRoles, places];
 
 /** A real SQLite in memory, with the real rules. The sample and every test run on it. */
 export async function memoryDb(locateFile?: (file: string) => string): Promise<Db> {

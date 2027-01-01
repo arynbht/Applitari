@@ -1,9 +1,9 @@
 import { useState, type SyntheticEvent } from "react";
 import { saveEverySearch, saveSearch, type EverySearch } from "@/data/searches";
 import { forgetTyped, markDone, type Typed } from "@/data/start";
+import { pay } from "@/domain/words";
 import type { Search } from "@/domain/posting";
-import { countries } from "@/screens/jobs/every-search-dialog";
-import { placesFor, whereOf, yearly, type Where } from "@/screens/jobs/search-dialog";
+import { anAmount, placesFor, whereOf, yearly, type Where } from "@/screens/jobs/search-dialog";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { SelectField, TextArea, TextField } from "@/ui/field";
@@ -14,13 +14,12 @@ import styles from "./start.module.css";
 import { useTyped } from "./use-typed";
 
 /** What is saved already, by box. */
-const savedBefore = (search: Search | undefined, { neverShow, country }: EverySearch): Typed => ({
+const savedBefore = (search: Search | undefined, { neverShow }: EverySearch): Typed => ({
   titles: search?.titles.join("\n"),
   where: whereOf(search ?? null),
   places: search?.places.join("\n"),
-  minPay: search?.minPay?.toLocaleString("en-US"),
+  minPay: search ? pay(search.minPay, null, search.payCurrency) : undefined,
   neverShow: neverShow.join("\n"),
-  country,
 });
 
 /** What the person is looking for: their first search, and what holds for every one. */
@@ -40,9 +39,9 @@ export function WorkPart({ searches, every, typed, onDone, skip }: PartProps) {
         titles: linesOf(said("titles")),
         places: placesFor(where, said("places")),
         remote: where === "remote" || where === "both",
-        minPay: yearly(said("minPay")),
+        ...yearly(said("minPay")),
       });
-      await saveEverySearch(n, { neverShow: linesOf(said("neverShow")), country: said("country") });
+      await saveEverySearch(n, { neverShow: linesOf(said("neverShow")), country: every.country });
       await markDone(n.db, "work");
       await forgetTyped(n.db, "work");
     });
@@ -86,25 +85,11 @@ export function WorkPart({ searches, every, typed, onDone, skip }: PartProps) {
             hint="One on each line, such as a town."
           />
         ) : null}
-        <SelectField
-          label="The country you work from"
-          name="country"
-          defaultValue={before.country}
-          hint="Lists of remote jobs are asked for ones open to people there."
-        >
-          <option value="">Not said</option>
-          {countries().map(([code, name]) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </SelectField>
         <TextField
           label="Least pay a year"
           name="minPay"
-          inputMode="numeric"
           defaultValue={before.minPay}
-          hint="In dollars. Leave it empty for any. A job that doesn’t say its pay is still shown."
+          hint={`Such as ${anAmount()}. Leave it empty for any. A job that doesn’t say its pay is still shown.`}
         />
       </div>
       <Problem>{problem ?? typing.problem}</Problem>

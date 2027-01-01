@@ -1,6 +1,9 @@
 import { useState, type SyntheticEvent } from "react";
 import { removeSearch, saveSearch } from "@/data/searches";
+import { currencyOf, locale, personCountry } from "@/domain/country";
+import { readPay } from "@/domain/pay";
 import type { Search } from "@/domain/posting";
+import { currencySign, pay } from "@/domain/words";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -17,12 +20,18 @@ export function whereOf(search: Search | null): Where {
   return search.remote ? "both" : "places";
 }
 
-export function yearly(typed: string): number | null {
-  const bare = typed.replace(/[$,\s]/g, "");
-  if (!bare) return null;
-  if (!/^\d+$/.test(bare)) throw new Error("Write the least pay as a yearly amount, such as 120,000.");
-  return Number(bare);
+/** "120,000", in the money of the person's own country unless it says another. */
+export function yearly(typed: string): Pick<Search, "minPay" | "payCurrency"> {
+  const wrong = new Error(`Write the least pay as a yearly amount, such as ${anAmount()}.`);
+  if (!typed.trim()) return { minPay: null, payCurrency: ownCurrency() };
+  if (!/\d/.test(typed)) throw wrong;
+  const read = readPay(typed);
+  if (read.min === null || read.min !== read.max) throw wrong;
+  return { minPay: read.min, payCurrency: read.currency };
 }
+
+const ownCurrency = () => currencyOf(personCountry()) ?? "USD";
+export const anAmount = () => `${currencySign(ownCurrency())}${(120_000).toLocaleString(locale())}`;
 
 export function placesFor(where: Where, typed: string): string[] {
   if (where === "anywhere" || where === "remote") return [];
@@ -55,7 +64,7 @@ export function SearchDialog({ search, only, onClose, onSaved, onPaste }: Props)
         titles: linesOf(text("titles")),
         places: placesFor(where, text("places")),
         remote: where === "remote" || where === "both",
-        minPay: yearly(text("minPay")),
+        ...yearly(text("minPay")),
       });
     });
     if (saved) onSaved(id);
@@ -105,9 +114,9 @@ export function SearchDialog({ search, only, onClose, onSaved, onPaste }: Props)
         <TextField
           label="Least pay a year"
           name="minPay"
-          inputMode="numeric"
-          defaultValue={search?.minPay?.toLocaleString("en-US")}
-          hint="In dollars, such as 120,000. A job that gives no yearly pay in dollars is still shown."
+
+          defaultValue={search ? pay(search.minPay, null, search.payCurrency) : undefined}
+          hint={`Such as ${anAmount()}. Pay in other money, or not by the year, can’t be compared, so those jobs are still shown.`}
         />
         <Problem>{problem}</Problem>
         <div className={styles.save}>

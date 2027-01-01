@@ -73,12 +73,18 @@ export interface JobWords {
   url: string;
 }
 
+/** Pay with no currency is in the money of where the job is. */
+async function payWritten(db: Db, jobId: string, typed: string, place?: string) {
+  const [job] = await db.all<{ place: string }>("select place from jobs where id = ?", [jobId]);
+  const { min, max, currency, said } = readPay(typed, place ?? job?.place);
+  return { pay_min: min, pay_max: max, pay_currency: currency, pay_said: said };
+}
+
 /** Puts right what the sheet says about the job itself. The posting's own words stay. */
 export async function changeJob({ db }: Native, jobId: string, words: Partial<JobWords>): Promise<void> {
   const { company, title, place, pay, url } = words;
   if (company?.trim() === "") throw new Error("Say which company it is.");
   if (title?.trim() === "") throw new Error("Say what the job is called.");
-  const read = pay === undefined ? undefined : readPay(pay);
   await db.batch([
     update(
       "jobs",
@@ -86,9 +92,7 @@ export async function changeJob({ db }: Native, jobId: string, words: Partial<Jo
         company: company?.trim(),
         title: title?.trim(),
         place: place?.trim(),
-        pay_min: read?.min,
-        pay_max: read?.max,
-        pay_said: read?.said,
+        ...(pay === undefined ? {} : await payWritten(db, jobId, pay, place)),
         url: url === undefined ? undefined : siteAddress(url),
       },
       { id: jobId },
@@ -167,7 +171,7 @@ export async function addSentYourself({ db, now }: Native, typed: SentYourself):
   if (!title) throw new Error("Say what the job is called.");
   if (posting.length > LONGEST_POSTING) throw new Error("That is too long for a posting. Paste only the posting.");
   const at = pastDay(typed.sentOn, now());
-  const [url, pay] = [siteAddress(typed.url), readPay(typed.pay)];
+  const [url, pay] = [siteAddress(typed.url), readPay(typed.pay, typed.place)];
   const known = await alreadyHere(db, { company, title, url });
   if (known?.state) throw new Error(ALREADY[known.state] ?? "That one is already in your list.");
   const id = known?.id ?? newId();
@@ -184,6 +188,7 @@ export async function addSentYourself({ db, now }: Native, typed: SentYourself):
             place: typed.place.trim(),
             pay_min: pay.min,
             pay_max: pay.max,
+            pay_currency: pay.currency,
             pay_said: pay.said,
             found_at: now().toISOString(),
           }),

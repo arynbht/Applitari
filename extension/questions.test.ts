@@ -55,6 +55,8 @@ test("a form's own fields come from the person's details", () => {
     "place",
     "linkedin",
   ]);
+  const elsewhere = ["Given name", "Forename", "Surname", "Family name", "Telephone", "Mobile number", "Town or city"];
+  expect(elsewhere.map(detail)).toEqual(["first", "first", "last", "last", "phone", "phone", "place"]);
   expect(detail("Name of the person who referred you")).toBeUndefined();
 });
 

@@ -10,18 +10,20 @@ export function says(text: string, words: string): boolean {
 
 const written = (list: string[]) => list.filter((words) => words.trim());
 
-const saysOneOf = (text: string, list: string[]) => written(list).some((words) => says(text, words));
+/** Whether the text has any of these in it. */
+export const saysOneOf = (text: string, list: string[]) => written(list).some((words) => says(text, words));
 
-type Judged = Pick<Posting, "title" | "place" | "remote" | "payMin" | "payMax">;
+type Judged = Pick<Posting, "title" | "place" | "remote" | "payMin" | "payMax" | "payCurrency">;
 
 function isWhere(posting: Judged, { places, remote }: Search): boolean {
   if (written(places).length === 0 && !remote) return true;
   return (remote && posting.remote) || saysOneOf(posting.place, places);
 }
 
-function paysEnough({ payMin, payMax }: Judged, least: number | null): boolean {
+/** Pay in another currency can't be told to be too little, so it passes. */
+function paysEnough({ payMin, payMax, payCurrency = "USD" }: Judged, { minPay, ...least }: Search): boolean {
   const most = payMax ?? payMin;
-  return least === null || most === null || most >= least;
+  return minPay === null || most === null || payCurrency !== least.payCurrency || most >= minPay;
 }
 
 /** Whether a job is what this search is looking for. */
@@ -29,7 +31,7 @@ export function fits(posting: Judged, search: Search): boolean {
   return (
     (written(search.titles).length === 0 || saysOneOf(posting.title, search.titles)) &&
     isWhere(posting, search) &&
-    paysEnough(posting, search.minPay)
+    paysEnough(posting, search)
   );
 }
 

@@ -21,7 +21,15 @@ const job: RuledJob = {
   asks: 3,
   gaps: 0,
 };
-const search = { id: "s", name: "Backend", titles: ["backend"], places: [], remote: false, minPay: null };
+const search = {
+  id: "s",
+  name: "Backend",
+  titles: ["backend"],
+  places: [],
+  remote: false,
+  minPay: null,
+  payCurrency: "USD",
+};
 const around = { searches: [search], now: new Date("2026-12-09T15:00:00Z"), since: "2026-12-09T14:00:00Z" };
 
 describe("whether it is so", () => {

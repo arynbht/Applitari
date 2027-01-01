@@ -1,6 +1,8 @@
 import type { SyntheticEvent } from "react";
 import { addSentYourself } from "@/data/sheet";
+import { currencyOf, personCountry } from "@/domain/country";
 import { dayOf } from "@/domain/days";
+import { pay } from "@/domain/words";
 import { useAct, useApp } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -36,7 +38,7 @@ export function AddSent({ onClose }: { onClose: () => void }) {
           <TextField label="Company" name="company" required />
           <TextField label="Role" name="title" required />
           <TextField label="The day you sent it" name="sentOn" type="date" defaultValue={today} max={today} required />
-          <TextField label="Pay" name="pay" placeholder="$110k to $130k" />
+          <TextField label="Pay" name="pay" placeholder={pay(110_000, 130_000, currencyOf(personCountry()) ?? "USD")} />
         </div>
         <TextField label="Place" name="place" />
         <TextField label="Address of the posting" name="url" inputMode="url" />

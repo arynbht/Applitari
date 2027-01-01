@@ -1,5 +1,6 @@
 import { useState, type SyntheticEvent } from "react";
 import { followedBoards, stopFollowing, type FollowedBoard } from "@/data/boards";
+import { shortMoment } from "@/domain/dates";
 import { capital, count } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
@@ -12,8 +13,6 @@ import styles from "./jobs.module.css";
 import { ReadAll } from "./read-all";
 
 const load = ({ db }: Native) => followedBoards(db);
-
-const WHEN = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 const FIRST_SHOWN = 4;
 
@@ -84,7 +83,7 @@ function Company({ board }: { board: FollowedBoard }) {
     <li className={styles.company}>
       <b>{board.company}</b>
       <span className={styles.sub}>
-        {board.checkedAt ? `Last checked ${WHEN.format(new Date(board.checkedAt))}.` : "Not checked yet."}
+        {board.checkedAt ? `Last checked ${shortMoment(board.checkedAt)}.` : "Not checked yet."}
       </span>
       <span className={styles.choices}>
         <ReadAll board={board} onSaid={setNote} />

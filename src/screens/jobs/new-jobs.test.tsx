@@ -279,7 +279,7 @@ describe("my searches", () => {
   });
 
   test.each([
-    ["Least pay a year", "lots", "Write the least pay as a yearly amount, such as 120,000."],
+    ["Least pay a year", "lots", "Write the least pay as a yearly amount, such as $120,000."],
     ["Name", " ", "Give the search a name, such as “Backend jobs near home”."],
     ["Places", " ", "Write at least one place, or choose another answer under Where."],
   ])("say what is wrong with %s, and change nothing", async (box, words, sentence) => {

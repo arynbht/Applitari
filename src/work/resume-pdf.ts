@@ -1,5 +1,6 @@
 /** The résumé and the cover letter as files: what goes on the page, in the order it is read. */
 
+import { paperAt } from "@/domain/country";
 import { letterParagraphs, type Letter } from "@/domain/letter";
 import { contactWords, placeDetails, RESUME_SECTIONS, type Resume, type ResumePlace } from "@/domain/resume";
 import { writePages, type Paragraph } from "./pdf-page";
@@ -38,6 +39,7 @@ function section(title: string, places: ResumePlace[]): Paragraph[][] {
   return opening ? [[heading(title), ...opening], ...rest] : [];
 }
 
+/** On the paper of the country the person wrote under their name, or else of the one they are in. */
 export function resumePdf(resume: Resume, font: Uint8Array, bold: Uint8Array): Promise<Uint8Array> {
   const groups = [
     top(resume.person),
@@ -49,7 +51,7 @@ export function resumePdf(resume: Resume, font: Uint8Array, bold: Uint8Array): P
     ),
     ...(resume.skills.length > 0 ? [[heading("Skills"), text(resume.skills.join(", "), { above: 2 })]] : []),
   ];
-  return writePages(resume.person.name, groups, { regular: font, bold });
+  return writePages(resume.person.name, groups, { regular: font, bold }, paperAt(resume.person.place));
 }
 
 /** The letter under the same name and contact line as the résumé. Its sign-off stays with what comes before. */
@@ -58,5 +60,10 @@ export function letterPdf({ person, text: letter }: Letter, font: Uint8Array, bo
     lines.map((line, i) => text(line, { above: i > 0 ? 0 : p === 0 ? 24 : 9 })),
   );
   const groups = [...written.slice(0, -2), written.slice(-2).flat()];
-  return writePages(`${person.name}, cover letter`, [top(person), ...groups], { regular: font, bold });
+  return writePages(
+    `${person.name}, cover letter`,
+    [top(person), ...groups],
+    { regular: font, bold },
+    paperAt(person.place),
+  );
 }

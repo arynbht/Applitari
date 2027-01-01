@@ -82,7 +82,7 @@ export function WhereItLooked({ look }: { look: DaysLook | null }) {
       ) : (
         <p>
           Each morning it reads the careers pages of the companies you follow, and asks Himalayas, a public list of
-          remote jobs, for the job titles in your searches.
+          remote jobs, for the job titles in your searches. With a key in Settings it asks USAJOBS too.
         </p>
       )}
       {native.sample ? null : (

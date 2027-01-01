@@ -29,7 +29,7 @@ export function PasteJob({ typed, onType, onClose, onSaved }: Props) {
       id = await addPasted(n, {
         company: text("company"),
         title: text("title"),
-        place: "",
+        place: text("place"),
         url: text("url"),
         posting: text("posting"),
       });
@@ -46,6 +46,7 @@ export function PasteJob({ typed, onType, onClose, onSaved }: Props) {
       >
         <TextField label="Company" name="company" defaultValue={typed.company} autoFocus />
         <TextField label="Job title" name="title" defaultValue={typed.title} />
+        <TextField label="Place" name="place" defaultValue={typed.place} hint="The town, or “Remote”." />
         <TextField
           label="Link"
           name="url"

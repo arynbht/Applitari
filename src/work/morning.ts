@@ -107,6 +107,7 @@ interface UnreadJob {
   remote: number;
   payMin: number | null;
   payMax: number | null;
+  payCurrency: string;
   posting: string;
 }
 
@@ -117,7 +118,8 @@ interface UnreadJob {
  */
 async function jobsToRead(db: Db): Promise<UnreadJob[]> {
   const unread = await db.all<UnreadJob>(
-    `select id, company, title, place, remote, pay_min as payMin, pay_max as payMax, posting
+    `select id, company, title, place, remote, pay_min as payMin, pay_max as payMax,
+      pay_currency as payCurrency, posting
     from jobs j where read_at is null and closed_at is null and skipped_at is null
       and not exists (select 1 from doubts d where d.job_id = j.id)
     order by found_at desc, id`,

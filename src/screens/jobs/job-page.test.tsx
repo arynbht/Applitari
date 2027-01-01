@@ -227,6 +227,17 @@ describe("the job itself", () => {
     expect((await jobById(native.db, "palmetto"))!.skipped).toBeFalsy();
   });
 
+  test("says plainly when its pay can't be compared with my least pay", async () => {
+    await native.db.batch([
+      update("searches", { min_pay: 90000 }, { id: "first" }),
+      update("jobs", { pay_currency: "EUR", pay_min: 50000, pay_max: 60000 }, { id: "palmetto" }),
+    ]);
+    show();
+    await rows();
+    expect(fieldText()).toContain("€50k to €60k");
+    expect(fieldText()).toContain("Your least pay is in USD and theirs is in EUR, so they weren’t compared.");
+  });
+
   test("says when the posting has closed", async () => {
     await native.db.batch([update("jobs", { closed_at: "now" }, { id: "palmetto" })]);
     show();

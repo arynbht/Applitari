@@ -1,3 +1,5 @@
+import { currencyOf, personCountry } from "@/domain/country";
+import { remoteOnly } from "@/domain/lists";
 import type { Search } from "@/domain/posting";
 import { isAvoided, onlyNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
@@ -12,7 +14,7 @@ type Row = Omit<Search, "titles" | "places" | "remote"> & { titles: string; plac
 
 export async function savedSearches(db: Db): Promise<Search[]> {
   const rows = await db.all<Row>(
-    "select id, name, titles, places, remote, min_pay as minPay from searches order by position, id",
+    "select id, name, titles, places, remote, min_pay as minPay, pay_currency as payCurrency from searches order by position, id",
   );
   return rows.map((row) => ({
     ...row,
@@ -31,8 +33,14 @@ function addedLast(row: Record<string, Param>): Statement {
   };
 }
 
+type Written = Omit<Search, "id" | "payCurrency"> & {
+  id: string | null;
+  /** The currency of the person's country when it isn't here. */
+  payCurrency?: string;
+};
+
 /** Saves a new search, or an old one's changes. Its titles are asked for again at the next look. */
-export async function saveSearch({ db }: Native, search: Omit<Search, "id"> & { id: string | null }): Promise<string> {
+export async function saveSearch({ db }: Native, search: Written): Promise<string> {
   const name = search.name.trim();
   if (!name) throw new Error("Give the search a name, such as “Backend jobs near home”.");
   if (name.length > LONGEST_NAME) throw new Error(`Keep the name to ${LONGEST_NAME} letters.`);
@@ -44,12 +52,13 @@ export async function saveSearch({ db }: Native, search: Omit<Search, "id"> & { 
     places: JSON.stringify(search.places),
     remote: search.remote,
     min_pay: search.minPay,
+    pay_currency: search.payCurrency ?? currencyOf(personCountry()) ?? "USD",
   };
   await db.batch([
     search.id === null ? addedLast({ id, ...row }) : update("searches", row, { id }),
     ...search.titles.map((title) => ({
-      sql: "delete from list_questions where question = ?",
-      params: [title.toLowerCase()],
+      sql: "delete from list_questions where question in (?, ?)",
+      params: [title.toLowerCase(), remoteOnly(title.toLowerCase())],
     })),
   ]);
   return id;
@@ -115,6 +124,11 @@ export async function saveEverySearch(native: Native, { neverShow, country }: Ev
     ...(await bringBackCompanies(native.db, neverShow)),
     ...(await skipCompanies(native, neverShow)),
   ]);
+}
+
+/** Says where the person is, which decides how days and money are written and which remote jobs are asked for. */
+export async function saveCountry(native: Native, country: string): Promise<void> {
+  await saveEverySearch(native, { ...(await everySearch(native.db)), country });
 }
 
 /** Never shows this company again, in any search. Others with the name inside theirs still show. */

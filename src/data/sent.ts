@@ -18,7 +18,8 @@ interface SentRow {
   place: string;
   payMin: number | null;
   payMax: number | null;
-  /** Pay in the posting's own terms, when it isn't dollars a year. */
+  payCurrency: string;
+  /** Pay in the posting's own terms, when it isn't for a year. */
   paySaid: string;
   url: string;
   state: SentState;
@@ -92,7 +93,7 @@ function withDays({ sentAt, answeredAt, heardAt, letGoAt, followedUpAt, ...job }
 export async function sentJobs(db: Db, now: Date): Promise<SentJob[]> {
   const rows = await db.all<SentRow & Moments>(
     `select j.id as jobId, j.company, j.title, j.place, j.pay_min as payMin, j.pay_max as payMax,
-      j.pay_said as paySaid, j.url,
+      j.pay_currency as payCurrency, j.pay_said as paySaid, j.url,
       j.closed_at is not null as closed, a.state, a.outside, a.sent_at as sentAt, a.answered_at as answeredAt,
       a.heard_at as heardAt, a.let_go_at as letGoAt, a.next_step as nextWritten, a.sign_in_url as signInUrl,
       a.sign_in_as as signInAs, a.status_url as statusUrl, a.contact, a.notes,
