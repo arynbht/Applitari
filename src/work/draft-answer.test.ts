@@ -3,6 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { addAnswer, prepareAnswers } from "@/data/answers";
 import { answersFor, approve } from "@/data/applications";
 import { retireFact } from "@/data/facts";
+import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import { fillSample } from "@/sample/fill";
 import { draftAnswer } from "./draft-answer";
 
@@ -112,6 +113,25 @@ test.each([
   ["no application", "no-such-job", QUESTION, "Make the résumé first."],
 ])("asks nothing when there is %s", async (_why, jobId, question, sentence) => {
   await expect(draftAnswer(app, jobId, question)).rejects.toThrow(sentence);
+  expect(app.asked).toEqual([]);
+});
+
+const UNSURE = "Was würdest du zuerst verbessern?";
+
+test("asks before sending Claude a question it can't tell is English", async () => {
+  await expect(draftAnswer(app, "tidewell", UNSURE)).rejects.toThrow(UNSURE_QUESTION);
+  expect(app.asked).toEqual([]);
+  expect(await app.db.all("select 1 from claude_runs")).toEqual([]);
+});
+
+test("drafts it once I say it asks nothing private", async () => {
+  app.answers = [good];
+  await draftAnswer(app, "tidewell", UNSURE, { sure: true });
+  expect(app.asked).toHaveLength(1);
+});
+
+test("never sends a private question, even when I say it isn't", async () => {
+  await expect(draftAnswer(app, "tidewell", "Gender", { sure: true })).rejects.toThrow(PRIVATE_QUESTION);
   expect(app.asked).toEqual([]);
 });
 

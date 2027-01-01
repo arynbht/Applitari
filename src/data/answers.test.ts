@@ -1,16 +1,9 @@
 import { beforeEach, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import { SAVED_ANSWERS } from "@/sample/data";
 import { fillSample } from "@/sample/fill";
-import {
-  addAnswer,
-  changeAnswer,
-  forgetAnswer,
-  prepareAnswers,
-  saveAnswer,
-  savedAnswers,
-  saveDraft,
-} from "./answers";
+import { addAnswer, changeAnswer, forgetAnswer, prepareAnswers, saveAnswer, savedAnswers, saveDraft } from "./answers";
 import { answersFor, approve, markSent, skip } from "./applications";
 
 let app: FakeNative;
@@ -176,4 +169,32 @@ test.each([
   await saveAnswer(app, "When can you start?", "Monday");
   await saveAnswer(app, "How did you hear of us?", "A friend");
   expect(await answersFor(app, "tidewell")).toEqual(before);
+});
+
+const UNSURE = "Wann kannst du anfangen?";
+
+test("asks before saving or adding an answer to a question it can't tell is English", async () => {
+  const before = await answersFor(app, "tidewell");
+  await expect(saveAnswer(app, UNSURE, "Mai")).rejects.toThrow(UNSURE_QUESTION);
+  await expect(addAnswer(app, "tidewell", UNSURE, "Mai")).rejects.toThrow(UNSURE_QUESTION);
+  expect(await savedAnswers(app.db)).toHaveLength(SAVED_ANSWERS.length);
+  expect(await answersFor(app, "tidewell")).toEqual(before);
+});
+
+test("saves and adds it once I say it asks nothing private", async () => {
+  await saveAnswer(app, UNSURE, "Mai", { sure: true });
+  await addAnswer(app, "osprey", "Wo wohnst du?", "Boston", { sure: true });
+  expect((await savedAnswers(app.db)).at(-1)).toMatchObject({ question: UNSURE, answer: "Mai" });
+  expect((await answerTo("wo wohnst du", "osprey"))?.answer).toBe("Boston");
+});
+
+test("changes an answer saved earlier without asking again", async () => {
+  await saveAnswer(app, UNSURE, "Mai", { sure: true });
+  await saveAnswer(app, UNSURE, "Juni");
+  expect((await savedAnswers(app.db)).at(-1)?.answer).toBe("Juni");
+});
+
+test("refuses a private question even when I say it isn't", async () => {
+  await expect(saveAnswer(app, "Gender", "x", { sure: true })).rejects.toThrow(PRIVATE_QUESTION);
+  await expect(addAnswer(app, "tidewell", "Gender", "x", { sure: true })).rejects.toThrow(PRIVATE_QUESTION);
 });
