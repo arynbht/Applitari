@@ -90,7 +90,14 @@ export interface DaysLook {
   day: string;
   /** The day before this one that was looked at, if any. */
   before: string | null;
-  sources: { source: LookSource; at: string; asked: string[]; problem: string | null }[];
+  sources: {
+    source: LookSource;
+    at: string;
+    asked: string[];
+    /** How many of the companies looked at aren't followed any more. They aren't in `asked`. */
+    unfollowed: number;
+    problem: string | null;
+  }[];
   /** Every posting once. Those with no `why` are the new jobs. */
   postings: LookedAt[];
 }
@@ -115,10 +122,17 @@ export async function latestLook(db: Db): Promise<DaysLook | null> {
     where l.day = ? order by l.company, l.title, l.key`,
     [latest.day],
   );
+  const boards = await db.all<{ company: string }>("select company from boards where unfollowed_at is null");
+  const followed = new Set(boards.map((board) => board.company));
+  const askedOf = ({ source, asked }: (typeof sources)[number]) => {
+    const all = JSON.parse(asked) as string[];
+    const still = source === "boards" ? all.filter((company) => followed.has(company)) : all;
+    return { asked: still, unfollowed: all.length - still.length };
+  };
   return {
     day: latest.day,
     before: before?.day ?? null,
-    sources: sources.map((s) => ({ ...s, asked: JSON.parse(s.asked) as string[] })),
+    sources: sources.map((s) => ({ ...s, ...askedOf(s) })),
     postings,
   };
 }
