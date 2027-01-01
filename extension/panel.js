@@ -158,14 +158,18 @@ const fill = (job) =>
     showResult(job, result);
   });
 
-function newQuestion(job, { question, options }) {
+const UNREADABLE = "Applitari can’t read this one. Answer only if it asks nothing private, or leave it for the page.";
+
+function newQuestion(job, { question, options, unsure }) {
   const input = options ? make("select") : make("input", { autocomplete: "off" });
   if (options) input.append(make("option", { value: "", textContent: "Choose" }), ...options.map((o) => new Option(o)));
   input.required = true;
-  const keep = make("input", { type: "checkbox", checked: true });
+  const keep = make("input", { type: "checkbox", checked: !unsure });
+  if (unsure) input.ariaDescription = UNREADABLE;
   const form = make(
     "form",
     {},
+    ...(unsure ? [make("p", { className: "unreadable", textContent: UNREADABLE })] : []),
     make("label", {}, question, input),
     make("label", { className: "keep" }, keep, "Remember it for other forms"),
     make("button", { textContent: "Fill it in" }),
@@ -174,7 +178,9 @@ function newQuestion(job, { question, options }) {
     event.preventDefault();
     void safely(async () => {
       justThisTime[globalThis.applitariQuestions.key(question)] = input.value;
-      if (keep.checked) await ask({ type: "learned", question, answer: input.value });
+      // Ticking the box for a question Applitari can't read says that it asks nothing private.
+      const learned = { type: "learned", question, answer: input.value, ...(unsure && { sure: true }) };
+      if (keep.checked) await ask(learned);
       await fill(job);
     });
   };

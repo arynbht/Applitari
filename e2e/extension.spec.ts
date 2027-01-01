@@ -12,7 +12,7 @@ const EXTENSION = join(import.meta.dirname, "../extension");
 const KEY = "a-key-for-testing";
 const PDF = Buffer.from("%PDF-1.4\nA made-up résumé for a test.\n%%EOF");
 
-type Question = { type: string; url?: string; jobId?: string; question?: string; answer?: string };
+type Question = { type: string; url?: string; jobId?: string; question?: string; answer?: string; sure?: boolean };
 type Reply = Record<string, unknown>;
 
 const PERSON = {
@@ -199,6 +199,54 @@ test("an answer for this time only is not remembered", async () => {
   await panel.getByRole("button", { name: "Fill it in" }).click();
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Over to you");
   expect(heard.some((q) => q.type === "learned")).toBe(false);
+});
+
+/** Adds text boxes to a stand-in form, as a form in another language would have them. */
+const alsoAsk = (page: Page, labels: string[]) =>
+  page.evaluate((added) => {
+    for (const words of added) {
+      const input = Object.assign(document.createElement("input"), { required: words.endsWith("✱") });
+      const label = document.createElement("label");
+      label.append(words, input);
+      document.querySelector("form")!.append(label);
+    }
+  }, labels);
+
+const UNREADABLE = "Applitari can’t read this one. Answer only if it asks nothing private, or leave it for the page.";
+
+test("asks me about a question it can't read, and remembers the answer only if I tick the box", async () => {
+  const [page, panel] = await open("https://jobs.lever.co/kestrel/1/apply");
+  await alsoAsk(page, ["Wohnort ✱", "Website de votre référent ✱", "Can you work weekends? ✱"]);
+  await alsoAsk(page, ["Spitzname", "Portfolio de clientes"]);
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Three new questions");
+  await expect(panel.getByText(UNREADABLE)).toHaveCount(2);
+  const asked = (question: string) => panel.locator("form").filter({ hasText: question });
+  const keep = (question: string) => asked(question).getByLabel("Remember it for other forms");
+  await expect(keep("Wohnort")).not.toBeChecked();
+  await expect(keep("Website de votre référent")).not.toBeChecked();
+  await expect(keep("Can you work weekends?")).toBeChecked();
+  await expect(asked("Can you work weekends?")).not.toContainText(UNREADABLE);
+  await expect(panel.getByText("Spitzname")).toHaveCount(0);
+  await expect(page.getByLabel("Website de votre référent")).toHaveValue("");
+  await expect(page.getByLabel("Portfolio de clientes")).toHaveValue("");
+  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-unread.png`, fullPage: true });
+
+  await asked("Wohnort").getByRole("textbox").fill("Portland");
+  await keep("Wohnort").check();
+  await asked("Wohnort").getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Two new questions");
+
+  await asked("Website de votre référent").getByRole("textbox").fill("https://referee.example");
+  await asked("Website de votre référent").getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("One new question");
+
+  await expect(page.getByLabel("Wohnort")).toHaveValue("Portland");
+  await expect(page.getByLabel("Website de votre référent")).toHaveValue("https://referee.example");
+  expect(heard.filter((q) => q.type === "learned")).toEqual([
+    { type: "learned", question: "Wohnort", answer: "Portland", sure: true },
+  ]);
 });
 
 test("finds a form that sits inside a company's own page", async () => {
