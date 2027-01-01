@@ -37,6 +37,18 @@ Day doc: $ARGUMENTS
    always when the guard isn't complete, since nobody watches a run. For the rest, say that it
    can wait.
 
+   Then run `node "${CLAUDE_SKILL_DIR}/lessons.mjs" found`: what went wrong in runs since
+   `LESSONS.md` was last settled. Most of it was a slip, and is done with. Settle the rest:
+   - It would happen again, and no lesson says it: add one line in the form the helper's header
+     shows, for the builder who next opens those files. Say what to do, not what was done.
+   - A lesson says it already, so it happened twice: writing it down didn't work. Propose a
+     card for a check that stops it (a type, a lint rule, a test), and drop the lesson once
+     that card is done.
+   - A lesson whose mistake hasn't come back in five runs that touched its files, or that
+     `lessons.mjs check` names: drop it.
+   Set `Runs read up to:`, run `check`, and list in step 6 what you added and dropped.
+   With nothing worth keeping, write no file.
+
 1. Read the day doc (if the argument is empty, the newest file in `days/`), then
    `DESIGN.md`, `CONSTRAINTS.md`, `CHECKLIST.md` and `BACKLOG.md`, and `operatari.json`
    for `riskPaths`, `reviewBudget` and `deliver`. Read code only to name files, after the map. If
@@ -149,6 +161,12 @@ Day doc: $ARGUMENTS
      that use what a card changes. Shorten the chain where you can. Put a listed file in a
      card's files when the card must change it; a test it only breaks needs no line, since
      the builder may update that one.
+   - Of a big plan only: have the `operatari-plan-checker` agent check it. Give it my own words
+     (the day doc), the accepted brief, and what
+     `node "${CLAUDE_SKILL_DIR}/plan.mjs" bare <plan.json>` prints, and no reasons of yours: it
+     is there to see what you can't. Look each finding up yourself. Fix the plan where it is
+     right, run the commands above again, and say in step 6 in two lines what it found, what
+     you changed, and what you turned down and why. Ask it once, not until it is happy.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`, last: prints the plan page.
    Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
 5. Write the page to `days/<date>-plan.md`. Run
@@ -188,6 +206,10 @@ before you write any.
    it in, in plain words: one page, about 500 words besides "For a business client". A later stage of a job with an accepted brief uses that
    brief: go to step 4. Leave out "For a business client" unless it is for another company; for
    one, every line there gets an answer or "not needed: why".
+   **When the idea is loose, or I say "grill me",** settle it before the brief, in rounds. Each
+   round asks everything that can be asked now, numbered, each with your recommendation, worded so
+   that "yes" takes it. My answers open the next round, and we are done when nothing is left
+   open. Look facts up yourself; ask me only what is mine to decide.
 3. **Ask me to accept it.** Show it with your pushback and at most five questions, each with
    your recommendation, and stop. What it is built with is one of them on a new product. Ask a
    fact only I or the client can know as a question to find out, not as a guess to agree to: it
