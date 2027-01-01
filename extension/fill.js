@@ -71,10 +71,15 @@
     return false;
   }
 
+  const FILE_TYPES = {
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  };
+
   function attach(element, file) {
     const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
     const files = new DataTransfer();
-    files.items.add(new File([bytes], file.name, { type: "application/pdf" }));
+    files.items.add(new File([bytes], file.name, { type: FILE_TYPES[file.name.split(".").pop()] }));
     element.files = files.files;
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
@@ -155,16 +160,39 @@
       ? [...item.element.options].filter((o) => o.value).map((o) => o.text)
       : item.choices?.map(choiceWords);
 
-  const isResume = (item) => /resume|résumé|\bcv\b/i.test(`${item.question} ${item.element.name} ${item.element.id}`);
+  /** Which file a box is for. Its label says so better than its name does. */
+  function fileFor({ question, element }, { file, letter }) {
+    for (const says of [question, `${element.name} ${element.id}`]) {
+      if (/resume|résumé|\bcv\b/i.test(says)) return file;
+      if (/cover.?letter/i.test(says)) return letter?.file;
+    }
+    return undefined;
+  }
+
+  const LETTER_BOX =
+    /^((your|a|add|attach|enter|include|paste|write) )*cover ?letter( (text|here|(or|and) (any|other|additional).*))?$/;
+
+  /** A box of several lines for the letter itself, not a question that only mentions one. */
+  const wantsLetter = ({ question, element }) => element?.tagName === "TEXTAREA" && LETTER_BOX.test(key(question));
+
+  function upload(item, title, file) {
+    if (!file) return { left: title };
+    attach(item.element, file);
+    return { filled: { question: title, answer: file.name } };
+  }
+
+  function writeLetter({ element }, title, { text }) {
+    const fits = element.maxLength < 0 || text.length <= element.maxLength;
+    if (!fits || (element.value && element.value !== text)) return { left: title };
+    typeAndLeave(element, text);
+    return { filled: { question: title, answer: "The letter you approved" } };
+  }
 
   /** Filled in, new, or left to the person. An optional question with no answer is none of them. */
-  async function handle(item, { mine, answers, file }) {
+  async function handle(item, { mine, answers, file, letter }) {
     const title = item.question.replace(/\s*[*✱]\s*/g, "").trim();
-    if (item.kind === "file") {
-      if (!isResume(item)) return { left: title };
-      attach(item.element, file);
-      return { filled: { question: title, answer: file.name } };
-    }
+    if (item.kind === "file") return upload(item, title, fileFor(item, { file, letter }));
+    if (letter && wantsLetter(item)) return writeLetter(item, title, letter);
     if (item.kind === "checkbox" || isPrivate(item.question)) return { left: title };
     const answer = answers[key(title)] || mine[detail(title)];
     if (item.kind === "text" && item.element.value && item.element.value !== answer) return { left: title };
@@ -173,9 +201,9 @@
     return { asked: { question: title, options: optionsOf(item), unsure: isUnsure(title) } };
   }
 
-  async function fill({ person, answers, file }) {
+  async function fill({ person, answers, file, letter }) {
     const result = { filled: [], asked: [], left: [] };
-    const known = { mine: details(person), answers, file };
+    const known = { mine: details(person), answers, file, letter };
     for (const item of questions())
       for (const [where, what] of Object.entries(await handle(item, known))) result[where].push(what);
     return result;

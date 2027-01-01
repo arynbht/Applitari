@@ -1,0 +1,106 @@
+/*
+ * The résumé on the left and its letter on the right, where the window is wide enough for both. The last
+ * row takes what a long letter needs, so the résumé's own parts stay together.
+ */
+.both {
+  display: grid;
+  grid-template-columns: minmax(0, 820px) minmax(340px, 460px);
+  grid-template-rows: auto auto auto 1fr;
+  align-items: start;
+  column-gap: 28px;
+}
+
+.both > * {
+  grid-column: 1;
+}
+
+.both > .letter {
+  grid-column: 2;
+  grid-row: 1 / span 4;
+}
+
+.letter {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  scroll-margin-top: 16px;
+}
+
+.letter:focus {
+  outline: none;
+}
+
+/* The letter is a document too: what the file holds, black on white. */
+.page {
+  width: 100%;
+  padding: 24px;
+  border: 1.5px solid white;
+  border-radius: 8px;
+  background: white;
+  color: black;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.out {
+  border: 1.5px dashed var(--edge);
+  background: none;
+  color: var(--sub);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.asked {
+  margin-top: 16px;
+}
+
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.downloads > p {
+  flex-basis: 100%;
+}
+
+.downloads > p:empty {
+  display: none;
+}
+
+.facts {
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.facts ul {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+@media (max-width: 1180px) {
+  .both {
+    grid-template-columns: minmax(0, 820px);
+    grid-template-rows: none;
+  }
+
+  .both > .letter {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 32px;
+  }
+}

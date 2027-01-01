@@ -13,6 +13,7 @@ import { EXTENSION_VERSION } from "@/work/extension-version";
 import { PersonForm } from "./person-form";
 import { SavedAnswers } from "./saved-answers";
 import styles from "./settings.module.css";
+import { UploadKind } from "./upload-kind";
 import { YourData } from "./your-data";
 
 export function SettingsScreen() {
@@ -127,6 +128,7 @@ function Extension() {
         <li>Click Applitari among your extensions, paste the key and press “Connect”.</li>
       </ol>
       {key ? <Key key={key} value={key} /> : null}
+      <UploadKind />
       {key === null ? <p>The installed app makes the key when it starts.</p> : null}
       <Problem>{problem}</Problem>
     </section>

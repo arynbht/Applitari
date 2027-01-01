@@ -4,9 +4,11 @@ import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { dialogsOpen, show as showIn } from "@test/screen";
 import { approve, markFilled, markSent } from "@/data/applications";
+import { letterToSend } from "@/data/letters";
 import { sentJobs } from "@/data/sent";
 import { addSentYourself } from "@/data/sheet";
 import { fillSample, fillSent } from "@/sample/fill";
+import { fillLetters } from "@/sample/letters";
 import { AppliedScreen } from "./applied-screen";
 
 beforeAll(dialogsOpen);
@@ -186,4 +188,19 @@ test("one I sent myself says its résumé isn't kept here", async () => {
   const theirs = await screen.findByRole("region", { name: "What Vexley Tools has from you" });
   expect(theirs.textContent).toContain("aren’t kept here");
   expect(within(theirs).queryByRole("link")).toBeNull();
+});
+
+test("shows the cover letter as it was sent, and says so when there was none", async () => {
+  await fillLetters(native.db);
+  const sent = await letterToSend(native.db, "palmetto");
+  await send("palmetto");
+  const user = show();
+  await user.click(await press("Read the letter"));
+  await waitFor(() => expect(dialog().getByText(/^Hello,/).textContent).toBe(sent));
+  cleanup();
+
+  await native.db.batch([{ sql: "delete from jobs where id = 'palmetto'" }]);
+  await send("tidewell");
+  show();
+  expect(await screen.findByText("No cover letter")).toBeTruthy();
 });

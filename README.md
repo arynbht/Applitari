@@ -12,8 +12,9 @@ what would close it: a link, where a number comes from, or something to learn.
   each number says where it comes from.
 - **Find.** New postings from the job boards of companies you pick, remote jobs from
   [Himalayas](https://himalayas.app), and any posting you paste.
-- **Apply.** A résumé for that job, made only from your facts, and answers to the usual questions. You
-  approve it, then a browser extension fills in the employer's form. You press Submit.
+- **Apply.** A résumé for that job, a cover letter if you want one, both made only from your facts, and
+  answers to the usual questions. Save either as a PDF or for Word. You approve it, then a browser
+  extension fills in the employer's form. You press Submit.
 - **Learn.** What your open jobs ask for that you can't show yet, most wanted first, with a book, a
   course, a small project and a few review questions.
 - **Follow.** What went out, who replied, and a follow-up to send for the ones gone quiet. The same list

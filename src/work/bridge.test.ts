@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
-import { approve, markSent, skip } from "@/data/applications";
+import { approve, markSent, skip, takeBack } from "@/data/applications";
 import { savedAnswers } from "@/data/answers";
 import { insert, update } from "@/data/db";
+import { goWithoutLetter, writeLetter } from "@/data/letters";
+import { resumeFor } from "@/data/resumes";
+import { saveUploadKind } from "@/data/settings";
 import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
-import type { Resume } from "@/domain/resume";
+import type { Paper } from "@/domain/letter";
 import { fillSample } from "@/sample/fill";
 import { answerExtension, heardExtension } from "./bridge";
 import { EXTENSION_VERSION } from "./extension-version";
 
 let app: FakeNative;
-let printed: Resume[];
+let printed: Paper[];
 beforeEach(async () => {
   app = await fakeNative();
   await fillSample(app.db);
@@ -24,8 +27,8 @@ const PDF = Uint8Array.from({ length: 300_000 }, (_, i) => i % 256);
 const sayAsIs = (question: unknown) =>
   answerExtension(
     app,
-    async (resume) => {
-      printed.push(resume);
+    async (paper) => {
+      printed.push(paper);
       return PDF;
     },
     question,
@@ -108,7 +111,34 @@ describe("a page's reply", () => {
       answers: { "when can you start": "Four weeks after an offer" },
       file: { name: "Ines Calder, Tidewell Energy.pdf", data: Buffer.from(PDF).toString("base64") },
     });
-    expect(printed[0]?.places.length).toBeGreaterThan(0);
+    expect(printed).toEqual([await resumeFor(app.db, "tidewell")]);
+  });
+
+  test("holds the cover letter only when one goes along, as text and as a file", async () => {
+    await writeLetter(app, "tidewell", "Hello.");
+    await approve(app, "tidewell");
+    expect(await page("https://jobs.example/tidewell")).toMatchObject({
+      letter: { text: "Hello.", file: { name: "Ines Calder, Tidewell Energy, cover letter.pdf" } },
+    });
+    expect(printed[1]).toMatchObject({ text: "Hello.", person: { name: "Ines Calder" } });
+
+    await takeBack(app, "tidewell");
+    await goWithoutLetter(app.db, "tidewell");
+    await approve(app, "tidewell");
+    expect(await page("https://jobs.example/tidewell")).not.toHaveProperty("letter");
+  });
+
+  test("holds Word files once I choose Word", async () => {
+    await saveUploadKind(app.db, "docx");
+    await writeLetter(app, "tidewell", "Hello.");
+    await approve(app, "tidewell");
+    const reply = (await page("https://jobs.example/tidewell")) as Record<"file", { name: string; data: string }> & {
+      letter: { file: { name: string; data: string } };
+    };
+    expect(reply.file.name).toBe("Ines Calder, Tidewell Energy.docx");
+    expect(reply.letter.file.name).toBe("Ines Calder, Tidewell Energy, cover letter.docx");
+    for (const { data } of [reply.file, reply.letter.file]) expect(atob(data).slice(0, 2)).toBe("PK");
+    expect(printed).toEqual([]);
   });
 
   test("an answer saved after the yes is not part of what was approved", async () => {

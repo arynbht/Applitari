@@ -141,16 +141,16 @@ const look = () =>
     show({
       job: `${job.title}, ${job.company}`,
       title: "Ready to fill this in",
-      note: "With the résumé and answers you approved. I never press Submit.",
+      note: `With the résumé${job.letter ? ", cover letter" : ""} and answers you approved. I never press Submit.`,
       button: ["Fill it in", () => fill(job)],
     });
   });
 
 const fill = (job) =>
   safely(async () => {
-    const { person, file } = job;
+    const { person, file, letter } = job;
     const answers = { ...job.answers, ...justThisTime };
-    const result = await onPage({ type: "fill", person, file, answers });
+    const result = await onPage({ type: "fill", person, file, letter, answers });
     if (!result) throw new Error("The form went away while I was filling it in. Reload the page and look again.");
     if (result.problem) throw new Error(result.problem);
     if (open?.jobId !== job.jobId) await ask({ type: "filled", jobId: job.jobId });

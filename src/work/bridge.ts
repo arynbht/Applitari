@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { saveAnswer } from "@/data/answers";
 import { answersFor, formJobs, markFilled, markSent, type FormJob } from "@/data/applications";
+import { letterAsItGoes } from "@/data/letters";
 import { resumeFor } from "@/data/resumes";
-import { resumeFileName, type Resume } from "@/domain/resume";
+import { uploadKind } from "@/data/settings";
+import type { Paper } from "@/domain/letter";
+import { letterFileName, resumeFileName } from "@/domain/resume";
 import type { BoardKind, Native } from "@/native/native";
 import { EXTENSION_VERSION } from "./extension-version";
-
-type MakePdf = (resume: Resume) => Promise<Uint8Array>;
+import { makeFile, type MakePdf } from "./paper";
 
 const jobId = z.string().min(1).max(100);
 const version = z.literal(EXTENSION_VERSION);
@@ -96,18 +98,31 @@ function base64(bytes: Uint8Array): string {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }
 
-/** What the form is filled with: the résumé and answers of the application the person approved. */
+/** What the form is filled with: the résumé, cover letter and answers of the application the person approved. */
 async function approvedReply(native: Native, makePdf: MakePdf, { jobId, company, title }: FormJob) {
   const resume = (await resumeFor(native.db, jobId))!;
   const answers = await answersFor(native, jobId);
+  const going = await letterAsItGoes(native.db, jobId);
+  const kind = await uploadKind(native.db);
+  const { person } = resume;
+  const file = async (paper: Paper, name: string) => ({
+    name,
+    data: base64(await makeFile(paper, kind, makePdf)),
+  });
   return {
     state: "approved",
     jobId,
     company,
     title,
-    person: resume.person,
+    person,
     answers: Object.fromEntries(answers.map((a) => [a.key, a.answer])),
-    file: { name: resumeFileName(resume.person.name, company), data: base64(await makePdf(resume)) },
+    file: await file(resume, resumeFileName(person.name, company, kind)),
+    ...(going && {
+      letter: {
+        text: going.letter.text,
+        file: await file(going.letter, letterFileName(person.name, company, kind)),
+      },
+    }),
   };
 }
 

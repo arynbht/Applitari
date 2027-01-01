@@ -12,6 +12,7 @@ import { Problem } from "@/ui/notice";
 import { linkTo } from "@/ui/route";
 import { AnswersDialog, useAnswering } from "./answers-dialog";
 import styles from "./application.module.css";
+import { LetterNote, useLetter } from "./letter-note";
 
 const YOURS = "Gender, race, disability and veteran status are left to you.";
 
@@ -25,7 +26,7 @@ function howItGoes({ publicList }: Job, pretended: boolean): string {
     : "Their form opens in your browser and the extension fills it in. It stops at anything new, and you press their Submit button.";
 }
 
-/** The answers kept for this job, and whether its résumé has any line left to send. */
+/** The answers and the letter kept for this job, and whether its résumé has any line left to send. */
 function useToSend(jobId: string) {
   const load = useCallback(
     async (n: Native) => {
@@ -35,10 +36,12 @@ function useToSend(jobId: string) {
     [jobId],
   );
   const { data, problem } = useLoad(load);
-  return { answers: data?.answers ?? [], noLines: data?.noLines ?? false, known: data !== undefined, problem };
+  const letter = useLetter(jobId);
+  const known = data !== undefined && letter.known;
+  return { answers: data?.answers ?? [], noLines: data?.noLines ?? false, letter, known, problem };
 }
 
-function whatGoes(answers: Answer[]): string {
+function whatGoes(answers: Answer[], withLetter: boolean): string {
   const kinds = [
     { there: answers.filter((a) => a.byYou), one: "answer you wrote", many: "answers you wrote" },
     { there: answers.filter((a) => !a.byYou && !a.drafted), one: "saved answer", many: "saved answers" },
@@ -51,7 +54,7 @@ function whatGoes(answers: Answer[]): string {
   const named = kinds
     .filter(({ there }) => there.length > 0)
     .map(({ there, one, many }) => `${count(there.length)} ${there.length === 1 ? one : many}`);
-  return list(["your résumé for this job", "your details", ...named]);
+  return list(["your résumé for this job", ...(withLetter ? ["your cover letter"] : []), "your details", ...named]);
 }
 
 /** What would go to this employer, and the person's yes or no. Nothing moves without the yes. */
@@ -59,6 +62,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
   const { native } = useApp();
   const { run, busy, problem } = useAct();
   const toSend = useToSend(job.id);
+  const { letter } = toSend;
   const [opened, setOpened] = useState(false);
   const [reading, setReading] = useState(false);
   const answering = useAnswering();
@@ -97,6 +101,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
         <p>
           {howItGoes(job, native.sample && opened)} {read}
         </p>
+        <LetterNote jobId={job.id} letter={letter} approved />
         <div className={styles.buttons}>
           <Button look="main" onClick={openForm} disabled={busy}>
             {isList(job.publicList) ? "Open their page" : "Open their form"}
@@ -156,12 +161,13 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     <section className={styles.part}>
       <h2>Ready when you are</h2>
       <p>
-        It sends {whatGoes(toSend.answers)}. {read}. {YOURS}
+        It sends {whatGoes(toSend.answers, letter.goes !== null)}. {read}. {YOURS}
       </p>
+      <LetterNote jobId={job.id} letter={letter} approved={false} />
       <div className={styles.buttons}>
         <Button
           look="main"
-          onClick={() => void run((n) => approve(n, job.id))}
+          onClick={() => void run((n) => approve(n, job.id, { letter: letter.goes }))}
           disabled={busy || answering.busy || !toSend.known}
         >
           Approve and apply

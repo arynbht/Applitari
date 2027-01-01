@@ -8,6 +8,7 @@ import {
   resumeFileName,
   shortLink,
   wordingResult,
+  type FileKind,
   type Resume,
   type ResumeLine as Line,
 } from "@/domain/resume";
@@ -18,15 +19,18 @@ import { Button } from "@/ui/button";
 import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
 import { linkTo } from "@/ui/route";
+import { makeFile } from "@/work/paper";
 import { wordForJob } from "@/work/word-resume";
 import { KeepMine, StartAgain } from "./before-replacing";
+import { CoverLetter } from "./letter";
+import letterStyles from "./letter.module.css";
 import { LeftOut, PlaceLines } from "./resume-line";
 import styles from "./resume.module.css";
 import { StartFrom } from "./start-from";
 
 type Job = NonNullable<Awaited<ReturnType<typeof resumeJob>>>;
 
-/** The résumé for one job: read it, change it, take it away as a PDF. */
+/** The résumé for one job: read it, change it, take it away as a file. */
 export function ResumeScreen({ jobId }: { jobId: string | null }) {
   const load = useCallback(
     async ({ db }: Native) => {
@@ -163,13 +167,13 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
     setNote(said);
   }
 
-  async function download() {
+  async function download(kind: FileKind) {
     setNote(null);
     let said: string | null = null;
     await run(async (n) => {
       const { makePdf } = await import("./download");
-      const name = resumeFileName(resume.person.name, job.company);
-      said = `Saved as ${await n.saveFile(name, await makePdf(resume))}.`;
+      const name = resumeFileName(resume.person.name, job.company, kind);
+      said = `Saved as ${await n.saveFile(name, await makeFile(resume, kind, makePdf))}.`;
     });
     setNote(said);
   }
@@ -191,8 +195,11 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
         more={[`${job.title}.`, from && `Started from “${from.name}”.`, none].filter(Boolean).join(" ")}
       >
         <div className={styles.buttons}>
-          <Button look="main" onClick={() => void download()} disabled={busy || lines.length === 0}>
+          <Button look="main" onClick={() => void download("pdf")} disabled={busy || lines.length === 0}>
             Download the PDF
+          </Button>
+          <Button onClick={() => void download("docx")} disabled={busy || lines.length === 0}>
+            Download for Word
           </Button>
           {locked ? null : (
             <>
@@ -224,7 +231,7 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
         </p>
         <Problem>{problem}</Problem>
       </PageTop>
-      <div className="band">
+      <div className={`band ${letterStyles.both}`}>
         {locked ? <Locked jobId={jobId} state={job.state} onTakenBack={toPage} /> : null}
         <article ref={page} tabIndex={-1} className={styles.page} aria-label="Résumé">
           <Person person={resume.person} />
@@ -247,6 +254,7 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
           ) : null}
         </article>
         {locked ? null : <LeftOut jobId={jobId} lines={leftOut} busy={busy} onPutBack={toPage} />}
+        <CoverLetter jobId={jobId} company={job.company} person={resume.person} state={job.state} />
       </div>
       {asking === "start again" ? <StartAgain onKeep={() => setAsking(null)} onStart={() => startAgain()} /> : null}
       {asking === "word" ? (

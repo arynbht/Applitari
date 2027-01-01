@@ -1,0 +1,14 @@
+.note {
+  margin-top: 6px;
+}
+
+.note a {
+  font-weight: 680;
+}
+
+@media (max-width: 760px) {
+  .note a {
+    display: inline-block;
+    padding: 11px 0;
+  }
+}

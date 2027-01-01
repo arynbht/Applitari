@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, test } from "vitest";
 import type { Resume, ResumePlace } from "@/domain/resume";
-import { resumePdf } from "./resume-pdf";
+import { letterPdf, resumePdf } from "./resume-pdf";
 
 const font = readFileSync("src/ui/fonts/HankenGrotesk-Regular.ttf");
 const bold = readFileSync("src/ui/fonts/HankenGrotesk-Bold.ttf");
@@ -45,8 +45,10 @@ const resume: Resume = {
 };
 
 /** Each page as the rows of words a reader of the file finds, in the file's own order. */
-async function read(made: Resume) {
-  const task = getDocument({ data: new Uint8Array(await resumePdf(made, font, bold)) });
+const read = async (made: Resume) => rowsOf(await resumePdf(made, font, bold));
+
+async function rowsOf(file: Uint8Array) {
+  const task = getDocument({ data: new Uint8Array(file) });
   const pdf = await task.promise;
   const pages = [];
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -195,5 +197,33 @@ describe("the résumé as a file", () => {
   test("is not made with a letter the font cannot draw, and says which", async () => {
     const made = resumePdf({ ...resume, person: { ...person, name: "Ines 李" } }, font, bold);
     await expect(made).rejects.toThrow("The résumé font can’t write “李”. Take it out and try again.");
+  });
+});
+
+describe("the cover letter as a file", () => {
+  const text = "Hello,\n\nI moved ticket sales off an old system.\n\nBest regards,\nInes Calder";
+
+  test("has the résumé's top, then the letter, with my name on its own line", async () => {
+    const [page] = await rowsOf(await letterPdf({ person, text }, font, bold));
+    expect(page!.rows).toEqual([
+      "Ines Calder",
+      "Software engineer",
+      "ines.calder@example.com, 555 0142, Portland, Maine, code.example/ines, ines-calder.example",
+      "Hello,",
+      "I moved ticket sales off an old system.",
+      "Best regards,",
+      "Ines Calder",
+    ]);
+  });
+
+  test("never leaves my sign-off alone on a second page", async () => {
+    for (const lines of [30, 34, 38, 42, 46]) {
+      const long = Array.from({ length: lines }, (_, i) => `Paragraph ${i}.`).join("\n\n");
+      const pages = await rowsOf(
+        await letterPdf({ person, text: `${long}\n\nBest regards,\nInes Calder` }, font, bold),
+      );
+      const last = pages.at(-1)!.rows;
+      expect(last.indexOf("Best regards,")).toBeGreaterThan(0);
+    }
   });
 });
