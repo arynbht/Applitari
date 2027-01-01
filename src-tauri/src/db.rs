@@ -70,10 +70,9 @@ fn delete_copies_with(folder: &Path, remove: impl Fn(&Path) -> std::io::Result<(
         let path = entry.map_err(unread)?.path();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let whole = name.strip_suffix(".part").unwrap_or(&name);
-        if whole.contains("-before-update-") && whole.ends_with(".db") && !path.is_dir() {
-            if let Err(e) = remove(&path) {
-                stuck.push(format!("{} ({e})", path.display()));
-            }
+        let copy = whole.contains("-before-update-") && whole.ends_with(".db") && !path.is_dir();
+        if let Some(e) = copy.then(|| remove(&path).err()).flatten() {
+            stuck.push(format!("{} ({e})", path.display()));
         }
     }
     if stuck.is_empty() {

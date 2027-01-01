@@ -38,6 +38,16 @@ const at = async (part: string) => {
   return open();
 };
 
+test("the country I say on the first page is kept", async () => {
+  const user = open();
+  await headline("First, who you are.");
+  await user.type(box("Name"), "Robin Vale");
+  await user.type(box("Email"), "robin@example.com");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Country you are in" }), "GB");
+  await user.click(button("Save and go on"));
+  await waitFor(async () => expect((await everySearch(native.db)).country).toBe("GB"));
+});
+
 describe("opening the app", () => {
   test("for the first time starts with who I am, and says what it does", async () => {
     open();

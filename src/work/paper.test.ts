@@ -3,6 +3,7 @@ import { crc32 } from "node:zlib";
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative } from "@test/native";
 import { resumeFor } from "@/data/resumes";
+import { writeFor } from "@/domain/country";
 import { letterAround, type Paper } from "@/domain/letter";
 import type { Resume } from "@/domain/resume";
 import { fillSample } from "@/sample/fill";
@@ -83,6 +84,18 @@ describe("the résumé for Word", () => {
       { look: "Heading1", text: "Skills" },
       { look: "Normal", text: resume.skills.join(", ") },
     ]);
+  });
+
+  test("is on the paper people print on where the person is", async () => {
+    const size = async () =>
+      (await open({ ...resume, person: { ...resume.person, place: "" } })).files
+        .get("word/document.xml")!
+        .match(/<w:pgSz [^>]+>/)![0];
+    writeFor("US");
+    expect(await size()).toContain('w:w="12240" w:h="15840"');
+    writeFor("GB");
+    expect(await size()).toContain('w:w="11906" w:h="16838"');
+    writeFor("");
   });
 
   test("has one column and no table, text box or picture", async () => {
