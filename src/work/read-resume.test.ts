@@ -47,7 +47,69 @@ describe("reading a résumé", () => {
 
   test("gives back my places and facts as I wrote them", async () => {
     const places = [place([fact("Baked sourdough and rye bread for twelve local cafés.", ["Sourdough"])])];
-    expect(await read(places)).toEqual({ person, places, dropped: { places: 0, numbers: 0, words: 0, long: 0 } });
+    expect(await read(places.map((p) => ({ ...p, ended: "now" })))).toEqual({
+      person,
+      places,
+      dropped: { places: 0, numbers: 0, words: 0, long: 0 },
+    });
+  });
+
+  test("asks for “now” only when I’m still there, and nothing when I give no end", async () => {
+    await read([]);
+    expect(native.asked[0]!.system).toContain("Write a place's end as now only when the résumé says");
+    expect(native.asked[0]!.system).toContain("null when the résumé gives no end");
+  });
+
+  test("takes “now” as still there", async () => {
+    const found = await read([place([], { ended: "now" })]);
+    expect(found.places[0]!.ended).toBeNull();
+    expect(found.places[0]).not.toHaveProperty("endUnread");
+  });
+
+  test.each([null, "", "present", "2021-13", "June 2021", "2019-06"])(
+    "says it couldn’t read an end of “%s”, rather than that I’m still there",
+    async (ended) => {
+      const found = await read([place([], { ended })]);
+      expect(found.places[0]).toMatchObject({ ended: null, endUnread: true });
+    },
+  );
+
+  test.each([
+    ["Baker", "Larkspur Bakery"],
+    ["Art", "Bartholomew"],
+    ["Ann", "Joann"],
+    ["Café", "Cafés"],
+    ["Unit 4", "Unit 42"],
+  ])("doesn’t find “%s” inside “%s”", async (role, written) => {
+    native.answers = [{ person, places: [place([], { name: "Acme", role })] }];
+    const found = await readResume(native, `Acme, ${written}`);
+    expect(found.places[0]!.role).toBe("");
+  });
+
+  test.each(["C++", "Acme Inc.", "robin.vale@example.com", "(Bath)", "Baker"])(
+    "finds “%s” when it stands on its own",
+    async (role) => {
+      native.answers = [{ person, places: [place([], { name: "Acme", role })] }];
+      const found = await readResume(native, `Bakery, Acme: ${role}, then Acme.`);
+      expect(found.places[0]!.role).toBe(role);
+    },
+  );
+
+  test.each([
+    ["O'Brien's", "O’Brien’s"],
+    ['The "Loaf" Co', "The “Loaf” Co"],
+    ["Smith-Jones", "Smith–Jones"],
+    ["Smith-Jones", "Smith‑Jones"],
+    ["Smith-Jones", "Smith—Jones"],
+    ["Smith-Jones", "Smith−Jones"],
+  ])("takes %s and %s as the same name, both ways", async (straight, curly) => {
+    for (const [name, written] of [
+      [straight, curly],
+      [curly, straight],
+    ] as const) {
+      native.answers = [{ person, places: [place([], { name })] }];
+      expect((await readResume(native, `${written}, Baker`)).places.map((p) => p.name)).toEqual([name]);
+    }
   });
 
   test("leaves out a fact with a number my résumé doesn't state, and says so", async () => {
@@ -159,7 +221,7 @@ describe("reading a résumé", () => {
 
   test("doesn't mind case, spacing or how a letter is encoded", async () => {
     const places = [place([], { name: "ACME  Corp", role: "ｂａｋｅｒ", town: "Saint\n\u00c9tienne" })];
-    native.answers = [{ person, places }];
+    native.answers = [{ person, places: places.map((p) => ({ ...p, ended: "now" })) }];
     const found = await readResume(native, "Acme Corp, Baker, Saint E\u0301tienne, March 2021 to now");
     expect(found.places).toEqual(places);
   });
@@ -192,6 +254,18 @@ describe("saving what I chose", () => {
     expect(places.map((p) => p.facts.map((f) => f.text))).toEqual([
       ["Kept allergen records with Excel.", "Baked bread."],
     ]);
+  });
+
+  test("knows a place and fact I already have, however its marks are typed", async () => {
+    await saveImport(native, [place([fact("Ran the café’s stock-take.")], { name: "O’Brien–Smith" })]);
+    await saveImport(native, [place([fact("Ran the café's stock‑take.")], { name: "O'Brien-Smith" })]);
+    const places = await allPlaces(native.db);
+    expect(places.map((p) => [p.name, p.facts.length])).toEqual([["O’Brien–Smith", 1]]);
+  });
+
+  test("saves a place whose end couldn’t be read", async () => {
+    await saveImport(native, [{ ...place([]), endUnread: true }]);
+    expect((await allPlaces(native.db)).map((p) => p.ended)).toEqual([null]);
   });
 
   test("fills only the details I haven't written", async () => {

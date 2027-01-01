@@ -16,8 +16,9 @@ const SYSTEM =
   "You split one person's résumé into the places they worked, studied or made something, and the facts " +
   "under each. Copy each fact in the résumé's own words: do not improve it, merge it, or add a number, " +
   "skill, tool or achievement. Keep each fact under 600 characters. A fact's skills are only the ones " +
-  "the résumé names. Write dates as YYYY-MM, a year alone as January of that year, and null when there " +
-  "is no date or the person is still there. Leave a detail empty when the résumé doesn't give it.";
+  "the résumé names. Write dates as YYYY-MM, a year alone as January of that year. Write a place's end " +
+  "as now only when the résumé says the person is still there. Write null for a start the résumé doesn't " +
+  "give, and null when the résumé gives no end. Leave a detail empty when the résumé doesn't give it.";
 
 const link = z.object({ label: z.string(), url: z.string() });
 
@@ -38,7 +39,10 @@ const answer = z.object({
 
 type Answer = z.infer<typeof answer>;
 export type ImportPerson = Answer["person"];
-export type ImportPlace = Answer["places"][number];
+export type ImportPlace = Answer["places"][number] & {
+  /** The résumé gave no end that can be read, so `ended: null` doesn't mean still there. */
+  endUnread?: boolean;
+};
 type ImportFact = ImportPlace["facts"][number];
 
 export interface FoundResume {
@@ -86,6 +90,12 @@ function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume
     return month && years.has(month.slice(0, 4)) ? month : null;
   };
 
+  const endOf = (said: string | null) => {
+    if (said === "now") return { ended: null };
+    const ended = dated(said);
+    return ended ? { ended } : { ended: null, endUnread: true };
+  };
+
   return {
     person: detailsIn(resume, person),
     places: named.map((place) => ({
@@ -93,7 +103,7 @@ function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume
       role: written(place.role),
       town: written(place.town),
       started: dated(place.started),
-      ended: dated(place.ended),
+      ...endOf(place.ended),
       facts: place.facts.filter(keeps).map((fact) => ({ text: fact.text, skills: skillsIn(fact) })),
     })),
     dropped,
@@ -124,12 +134,28 @@ function skillsIn({ text, skills }: ImportFact): string[] {
   return [...new Set(named)];
 }
 
-const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+/** One spelling for what a keyboard or a PDF writes several ways, for comparing only. */
+const plain = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replace(/[‘’‚‛ʼ]/g, "'")
+    .replace(/[“”„‟]/g, '"')
+    .replace(/[\p{Pd}−]/gu, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+const PART_OF_A_WORD = "[\\p{L}\\p{M}\\p{N}]";
+
+function standsIn(whole: string, words: string): boolean {
+  const literal = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<!${PART_OF_A_WORD})${literal}(?!${PART_OF_A_WORD})`, "u").test(whole);
+}
 
 /** Gives a detail back when the résumé has it. One it doesn't have was made up, so it comes back empty. */
 function writtenIn(resume: string): (detail: string) => string {
   const whole = plain(resume);
-  return (detail) => (whole.includes(plain(detail)) ? detail.trim() : "");
+  return (detail) => (standsIn(whole, plain(detail)) ? detail.trim() : "");
 }
 
 function detailsIn(resume: string, { name, email, phone, links }: ImportPerson): ImportPerson {
@@ -164,7 +190,7 @@ export async function saveImport({ db, now }: Native, places: ImportPlace[], per
     const placeId = there?.id ?? newId();
     const isNew = (fact: ImportFact) => !there?.facts.some((f) => plain(f.text) === plain(fact.text));
     return [
-      ...(there ? [] : [insert("places", { ...place, id: placeId, created_at: at })]),
+      ...(there ? [] : [insert("places", { ...place, endUnread: undefined, id: placeId, created_at: at })]),
       ...facts.filter(isNew).flatMap(factRows(placeId, at)),
     ];
   });
