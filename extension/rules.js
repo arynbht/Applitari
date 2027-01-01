@@ -5,6 +5,44 @@ globalThis.applitariRules = (() => {
   const PRIVATE_QUESTION =
     "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.";
 
+  const UNSURE_QUESTION =
+    "Applitari can’t tell whether this asks something private, so say that it asks nothing private or answer it on the form.";
+
+  /** English words that forms use. None is also a common word in the languages of `SHARED_WORDS`. */
+  const ENGLISH_WORDS = new Set(
+    `about accept additional address agnostic agree analytics and any anyone anything applied apply are
+  around attached authorized available background based be before being benchmarks best biggest both
+  bring build building built business by call can cannot check choose citizen city commute company could
+  country cover current currently customer customers day days degree deployed descent describe
+  desired device diagnose did does dont driver drivers driving each earliest education eight
+  eligible email employed employee employer employment enjoy enterprise examples expectations expected
+  experience explain familiar favorite first five fix four from full give gradient graduation have hear
+  heard here highest hourly hours how if interest interested interests its join know known
+  language languages last latest learn least legally length letter level licence license like looking love
+  make manage managed many may mean medical month months more most much must my native need new next now
+  number offer one only other our out own people per period phone please preferred previous
+  previously probation problem profile pronunciation proud provide query range rate reason
+  referral referred references relevant relocate relocation request require required requirements right
+  role salary say school see seeking select served shift should show skills slow solved some something
+  speak sponsorship start state street strength strengths string supplier suppliers systems tell than
+  thank that the their them there these they thing things think this those three time title today trace
+  travel two united university url us use used using valid vet way weakness week weekend weekends weeks
+  were what whats when where whether which who whom whose why willing with within without work worked
+  working would write year years yes yet you your youre yourself youve zip`.split(/\s+/),
+  );
+
+  /**
+   * English words, and names used everywhere, that are also common in Spanish, French, German,
+   * Portuguese, Italian or Dutch. They count as English only beside one of `ENGLISH_WORDS`.
+   */
+  const SHARED_WORDS = new Set(
+    `a all alter am an as at been bi cloud code come cv data date dates description do e en for genre
+  github had hard has he i in information interview is job link linkedin links location long mail man
+  manager me minimum mobile model name no notice of office on open or over page past personal place plan
+  portfolio position postal product production record resume résumé sex sexe source so team to tools
+  type upload want was we website will zone`.split(/\s+/),
+  );
+
   /** Matches any of these as whole words. Each may be a pattern. */
   const words = (...any) => new RegExp(String.raw`\b(?:${any.join("|")})\b`);
 
@@ -237,6 +275,27 @@ globalThis.applitariRules = (() => {
     });
   }
 
+  /**
+   * True for a question that isn't private but can't be told to be English, so `isPrivate` may have
+   * missed what it asks: the person says whether it does.
+   */
+  function isUnsure(text) {
+    if (isPrivate(text)) return false;
+    if (/(?!\p{Script=Latin})\p{L}/u.test(text.normalize("NFKC"))) return true;
+    const words = wordsOf(text);
+    const english = words.filter((word) => ENGLISH_WORDS.has(word)).length;
+    const shared = words.filter((word) => SHARED_WORDS.has(word)).length;
+    return english === 0 || (english + shared) * 2 < words.length;
+  }
+
+  /** A question's words, numbers and signs aside. A form field's name has its words run together. */
+  function wordsOf(text) {
+    const spaced = /\s/.test(text.trim()) ? text : splitFieldName(text);
+    return questionKey(spaced.replace(/[+#]/g, " "))
+      .split(" ")
+      .filter((word) => /\p{L}/u.test(word));
+  }
+
   function withoutAccents(text) {
     return text.normalize("NFKD").replace(/\p{M}/gu, "");
   }
@@ -250,5 +309,5 @@ globalThis.applitariRules = (() => {
       .replace(/(\p{N})(\p{L})/gu, "$1 $2");
   }
 
-  return { questionKey, isPrivate };
+  return { questionKey, isPrivate, isUnsure };
 })();

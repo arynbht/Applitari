@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { SAVED_ANSWERS } from "@/sample/data";
-import { isPrivate, questionKey } from "./questions";
+import { isPrivate, isUnsure, questionKey } from "./questions";
 
 describe("questionKey", () => {
   test("keeps C, C++ and C# apart, with or without a star", () => {
@@ -27,6 +27,43 @@ describe("questionKey", () => {
     expect(questionKey("What’s your driver's class?")).toBe("whats your drivers class");
   });
 });
+
+const FINE = [
+  "Do you manage people?",
+  "What languages do you use?",
+  "How would you trace a slow page?",
+  "Are you legally authorized to work in the United States?",
+  "Will you now or in the future need visa sponsorship?",
+  "What are your salary expectations?",
+  "When can you start?",
+  "Why do you want to work here?",
+  "Tell us about something you built with a language model.",
+  "Do you have 5+ years of experience?",
+  "Do you have at least 20 years of experience?",
+  "Can you work 40+ hours a week?",
+  "Have you managed over 40 people?",
+  "What would your 30/60/90 day plan be?",
+  "Have you used React Native?",
+  "Have you built cloud-native, cloud-agnostic systems?",
+  "Do you speak Chinese?",
+  "Which BI tools do you use?",
+  "Have you worked with the CIS benchmarks?",
+  "How do you vet suppliers?",
+  "How do you diagnose a slow query?",
+  "Can you explain gradient descent?",
+  "Have you deployed to production?",
+  "Have you served enterprise customers?",
+  "Do you know C#?",
+  "Do you have a valid driver's license?",
+  "Do you agree to a background check?",
+  "Do you accept a three-month probation period?",
+  "Are you an American citizen?",
+  "Do you have medical device experience?",
+  "Do you know BI or analytics tools?",
+  "LinkedIn profile",
+  "GitHub URL",
+  "yearsOfExperience",
+];
 
 describe("isPrivate", () => {
   test.each([
@@ -191,42 +228,174 @@ describe("isPrivate", () => {
     expect(isPrivate(question)).toBe(true);
   });
 
-  test.each([
-    "Do you manage people?",
-    "What languages do you use?",
-    "How would you trace a slow page?",
-    "Are you legally authorized to work in the United States?",
-    "Will you now or in the future need visa sponsorship?",
-    "What are your salary expectations?",
-    "When can you start?",
-    "Why do you want to work here?",
-    "Tell us about something you built with a language model.",
-    "Do you have 5+ years of experience?",
-    "Do you have at least 20 years of experience?",
-    "Can you work 40+ hours a week?",
-    "Have you managed over 40 people?",
-    "What would your 30/60/90 day plan be?",
-    "Have you used React Native?",
-    "Have you built cloud-native, cloud-agnostic systems?",
-    "Do you speak Chinese?",
-    "Which BI tools do you use?",
-    "Have you worked with the CIS benchmarks?",
-    "How do you vet suppliers?",
-    "How do you diagnose a slow query?",
-    "Can you explain gradient descent?",
-    "Have you deployed to production?",
-    "Have you served enterprise customers?",
-    "Do you know C#?",
-    "Do you have a valid driver's license?",
-    "Do you agree to a background check?",
-    "Do you accept a three-month probation period?",
-    "Are you an American citizen?",
-    "Do you have medical device experience?",
-    "Do you know BI or analytics tools?",
-    "LinkedIn profile",
-    "GitHub URL",
-    "yearsOfExperience",
-  ])("lets %j be answered", (question) => {
+  test.each(FINE)("lets %j be answered", (question) => {
     expect(isPrivate(question)).toBe(false);
+  });
+});
+
+describe("isUnsure", () => {
+  test.each([
+    "Date",
+    "Genre",
+    "Sexe",
+    "Alter",
+    "No",
+    "In",
+    "Me",
+    "Date in me",
+    "Wann kannst du anfangen?",
+    "Quand pouvez-vous commencer ?",
+    "Quel est votre job actuel ?",
+    "Why Потому?",
+    "What is your 年齢?",
+  ])("can't tell that %j is English", (question) => {
+    expect(isUnsure(question)).toBe(true);
+  });
+
+  test("is sure once half the words are English, and not with fewer", () => {
+    expect(isUnsure("Why Tidewell?")).toBe(false);
+    expect(isUnsure("Why Tidewell Energy?")).toBe(true);
+  });
+
+  test("leaves a private question to be refused as private", () => {
+    expect(isUnsure("Geschlecht / Gender")).toBe(false);
+  });
+
+  test.each([
+    // German
+    "Geschlecht",
+    "Wie alt sind Sie?",
+    "Was ist Ihr Alter?",
+    "Haben Sie eine Behinderung?",
+    "Welcher Religion gehören Sie an?",
+    "Geburtsdatum",
+    "Sind Sie schwanger?",
+    "Staatsangehörigkeit",
+    // French
+    "Sexe",
+    "Date de naissance",
+    "Quel âge avez-vous ?",
+    "Êtes-vous en situation de handicap ?",
+    "Quelle est votre origine ethnique ?",
+    "Avez-vous un casier judiciaire ?",
+    // Spanish
+    "Raza",
+    "Nacimiento",
+    "¿Cuál es su género?",
+    "¿Tiene alguna discapacidad?",
+    "¿Cuántos años tiene?",
+    "¿Está embarazada?",
+    "¿Cuál es su religión?",
+    // Portuguese
+    "Qual é a sua raça?",
+    "Data de nascimento",
+    "Você tem alguma deficiência?",
+    "Qual é o seu gênero?",
+    "Estado civil",
+    // Italian
+    "Sesso",
+    "Data di nascita",
+    "Qual è la tua religione?",
+    "Hai una disabilità?",
+    "Sei incinta?",
+    // Dutch
+    "Geslacht",
+    "Wat is je leeftijd?",
+    "Wat is uw geboortedatum?",
+    "Heb je een handicap?",
+    "Wat is je geloof?",
+    // Polish
+    "Płeć",
+    "Data urodzenia",
+    "Ile masz lat?",
+    // Swedish
+    "Kön",
+    "Har du någon funktionsnedsättning?",
+    // Other scripts
+    "Пол",
+    "Дата рождения",
+    "性別",
+    "生年月日",
+    "나이",
+    "الجنس",
+  ])("never takes %j for an ordinary question", (question) => {
+    expect(isPrivate(question) || isUnsure(question)).toBe(true);
+  });
+
+  test.each([
+    ...FINE,
+    "LinkedIn Profile",
+    "LinkedIn URL",
+    "Desired salary",
+    "Years of Rust",
+    "Why Tidewell?",
+    "Why us?",
+    "Why wind?",
+    "What would you fix first? *",
+    "How did you hear of us?",
+    "how did you hear of us * (required)",
+    "How did you hear about this job?",
+    "Can you be on call?",
+    "Can you be on call one week in eight?",
+    "What is your notice period?",
+    "Notice period",
+    "Start date",
+    "Earliest start date",
+    "Available start date",
+    "Current company",
+    "Current employer",
+    "Current job title",
+    "Current location",
+    "Current salary",
+    "Salary expectations",
+    "Expected salary",
+    "Hourly rate",
+    "Cover letter",
+    "Upload your résumé",
+    "Resume/CV attached?",
+    "First name",
+    "Last name",
+    "Full name",
+    "Preferred name",
+    "Legal First Name *",
+    "E-mail address",
+    "Email",
+    "Phone number",
+    "Mobile phone",
+    "Street address",
+    "Zip code",
+    "Your postal code",
+    "City and state",
+    "Country of residence",
+    "Your personal website",
+    "Link to your portfolio",
+    "Other links",
+    "Additional information",
+    "Anything else we should know?",
+    "Highest level of education",
+    "School or university",
+    "Degree and major",
+    "Graduation year",
+    "Are you willing to relocate?",
+    "Are you open to remote work?",
+    "Can you work weekends?",
+    "Will you travel?",
+    "Do you require sponsorship?",
+    "Who referred you?",
+    "Referral source",
+    "References available on request?",
+    "Describe a hard problem you solved.",
+    "What interests you about this role?",
+    "What's your biggest strength?",
+    "How many years of C++?",
+    "How many years of C#?",
+    "How many years of experience do you have with Kubernetes?",
+    "Have you used PostgreSQL?",
+    "Which time zone are you in?",
+    "Tell us about yourself",
+    "Have you worked here before?",
+    "Pronunciation of your name",
+  ])("is sure about the ordinary %j", (question) => {
+    expect(isUnsure(question)).toBe(false);
   });
 });

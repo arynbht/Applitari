@@ -1,4 +1,4 @@
-import { isPrivate, PRIVATE_QUESTION, questionKey } from "@/domain/questions";
+import { isPrivate, isUnsure, PRIVATE_QUESTION, questionKey, UNSURE_QUESTION } from "@/domain/questions";
 import type { Native } from "@/native/native";
 import { update, type Db } from "./db";
 
@@ -23,12 +23,24 @@ function checkedKey(question: string, answer: string): string {
   return key;
 }
 
+async function isSaved(db: Db, key: string): Promise<boolean> {
+  const rows = await db.all("select 1 from saved_answers where key = ?", [key]);
+  return rows.length > 0;
+}
+
 /**
  * Saves an answer for every form, replacing the one to the same question. Applications waiting for a
- * yes get it too, except where theirs is a draft or was changed for that job.
+ * yes get it too, except where theirs is a draft or was changed for that job. `sure` is the person
+ * saying that a new question asks nothing private.
  */
-export async function saveAnswer({ db, now }: Native, question: string, answer: string): Promise<void> {
+export async function saveAnswer(
+  { db, now }: Native,
+  question: string,
+  answer: string,
+  { sure = false }: { sure?: boolean } = {},
+): Promise<void> {
   const key = checkedKey(question, answer);
+  if (!sure && isUnsure(question) && !(await isSaved(db, key))) throw new Error(UNSURE_QUESTION);
   const words = [key, question.trim(), answer.trim()];
   await db.batch([
     {
@@ -88,8 +100,15 @@ export async function answersToRead(db: Db, jobId: string) {
 }
 
 /** Answers one more question from their form, for this job only, in the person's own words. */
-export async function addAnswer({ db }: Native, jobId: string, question: string, answer: string): Promise<void> {
+export async function addAnswer(
+  { db }: Native,
+  jobId: string,
+  question: string,
+  answer: string,
+  { sure = false }: { sure?: boolean } = {},
+): Promise<void> {
   const key = checkedKey(question, answer);
+  if (!sure && isUnsure(question)) throw new Error(UNSURE_QUESTION);
   await db.batch([
     {
       sql: `insert into application_answers (job_id, key, question, answer, fact_ids) values (?, ?, ?, ?, ?)

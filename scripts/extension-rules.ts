@@ -14,7 +14,7 @@ export async function extensionRules() {
   const wrapped = `// Made from src/domain/questions.ts by "pnpm extension". Change it there, not here.
 globalThis.applitariRules = (() => {
 ${code}
-return { questionKey, isPrivate };
+return { questionKey, isPrivate, isUnsure };
 })();`;
   return format(wrapped, { ...(await resolveConfig(import.meta.filename)), parser: "babel" });
 }
