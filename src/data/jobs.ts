@@ -18,12 +18,14 @@ const NONE_CHOSEN = "no_match:";
 const KEY_OF_ASK = "? || job_id || ':' || json_array(quote, skill, text)";
 
 /** What Jobs shows of a job on top of what Today does. */
-const COLUMNS_WITH_ORIGIN = `${JOB_COLUMNS}, j.source_id is not null as listed, j.first_posted_at as firstPostedAt`;
+const COLUMNS_WITH_ORIGIN = `${JOB_COLUMNS}, j.source_id is not null as listed, j.seen_at as seenAt, j.first_posted_at as firstPostedAt`;
 
 /** Where a job was found, and what there is to say about whether it adds up. */
 interface Origin {
   /** Found by a look, not pasted by the person. */
   listed: number;
+  /** When a public list last named it. */
+  seenAt: string | null;
   firstPostedAt: string | null;
   /** The days it was seen to come back after it had left. */
   returns: string[];
