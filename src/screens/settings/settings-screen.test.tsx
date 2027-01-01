@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest
 import { fakeNative, type FakeNative } from "@test/native";
 import { savedAnswers } from "@/data/answers";
 import { insert, update } from "@/data/db";
+import { uploadKind } from "@/data/settings";
 import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
@@ -382,4 +383,12 @@ describe("my data", () => {
     expect(await savedAnswers(native.db)).toEqual([]);
     expect(await screen.findByText("0 of 40 questions asked today.")).toBeTruthy();
   });
+});
+
+test("the extension uploads a PDF until I choose Word", async () => {
+  const user = await open();
+  const choice = await screen.findByRole<HTMLSelectElement>("combobox", { name: "What it uploads" });
+  expect(choice.value).toBe("pdf");
+  await user.selectOptions(choice, "A Word file");
+  await waitFor(async () => expect(await uploadKind(native.db)).toBe("docx"));
 });

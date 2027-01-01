@@ -1,8 +1,7 @@
 import { useId, useRef, useState, type SyntheticEvent } from "react";
 import { putBack, removeLine, rewordLine, type leftOutOf } from "@/data/resumes";
-import type { ResumeLine as Line, ResumePlace } from "@/domain/resume";
+import { placeDetails, type ResumeLine as Line, type ResumePlace } from "@/domain/resume";
 import { STANDING_LABEL } from "@/domain/standing";
-import { span } from "@/domain/words";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { TextArea } from "@/ui/field";
@@ -21,7 +20,7 @@ interface Props {
 
 /** A place on the page with its lines under it. */
 export function PlaceLines({ place, ...shared }: Omit<Props, "line"> & { place: ResumePlace }) {
-  const details = [place.role, place.town, span(place.started, place.ended)].filter(Boolean).join(". ");
+  const details = placeDetails(place);
   return (
     <div className={styles.place}>
       <h3>{place.name}</h3>

@@ -3,12 +3,16 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { dialogsOpen } from "@test/screen";
 import { addAnswer, prepareAnswers, saveDraft } from "@/data/answers";
 import { answersFor } from "@/data/applications";
 import { insert } from "@/data/db";
+import { retireFact } from "@/data/facts";
+import { goWithoutLetter, letterToSend, writeLetter } from "@/data/letters";
 import { resumeFor } from "@/data/resumes";
 import type { Job } from "@/data/today";
 import { fillSample } from "@/sample/fill";
+import { fillLetters } from "@/sample/letters";
 import { AppContext } from "@/ui/app-context";
 import { Application } from "./application";
 
@@ -32,6 +36,7 @@ let native: FakeNative;
 beforeEach(async () => {
   native = await fakeNative();
   await fillSample(native.db);
+  await fillLetters(native.db);
   await native.db.batch([
     insert("jobs", { id: "new", company: "Larkfield", title: "Engineer", posting: "Run AWS.", found_at: "now" }),
   ]);
@@ -126,4 +131,40 @@ test("with no answers, it sends my résumé for this job and my details", async 
   await noAnswers();
 
   expect(await whatItSends()).toContain("It sends your résumé for this job and your details.");
+});
+
+const palmetto: Job = { ...larkfield, id: "palmetto", company: "Palmetto Transit", state: "ready" };
+
+const showPalmetto = () =>
+  render(
+    <AppContext value={{ native, version: 0, changed: () => {} }}>
+      <Application job={palmetto} next={() => {}} />
+    </AppContext>,
+  );
+
+test("before my yes, it says a cover letter goes along and shows it word for word", async () => {
+  dialogsOpen();
+  showPalmetto();
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Read the letter" }));
+  expect(screen.getByText(/^It sends/).textContent).toContain("your résumé for this job, your cover letter, your");
+  expect((await screen.findByText(/^Hello,/)).textContent).toBe(await letterToSend(native.db, "palmetto"));
+});
+
+test("before my yes, it says when no letter goes along, or why one stays behind", async () => {
+  await goWithoutLetter(native.db, "palmetto");
+  showPalmetto();
+  expect((await screen.findByText(/^No cover letter goes along/)).textContent).toContain("Add one");
+  expect(screen.getByRole("link", { name: "Add one" }).getAttribute("href")).toBe("#/resume/palmetto/letter");
+  cleanup();
+  await retireFact(native, "stock");
+  showPalmetto();
+  expect(await screen.findByText(/^Your cover letter stays behind/)).toBeTruthy();
+});
+
+test("doesn’t take my yes for a letter that changed since the page showed it", async () => {
+  showPalmetto();
+  await screen.findByRole("button", { name: "Read the letter" });
+  await writeLetter(native, "palmetto", "Something else.");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Approve and apply" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("The cover letter changed");
 });
