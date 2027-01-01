@@ -26,6 +26,16 @@ async function takeAway(element: Element) {
 }
 const at = () => document.activeElement?.textContent;
 
+test("a key held down presses a button once, and not the one the keyboard moved on to", () => {
+  const pressed = (element: Element, key: string, repeat: boolean) =>
+    element.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+  expect(pressed(button("Two"), "Enter", false)).toBe(true);
+  expect(pressed(button("Three"), "Enter", true)).toBe(false);
+  expect(pressed(button("Three"), " ", true)).toBe(false);
+  expect(pressed(button("Three"), "Tab", true)).toBe(true);
+  expect(pressed(document.querySelector("p")!, "Enter", true)).toBe(true);
+});
+
 test("the keyboard goes to the row that took the place of the one I removed", async () => {
   button("Two").focus();
   await takeAway(button("Two").closest("li")!);

@@ -50,11 +50,20 @@ export function keepPlace(page: HTMLElement): () => void {
     waiting = setTimeout(goOn, WAIT_MS);
   });
 
+  // A key still held down would press whatever the keyboard has moved on to.
+  const pressOnce = (event: KeyboardEvent) => {
+    const { target, key, repeat } = event;
+    if (repeat && (key === "Enter" || key === " ") && target instanceof Element && target.matches("button, a[href]"))
+      event.preventDefault();
+  };
+
   body.addEventListener("focusin", remember);
+  body.addEventListener("keydown", pressOnce);
   watch.observe(body, { childList: true, subtree: true });
   return () => {
     clearTimeout(waiting);
     watch.disconnect();
     body.removeEventListener("focusin", remember);
+    body.removeEventListener("keydown", pressOnce);
   };
 }
