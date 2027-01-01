@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { approve } from "./applications";
-import { insert, type Db } from "./db";
-import { makeResume, removeLine, resumeFor, rewordLine } from "./resumes";
+import { insert, update, type Db } from "./db";
+import { makeResume, removeLine, resumeFor, rewordLine, rewordLines } from "./resumes";
 
 let app: FakeNative;
 let db: Db;
@@ -90,6 +90,28 @@ describe("changing a line", () => {
     expect((await lineFor("timetable")).text).toBe("Made timetables load 60% faster");
   });
 
+  test("knows the words I wrote from the ones Claude wrote", async () => {
+    const stock = await lineFor("stock");
+    await rewordLine(db, "tidewell-resume-timetable", "Made timetables load 60% faster");
+    await rewordLines(db, [{ id: stock.id, from: stock.text, to: "Claude's words." }]);
+    expect(
+      await all(`select fact_id as fact, worded from resume_lines
+        where resume_id = 'tidewell-resume' and fact_id in ('stock', 'timetable') order by fact_id`),
+    ).toEqual([
+      { fact: "stock", worded: 1 },
+      { fact: "timetable", worded: 0 },
+    ]);
+    expect((await lines()).filter((l) => l.yours).map((l) => l.factId)).toEqual(["timetable"]);
+
+    await rewordLine(db, stock.id, "My words.");
+    expect((await lineFor("stock")).yours).toBe(true);
+  });
+
+  test("doesn't call a line mine when it says what its fact says", async () => {
+    await rewordLine(db, "tidewell-resume-timetable", (await lineFor("timetable")).fact);
+    expect((await lineFor("timetable")).yours).toBe(false);
+  });
+
   test("removes it", async () => {
     await removeLine(db, "tidewell-resume-timetable");
     expect((await lines()).map((l) => l.factId)).not.toContain("timetable");
@@ -106,6 +128,28 @@ describe("changing a line", () => {
       await expect(rewordLine(db, "tidewell-resume-timetable", text)).rejects.toThrow(/between 1 and 600/);
     }
   });
+});
+
+test("a résumé sent before it said whose words are whose still reads", async () => {
+  const resume = (await resumeFor(db, "tidewell"))!;
+  for (const line of resume.places.flatMap((p) => p.lines)) delete line.yours;
+  await db.batch([update("resumes", { sent: JSON.stringify(resume) }, { job_id: "tidewell" })]);
+  expect(await resumeFor(db, "tidewell")).toEqual(resume);
+});
+
+test("with no fact to use, says to add one and leaves the lines as they were", async () => {
+  await db.batch([{ sql: "update facts set retired_at = 'now'" }]);
+  await db.batch([
+    insert("resume_lines", {
+      id: "kept",
+      resume_id: "tidewell-resume",
+      fact_id: "timetable",
+      position: 1,
+      text: "My words.",
+    }),
+  ]);
+  await expect(makeResume(app, "tidewell")).rejects.toThrow("Add a fact in My proof first.");
+  expect((await lines()).map((l) => l.text)).toEqual(["My words."]);
 });
 
 test("an approved résumé can't be changed, and the person is told why", async () => {
