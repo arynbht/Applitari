@@ -4,6 +4,8 @@
 # - A ready PR runs one Ubuntu job: secret scan, code scan and package scan, then lint, typecheck, tests
 #   and the build (when the repo has one).
 #   A docs-only PR stops after the secret scan.
+# - The Rust half (src-tauri) is scanned, linted and tested in the same job, only when src-tauri,
+#   migrations or this file changed. installers.yml tests it again on Windows and Mac after a merge.
 # - A push to develop, staging or main runs the same job (docs-only pushes run nothing).
 # - Add Windows or macOS legs and a nightly only when the repo ships on them,
 #   and run them on staging, not on every PR.
@@ -31,13 +33,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Smaller, quicker Rust builds: nothing here is built twice or opened in a debugger.
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
   ci:
     name: ci
     # converted_to_draft only cancels the run in progress.
     if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.action != 'converted_to_draft')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -52,13 +59,27 @@ jobs:
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
       - name: Scope
         id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           docs=false
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            other=$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | grep -Ev '^(docs/|\.changeset/)|\.md$' || true)
-            [ -z "$other" ] && docs=true
+          rust=true
+          range="$BEFORE..HEAD"
+          [ "$GITHUB_EVENT_NAME" = pull_request ] && range="origin/$GITHUB_BASE_REF...HEAD"
+          # A new or force-pushed branch has no earlier commit to compare with, so everything runs.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || git cat-file -e "$BEFORE^{commit}"; then
+            changed=$(git -c core.quotePath=false diff --no-renames --name-only "$range")
+            grep -Eq '^(src-tauri/|migrations/|\.github/workflows/ci\.yml$)' <<< "$changed" || rust=false
+            if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! grep -Evq '^(docs/|\.changeset/)|\.md$' <<< "$changed"; then
+              docs=true
+              rust=false
+            fi
           fi
-          echo "docs=$docs" | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "docs=$docs"
+            echo "rust=$rust"
+            echo "rustc=$(rustc --version | cut -d ' ' -f 2)"
+          } | tee -a "$GITHUB_OUTPUT"
       - name: Code scan
         if: steps.scope.outputs.docs != 'true'
         run: pipx run semgrep==1.190.0 scan --error --metrics=off --config .github/semgrep.yml
@@ -102,3 +123,44 @@ jobs:
         run: |
           pnpm exec playwright install --with-deps chromium
           pnpm run e2e
+      # The Rust version is in the key because a build by another version can't be reused.
+      - name: Cache cargo
+        if: steps.scope.outputs.rust == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: cargo-${{ steps.scope.outputs.rustc }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-${{ steps.scope.outputs.rustc }}-
+      # What Tauri links to: the web view (which brings GTK) and D-Bus.
+      - name: Linux libraries (Rust, src-tauri)
+        if: steps.scope.outputs.rust == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev
+      # Any known hole fails this, but for two that can wait until their packages are updated:
+      # - RUSTSEC-2026-0459 (SQLite) needs a database file someone else wrote. The app opens only its own.
+      # - RUSTSEC-2026-0752 (zbus) needs a D-Bus service that adds objects while it answers. The app's adds
+      #   one, at start, and only on Linux.
+      - name: package scan (Rust, src-tauri)
+        if: steps.scope.outputs.rust == 'true'
+        working-directory: src-tauri
+        env:
+          VERSION: 0.23.0
+          SHA256: b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
+        run: |
+          name="cargo-audit-x86_64-unknown-linux-gnu-v$VERSION"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/audit.tgz" "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$VERSION/$name.tgz"
+          echo "$SHA256  $RUNNER_TEMP/audit.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/audit.tgz" -C ~/.cargo/bin --strip-components=1 "$name/cargo-audit"
+          cargo audit --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0752
+      - name: lint (Rust, src-tauri)
+        if: steps.scope.outputs.rust == 'true'
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: tests (Rust, src-tauri)
+        if: steps.scope.outputs.rust == 'true'
+        working-directory: src-tauri
+        run: cargo test --locked
