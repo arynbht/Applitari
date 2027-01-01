@@ -34,6 +34,11 @@ export interface InterviewTime {
   at: string | null;
   minutes: number | null;
   how: "" | (typeof HOW)[number];
+  withWhom?: string;
+  /** A place, or a number to call. */
+  place?: string;
+  /** Where to join it, as an https address. */
+  link?: string;
 }
 
 export interface Interview extends InterviewTime {

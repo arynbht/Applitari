@@ -6,7 +6,7 @@ import { useCopy } from "@/ui/copy";
 import { Dialog } from "@/ui/dialog";
 import { TextArea } from "@/ui/field";
 import { Problem } from "@/ui/notice";
-import { draftFollowUp, type FollowUp } from "@/work/follow-up";
+import { draftFollowUp, type FromOneFact } from "@/work/follow-up";
 import styles from "./applied.module.css";
 
 /** Drafts are held here, so one is still there after its window is closed. */
@@ -14,8 +14,8 @@ export function useFollowUps() {
   const { run, problem } = useAct();
   const [open, setOpen] = useState<string | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, FollowUp>>({});
-  const keep = (jobId: string, draft: FollowUp) => setDrafts((all) => ({ ...all, [jobId]: draft }));
+  const [drafts, setDrafts] = useState<Record<string, FromOneFact>>({});
+  const keep = (jobId: string, draft: FromOneFact) => setDrafts((all) => ({ ...all, [jobId]: draft }));
 
   async function write(jobId: string) {
     setWriting(jobId);
@@ -33,7 +33,7 @@ export function useFollowUps() {
 type FollowUps = ReturnType<typeof useFollowUps>;
 
 /** A follow-up to copy and send, and a way to say it was sent. The app sends nothing. */
-export function FollowUpDialog({ job, followUps }: { job: SentJob; followUps: FollowUps }) {
+export function FollowUpDialog({ job, followUps }: { job: Pick<SentJob, "jobId" | "company">; followUps: FollowUps }) {
   const { run, busy, problem } = useAct();
   const { copy, copied, problem: notCopied } = useCopy();
   const draft = followUps.drafts[job.jobId];

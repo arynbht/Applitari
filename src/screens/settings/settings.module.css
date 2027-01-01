@@ -87,6 +87,13 @@
   min-height: 44px;
 }
 
+.go {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+}
+
 .small {
   font-size: 15px;
   font-weight: 700;

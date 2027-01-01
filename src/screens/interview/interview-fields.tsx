@@ -8,7 +8,7 @@ export function InterviewFields({ time, hint }: { time?: InterviewTime; hint?: s
   return (
     <div className={styles.fields}>
       <TextField label="Day of the interview" name="day" type="date" defaultValue={time?.day} hint={hint} />
-      <TextField label="Time" name="at" type="time" defaultValue={time?.at ?? ""} />
+      <TextField label="Time" name="at" type="time" defaultValue={time?.at ?? ""} hint="On your own clock." />
       <TextField
         label="Minutes"
         name="minutes"
@@ -26,6 +26,9 @@ export function InterviewFields({ time, hint }: { time?: InterviewTime; hint?: s
           </option>
         ))}
       </SelectField>
+      <TextField label="With whom" name="withWhom" defaultValue={time?.withWhom} />
+      <TextField label="Place or phone" name="place" defaultValue={time?.place} />
+      <TextField label="Link to join" name="link" inputMode="url" defaultValue={time?.link} />
     </div>
   );
 }
@@ -37,5 +40,8 @@ export function readInterview(said: (name: string) => string): InterviewTime {
     at: said("at") || null,
     minutes: said("minutes") ? Number(said("minutes")) : null,
     how: HOW.find((known) => known === how) ?? "",
+    withWhom: said("withWhom"),
+    place: said("place"),
+    link: said("link"),
   };
 }

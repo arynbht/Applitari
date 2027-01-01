@@ -6,6 +6,7 @@ import type { Standing } from "@/domain/standing";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db, type Statement } from "./db";
 import { allPlaces } from "./facts";
+import { webAddress } from "./jobs";
 import { recordReply } from "./sent";
 
 const NEVER_KEPT = "One of those is about you, not the work, such as age, health or family. Those are never kept.";
@@ -104,9 +105,10 @@ export async function preparation(db: Db, jobId: string) {
     posting: number;
     outside: number;
     sentAt: string;
+    contact: string;
   }>(
     `select j.company, j.title, j.url, j.closed_at is not null as closed, j.posting <> '' as posting, a.outside,
-      a.sent_at as sentAt
+      a.contact, a.sent_at as sentAt
     from applications a join jobs j on j.id = a.job_id where j.id = ? and a.sent_at is not null`,
     [jobId],
   );
@@ -119,8 +121,9 @@ export async function preparation(db: Db, jobId: string) {
     ),
     reallyAsked(db),
     backings(db),
-    db.all<Interview>(
-      "select id, day, at, minutes, how from interviews where job_id = ? order by day, coalesce(at, '99'), rowid",
+    db.all<Required<Interview> & { thanked: string | null }>(
+      `select id, day, at, minutes, how, with_whom as withWhom, place, link, thanked from interviews
+      where job_id = ? order by day, coalesce(at, '99'), rowid`,
       [jobId],
     ),
   ]);
@@ -129,11 +132,22 @@ export async function preparation(db: Db, jobId: string) {
 
 export type Preparation = NonNullable<Awaited<ReturnType<typeof preparation>>>;
 
-function checkedTime({ day, at, minutes, how }: InterviewTime): InterviewTime {
+/** An interview's row. What wasn't given is left as it is. */
+function checkedTime({ day, at, minutes, how, withWhom, place, link }: InterviewTime) {
   if (!day) throw new Error("Choose the day.");
   if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 5 && minutes <= 600))
     throw new Error("Say how many minutes it is, from 5 to 600.");
-  return { day, at: at || null, minutes, how };
+  if ((withWhom ?? "").trim().length > 200) throw new Error("Keep who it is with to 200 letters.");
+  if ((place ?? "").trim().length > 300) throw new Error("Keep the place to 300 letters.");
+  return {
+    day,
+    at: at || null,
+    minutes,
+    how,
+    with_whom: withWhom?.trim(),
+    place: place?.trim(),
+    link: link === undefined ? undefined : webAddress(link),
+  };
 }
 
 /** Questions to ask them, for a job that has none yet. */
@@ -172,7 +186,15 @@ export async function addInterview(
 }
 
 export function changeInterview({ db }: Native, id: string, time: InterviewTime): Promise<void> {
-  return db.batch([update("interviews", { ...checkedTime(time) }, { id })]);
+  const row = checkedTime(time);
+  return db.batch([
+    // One moved to another day hasn't happened yet, so how it went is open again.
+    {
+      sql: "update interviews set went = null, thanked = null where id = ? and (day <> ? or at is not ?)",
+      params: [id, row.day, row.at],
+    },
+    update("interviews", row, { id }),
+  ]);
 }
 
 /** For one that was called off. What was written down for the job stays. */

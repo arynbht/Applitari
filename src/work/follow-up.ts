@@ -15,16 +15,33 @@ const SYSTEM =
 
 const answer = z.object({ answer: z.string().trim().min(1), facts: z.array(z.string()) });
 
-export interface FollowUp {
+export interface FromOneFact {
   text: string;
   /** The words of the fact it leans on. */
   fact: string;
 }
 
+interface Letter {
+  purpose: string;
+  system: string;
+  mostWords: number;
+}
+
 /** Has Claude draft a follow-up from one fact. It is neither saved nor sent. */
-export async function draftFollowUp(native: Native, jobId: string): Promise<FollowUp> {
+export async function draftFollowUp(native: Native, jobId: string): Promise<FromOneFact> {
   const job = await jobById(native.db, jobId);
   if (job?.state !== "sent") throw new Error("This application isn’t waiting for a reply.");
+  return draftFromOneFact(native, jobId, { purpose: "Draft a follow-up", system: SYSTEM, mostWords: MOST_WORDS });
+}
+
+/** Asks for a few words to an employer that lean on one fact, and once more when they say more than it. */
+export async function draftFromOneFact(
+  native: Native,
+  jobId: string,
+  { purpose, system, mostWords }: Letter,
+): Promise<FromOneFact> {
+  const job = await jobById(native.db, jobId);
+  if (!job) throw new Error("That job isn’t here any more.");
   const facts = await factsToDraftFrom(native.db);
   if (facts.length === 0) throw new Error("Add a fact in My proof first.");
   const known = await knownSkills(native.db);
@@ -35,13 +52,12 @@ export async function draftFollowUp(native: Native, jobId: string): Promise<Foll
     "The facts:",
     JSON.stringify(facts),
   ].join("\n");
-  const draftWith = (words: string) =>
-    ask(native, { purpose: "Draft a follow-up", model: "sonnet", system: SYSTEM, prompt: words, answer });
+  const draftWith = (words: string) => ask(native, { purpose, model: "sonnet", system, prompt: words, answer });
   const wrongWith = (draft: z.infer<typeof answer>) => {
     const wrong = whatIsWrong(draft, facts, known);
     if (wrong) return wrong;
     if (draft.facts.length !== 1) return "didn't lean on exactly one fact";
-    return draft.answer.split(/\s+/).length > MOST_WORDS ? `ran over ${MOST_WORDS} words` : null;
+    return draft.answer.split(/\s+/).length > mostWords ? `ran over ${mostWords} words` : null;
   };
 
   let draft = await draftWith(prompt);

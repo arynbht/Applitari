@@ -253,3 +253,14 @@ test("nothing to learn from is kept without being looked up first", async () => 
   const row = { id: "r", skill: "Rust", kind: "book", title: "A book", url: "https://x.example" };
   await expect(db.batch([insert("resources", row)])).rejects.toThrow(/checked_at/);
 });
+
+test("one of the person's own rules can't touch an application with a yes, or do a thing twice", async () => {
+  const act = (job_id: string, did = "skip") => insert("own_rule_acts", { rule_id: "mine", job_id, did, at: "now" });
+  const rule = { id: "mine", when_it: "at_company", about: "x", do_it: "skip", reason: "No", created_at: "now" };
+  await db.batch([insert("own_rules", rule)]);
+  await approve(app, "tidewell");
+  await expect(db.batch([act("tidewell")])).rejects.toThrow(/already said yes/);
+  await db.batch([act("osprey")]);
+  await expect(db.batch([act("osprey")])).rejects.toThrow(/UNIQUE/);
+  await expect(db.batch([act("linden", "approve")])).rejects.toThrow(/CHECK/);
+});
