@@ -100,6 +100,12 @@ const NOT_NOW = {
   },
 };
 
+/** A closed job is left out of Jobs, so this doesn't send the person there. */
+const CLOSED = {
+  title: "This posting has closed",
+  note: "It's marked closed in Applitari. If the form still works, paste the posting into Applitari again and get your résumé ready there.",
+};
+
 /** Runs one thing, and says in plain words when it can't. */
 async function safely(work) {
   $("go").disabled = true;
@@ -128,7 +134,10 @@ const look = () =>
         note: "Paste its posting into Applitari, and get your résumé ready there first.",
         button: again,
       });
-    if (job.state !== "approved") return show({ job: job.company, ...NOT_NOW[job.state], button: again });
+    if (job.state !== "approved") {
+      const why = job.closed && job.state !== "sent" ? CLOSED : NOT_NOW[job.state];
+      return show({ job: job.company, ...why, button: again });
+    }
     show({
       job: `${job.title}, ${job.company}`,
       title: "Ready to fill this in",
