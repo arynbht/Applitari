@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Search } from "@/domain/posting";
 import { whereAndPay, whichTitles } from "@/domain/searches";
 import { Button } from "@/ui/button";
+import { linkTo } from "@/ui/route";
 import { EverySearchDialog } from "./every-search-dialog";
 import styles from "./look.module.css";
 
@@ -28,6 +29,11 @@ export function YourSearches({ searches, onChange }: { searches: Search[]; onCha
       <Button look="text" onClick={() => setEvery(true)}>
         Companies and country
       </Button>
+      <p className={styles.quiet}>
+        <a className={styles.other} href={linkTo("roles")}>
+          See other kinds of work your proof would fit
+        </a>
+      </p>
       {every ? <EverySearchDialog onClose={() => setEvery(false)} /> : null}
     </section>
   );

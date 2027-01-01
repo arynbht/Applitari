@@ -24,8 +24,8 @@ export function SavedAnswers() {
     <section className={styles.part} aria-labelledby={id}>
       <h2 id={id}>Saved answers</h2>
       <p className={styles.sub}>
-        For every form. A new or changed answer goes into applications that wait for a yes, and forgetting one doesn’t
-        touch any.
+        For every form. A new or changed answer goes into applications that wait for a yes. Forgetting one takes it out
+        of every application that hasn’t gone out, and takes back your yes there.
       </p>
       {answers?.length === 0 ? <Empty>Nothing saved yet. Add an answer that forms keep asking for.</Empty> : null}
       <ul>

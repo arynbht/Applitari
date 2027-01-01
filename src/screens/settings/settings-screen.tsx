@@ -10,6 +10,7 @@ import { PageTop } from "@/ui/page-top";
 import { linkTo } from "@/ui/route";
 import { heardExtension } from "@/work/bridge";
 import { EXTENSION_VERSION } from "@/work/extension-version";
+import { OwnRulesLink } from "./own-rules-link";
 import { PersonForm } from "./person-form";
 import { SavedAnswers } from "./saved-answers";
 import styles from "./settings.module.css";
@@ -30,6 +31,7 @@ export function SettingsScreen() {
           <SavedAnswers />
         </div>
         <div className={styles.column}>
+          <OwnRulesLink />
           <Claude />
           <Extension />
           <YourData />

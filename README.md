@@ -23,7 +23,8 @@ what would close it: a link, where a number comes from, or something to learn.
   and practice out loud. Nothing is recorded.
 
 Each morning it can do the first part by itself: look for new jobs, read them and get the best
-matches ready. It never approves or sends anything.
+matches ready. You can add rules of your own, such as skipping a posting that names a word. It never
+approves or sends anything.
 
 ## It can't make things up
 

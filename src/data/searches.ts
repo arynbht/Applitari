@@ -91,7 +91,19 @@ async function skipCompanies({ db, now }: Native, neverShow: string[]): Promise<
     `select j.id, j.company from jobs j left join applications a on a.job_id = j.id
     where j.closed_at is null and j.skipped_at is null and a.sent_at is null`,
   );
-  return open.filter((job) => isAvoided(job.company, neverShow)).flatMap((job) => skipped(job.id, now()));
+  return open
+    .filter((job) => isAvoided(job.company, neverShow))
+    .flatMap((job) => skipped(job.id, now(), { by: "never_show", why: "" }));
+}
+
+/** Brings back what was skipped only because its company was never to be shown, and now may be. */
+async function bringBackCompanies(db: Db, neverShow: string[]): Promise<Statement[]> {
+  const hidden = await db.all<{ id: string; company: string }>(
+    "select id, company from jobs where skipped_at is not null and skipped_by = 'never_show'",
+  );
+  return hidden
+    .filter((job) => !isAvoided(job.company, neverShow))
+    .map((job) => update("jobs", { skipped_at: null, skipped_by: null }, { id: job.id }));
 }
 
 export async function saveEverySearch(native: Native, { neverShow, country }: EverySearch): Promise<void> {
@@ -100,6 +112,7 @@ export async function saveEverySearch(native: Native, { neverShow, country }: Ev
     setting(NEVER_SHOW, neverShow),
     setting(COUNTRY, country),
     ...(country === before.country ? [] : [{ sql: "delete from list_questions" }]),
+    ...(await bringBackCompanies(native.db, neverShow)),
     ...(await skipCompanies(native, neverShow)),
   ]);
 }

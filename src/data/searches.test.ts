@@ -92,6 +92,24 @@ describe("a company I never want to see", () => {
     ]);
   });
 
+  test("comes back when I take it off, without the yes, and without what I skipped myself", async () => {
+    await app.db.batch([update("jobs", { skipped_at: "now" }, { id: "a" })]);
+    await saveEverySearch(app, { neverShow: ["Acme"], country: "" });
+    await saveEverySearch(app, { neverShow: [], country: "" });
+    expect(await states()).toEqual([
+      { id: "a", skipped: 1, state: null },
+      { id: "b", skipped: 0, state: "ready" },
+      { id: "c", skipped: 0, state: null },
+      { id: "d", skipped: 0, state: "sent" },
+    ]);
+  });
+
+  test("stays hidden while another name on the list still covers it", async () => {
+    await saveEverySearch(app, { neverShow: ["Acme", '"Acme (US)"'], country: "" });
+    await saveEverySearch(app, { neverShow: ['"Acme (US)"'], country: "" });
+    expect((await states()).map((job) => (job as { skipped: number }).skipped)).toEqual([0, 1, 0, 0]);
+  });
+
   test("is that company alone, not every one with its name inside theirs", async () => {
     await hideCompany(app, "Acme");
     expect((await states()).map((job) => (job as { skipped: number }).skipped)).toEqual([1, 0, 0, 0]);

@@ -11,5 +11,5 @@ export function whereAndPay({ places, remote, minPay }: Search): string {
 }
 
 /** "Titles with web, frontend or accessibility". */
-export const whichTitles = ({ titles }: Search): string =>
+export const whichTitles = ({ titles }: Pick<Search, "titles">): string =>
   titles.length > 0 ? `Titles with ${either(titles)}` : "Any job title";

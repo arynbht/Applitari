@@ -10,7 +10,9 @@ import { fitsAny, isAvoided, skillsNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
 import { BadAnswer } from "./ask";
 import { checkBoard } from "./boards";
+import { isUsageLimit, limitReached, said } from "./limit";
 import { checkLists } from "./lists";
+import { runOwnRules, wholeShare, type Share } from "./own-rules";
 import { readPosting } from "./read-posting";
 
 const STARTS_AT_HOUR = 6;
@@ -26,6 +28,8 @@ export interface Morning {
   closed: number;
   read: number;
   prepared: number;
+  /** How many things the person's own rules did, if any. */
+  byRules?: number;
   problems: string[];
   /** Nothing could be reached, so the same day tries again. */
   unreached?: boolean;
@@ -45,8 +49,6 @@ function keep({ db }: Native, done: Morning): Promise<void> {
     },
   ]);
 }
-
-const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Notes what went wrong. One cause, such as no connection, stops everything and is said once. */
 function noteIn(done: Morning) {
@@ -143,19 +145,6 @@ async function stillUnread(db: Db, id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Whether Claude has done the day's share, counted the way `ask` counts it. */
-async function limitReached({ db, now }: Native): Promise<boolean> {
-  const [row] = await db.all<{ reached: number }>(
-    `select (select count(*) from claude_runs where day = ?)
-      >= (select cast(value as integer) from settings where key = 'daily_limit') as reached`,
-    [now().toISOString().slice(0, 10)],
-  );
-  return row!.reached === 1;
-}
-
-/** Claude Code words its own usage limit, so it is known by that word. */
-const isUsageLimit = (error: unknown) => /\blimit\b/i.test(said(error));
-
 async function readNewJobs(native: Native, done: Morning, saved: () => Promise<void>) {
   const note = noteIn(done);
   const blamed: string[] = [];
@@ -183,7 +172,8 @@ async function readNewJobs(native: Native, done: Morning, saved: () => Promise<v
 async function jobsToPrepare(db: Db): Promise<Job[]> {
   const facts = await db.all("select 1 from facts where retired_at is null limit 1");
   if (facts.length === 0) return [];
-  const made = await db.all<{ jobId: string }>("select job_id as jobId from resumes");
+  const made = await db.all<{ jobId: string }>(`select job_id as jobId from resumes
+    union select job_id from own_rule_acts where did in ('resume', 'answers') and taken_back_at is not null`);
   const has = new Set(made.map((r) => r.jobId));
   const jobs = await todaysJobs(db, Infinity);
   return jobs.filter((job) => !has.has(job.id)).slice(0, MOST_PREPARED);
@@ -201,6 +191,14 @@ async function prepareBest(native: Native, done: Morning, saved: () => Promise<v
   }
 }
 
+/** The person's own rules. They run before the reading, and again once it is known what jobs ask for. */
+async function applyRules(native: Native, done: Morning, share: Share, saved: () => Promise<void>) {
+  const { did, problems } = await runOwnRules(native, share, saved);
+  if (did > 0) done.byRules = (done.byRules ?? 0) + did;
+  done.problems.push(...problems.filter((problem) => !done.problems.includes(problem)));
+  if (did > 0 || problems.length > 0) await saved();
+}
+
 /** Saved from the start and after each step, so a look cut short isn't done twice in a day. */
 async function look(native: Native, changed: () => void): Promise<void> {
   const done: Morning = { when: native.now().toISOString(), found: 0, closed: 0, read: 0, prepared: 0, problems: [] };
@@ -208,6 +206,7 @@ async function look(native: Native, changed: () => void): Promise<void> {
     await keep(native, done);
     changed();
   };
+  const share = wholeShare();
   await keep(native, done);
   try {
     done.closed += (await clearOut(native)).closed;
@@ -215,7 +214,9 @@ async function look(native: Native, changed: () => void): Promise<void> {
     await checkUnfollowedBoards(native, done, saved);
     await checkPublicLists(native, done, saved);
     await noteDoubts(native);
+    await applyRules(native, done, share, saved);
     await readNewJobs(native, done, saved);
+    await applyRules(native, done, share, saved);
     await prepareBest(native, done, saved);
   } catch (error) {
     done.problems.push(said(error));
@@ -245,7 +246,7 @@ async function isDue({ db, now }: Native): Promise<boolean> {
 
 /**
  * The once-a-day look, at the first call after six, and hourly while nothing can be
- * reached. It never approves, sends or skips anything.
+ * reached. It never approves or sends anything, and skips only what the person's own rules say.
  * Says whether it looked.
  */
 export async function morning(native: Native, changed?: () => void): Promise<boolean> {

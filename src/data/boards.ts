@@ -22,11 +22,27 @@ export async function addBoard({ db, now }: Native, board: Omit<Board, "id">): P
 export interface FollowedBoard extends Board {
   checkedAt: string | null;
   problem: string | null;
+  /** How many of its open jobs haven't been read. */
+  unread: number;
+}
+
+/** What could be read at a board: open, not skipped, and with nothing odd about it. */
+const UNREAD_AT = `j.read_at is null and j.closed_at is null and j.skipped_at is null
+  and not exists (select 1 from doubts d where d.job_id = j.id)`;
+
+/** The unread jobs of one board, the latest first. */
+export async function unreadAt(db: Db, boardId: string): Promise<string[]> {
+  const rows = await db.all<{ id: string }>(
+    `select j.id from jobs j where j.board_id = ? and ${UNREAD_AT} order by j.found_at desc, j.id`,
+    [boardId],
+  );
+  return rows.map((row) => row.id);
 }
 
 export function followedBoards(db: Db): Promise<FollowedBoard[]> {
   return db.all<FollowedBoard>(
-    `select id, kind, token, company, checked_at as checkedAt, problem from boards
+    `select id, kind, token, company, checked_at as checkedAt, problem,
+      (select count(*) from jobs j where j.board_id = boards.id and ${UNREAD_AT}) as unread from boards
     where unfollowed_at is null order by company, id`,
   );
 }

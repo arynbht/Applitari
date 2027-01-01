@@ -108,9 +108,17 @@ export async function markSent({ db, now }: Native, jobId: string): Promise<void
   ]);
 }
 
+/** Who skipped a job. Nothing stands for the person themselves. */
+interface SkippedBy {
+  by: "never_show" | "rule" | null;
+  why: string;
+}
+
+const YOU: SkippedBy = { by: null, why: "" };
+
 /** Skipping takes back a yes that hasn't gone out, so nothing fills in the form of a skipped job. */
-export const skipped = (jobId: string, at: Date): Statement[] => [
-  update("jobs", { skipped_at: at.toISOString() }, { id: jobId }),
+export const skipped = (jobId: string, at: Date, { by, why }: SkippedBy = YOU): Statement[] => [
+  update("jobs", { skipped_at: at.toISOString(), skipped_by: by, skipped_why: why }, { id: jobId }),
   {
     sql: `update applications set state = 'ready', approved_at = null
       where job_id = ? and state in ('approved', 'filled')`,

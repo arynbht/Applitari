@@ -12,9 +12,9 @@ function since(when: Date, now: Date): string {
   return when.getHours() < 12 ? "This morning" : "Today";
 }
 
-function summary({ when, found, read, prepared, problems }: Morning, now: Date): string {
+function summary({ when, found, read, prepared, byRules, problems }: Morning, now: Date): string {
   const jobs = found === 0 ? "no new jobs" : plural(found, "new job");
-  const counts = `${jobs}, ${read || "none"} read, ${prepared || "none"} prepared.`;
+  const counts = `${jobs}, ${read || "none"} read, ${prepared || "none"} prepared${byRules ? `, ${byRules} done by your rules` : ""}.`;
   return [`${since(new Date(when), now)}: ${counts}`, ...problems].join(" ");
 }
 

@@ -15,6 +15,7 @@ import { AskRow } from "./ask-row";
 import { JobTabs } from "./job-tabs";
 import { NextSkill } from "./next-skill";
 import styles from "./today.module.css";
+import { UpNext } from "./up-next";
 
 async function load({ db }: Native, open: string | null) {
   const [jobs, wanted, starts, started, setUp] = await Promise.all([
@@ -53,7 +54,12 @@ export function TodayScreen() {
     <>
       <PageTop
         here="today"
-        above={<JobTabs jobs={data.jobs} chosen={job.id} choose={choose} />}
+        above={
+          <>
+            <UpNext />
+            <JobTabs jobs={data.jobs} chosen={job.id} choose={choose} />
+          </>
+        }
         title={`${job.company} asks for ${count(job.asks.length)} ${job.asks.length === 1 ? "thing" : "things"}.`}
         good={gap === job.asks.length ? null : `You have ${gap === 0 ? "them all" : count(proven + word)}.`}
         more={`${facts}. ${capital(count(proven))} proven, ${count(word)} on your word.`}
@@ -99,7 +105,11 @@ function NothingToday({ started, undone }: { started: boolean; undone: Part | un
   if (undone) return <StillSettingUp next={undone} />;
   return (
     <>
-      <PageTop here="today" title={started ? "Nothing to decide today." : "Start with what you have done."} />
+      <PageTop
+        here="today"
+        above={<UpNext />}
+        title={started ? "Nothing to decide today." : "Start with what you have done."}
+      />
       <div className="band">
         {started ? (
           <Empty action={<a href={linkTo("jobs")}>Go to Jobs</a>}>

@@ -19,6 +19,9 @@ export async function givenUpOn(db: Db): Promise<Set<string>> {
   return new Set(failed.filter(([, days]) => days.length >= GIVE_UP_AFTER_DAYS).map(([id]) => id));
 }
 
+/** Whether the morning stopped trying to read this job's posting. */
+export const isGivenUp = async (db: Db, jobId: string): Promise<boolean> => (await givenUpOn(db)).has(jobId);
+
 /** The jobs whose postings have failed at all, which the morning tries last. */
 export async function failedOn(db: Db): Promise<Set<string>> {
   return new Set(Object.keys(await failedReads(db)));

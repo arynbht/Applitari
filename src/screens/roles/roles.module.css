@@ -1,0 +1,39 @@
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--pale);
+}
+
+.role {
+  margin-bottom: 26px;
+  overflow-x: clip;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-bottom: 10px;
+}
+
+.head > div {
+  flex: 1 1 260px;
+}
+
+.head p {
+  color: var(--pale);
+  font-size: 14px;
+}
+
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.find p {
+  flex: 1 1 260px;
+}

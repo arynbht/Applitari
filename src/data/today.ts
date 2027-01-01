@@ -31,6 +31,8 @@ export interface Job {
   publicList: string | null;
   state: ApplicationState | null;
   asks: Ask[];
+  /** 1 when one of the person's own rules put it first. */
+  first?: number;
 }
 
 /** A job's asks and how each stands, to be narrowed and ordered. */
@@ -45,14 +47,18 @@ export const JOB_COLUMNS = `j.id, j.company, j.title, j.place, j.url, j.pay_min 
   j.pay_said as paySaid, j.public_list as publicList, p.state`;
 export const JOBS_AND_APPLICATIONS = "jobs j left join applications p on p.job_id = j.id";
 
+/** Put there by a rule that is still on, and not taken back. */
+const PUT_FIRST = `exists (select 1 from own_rule_acts t join own_rules r on r.id = t.rule_id
+  where t.job_id = j.id and t.did = 'first' and t.taken_back_at is null and t.problem is null and r.is_on = 1)`;
+
 /**
  * The jobs worth today's hour: read, still open, not yet sent, best fit first, and those with a
- * résumé ready before those without. One that doesn't add up waits on Jobs until the person takes it
+ * résumé ready before those without. What the person's own rules put first comes before all of them. One that doesn't add up waits on Jobs until the person takes it
  * up. The one the person has open keeps its place, so nothing swaps it from under their pointer.
  */
 export async function todaysJobs(db: Db, most = 5, open: string | null = null): Promise<Job[]> {
   const jobs = await db.all<Omit<Job, "asks">>(`
-    select ${JOB_COLUMNS} from ${JOBS_AND_APPLICATIONS}
+    select ${JOB_COLUMNS}, ${PUT_FIRST} as first from ${JOBS_AND_APPLICATIONS}
     where j.read_at is not null and j.closed_at is null and j.skipped_at is null
       and coalesce(p.state, 'ready') in ('ready', 'approved', 'filled')
       and exists (select 1 from asks a where a.job_id = j.id)
@@ -63,6 +69,7 @@ export async function todaysJobs(db: Db, most = 5, open: string | null = null): 
     .map((job) => ({ ...job, asks: asks.filter((a) => a.jobId === job.id) }))
     .sort(
       (a, b) =>
+        (b.first ?? 0) - (a.first ?? 0) ||
         Number(b.state !== null) - Number(a.state !== null) ||
         fit(b.asks.map((x) => x.standing)) - fit(a.asks.map((x) => x.standing)),
     );

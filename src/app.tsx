@@ -9,6 +9,8 @@ import { ImportResume } from "./screens/proof/import-resume";
 import { ProofScreen } from "./screens/proof/proof-screen";
 import { makePdf } from "./screens/resume/download";
 import { ResumeScreen } from "./screens/resume/resume-screen";
+import { RolesScreen } from "./screens/roles/roles-screen";
+import { RulesScreen } from "./screens/rules/rules-screen";
 import { SettingsScreen } from "./screens/settings/settings-screen";
 import { FirstStart } from "./screens/start/first-start";
 import { StartScreen } from "./screens/start/start-screen";
@@ -37,6 +39,8 @@ const SCREENS: Record<string, (route: Route) => ReactNode> = {
   resume: ({ id }) => <ResumeScreen key={id} jobId={id} />,
   versions: ({ id }) => <VersionsScreen key={id} id={id} />,
   settings: () => <SettingsScreen />,
+  rules: () => <RulesScreen />,
+  roles: () => <RolesScreen />,
 };
 
 export function App({ native }: { native: Native }) {

@@ -441,6 +441,8 @@ interface SampleInterview {
   at: string;
   minutes: number;
   how: "video" | "phone" | "in person";
+  with_whom?: string;
+  link?: string;
   /** What they really asked, for one that is over. */
   asked?: string[];
 }
@@ -493,7 +495,16 @@ export const SENT_JOBS: SentSample[] = [
       site: ["https://jobs.fennick.example", PERSON.email],
       statusUrl: "https://jobs.fennick.example/applications",
       contact: "hiring@fennick.example",
-      interviews: [{ day: "2026-12-14", at: "10:00", minutes: 45, how: "video" }],
+      interviews: [
+        {
+          day: "2026-12-14",
+          at: "10:00",
+          minutes: 45,
+          how: "video",
+          with_whom: "Dara Finch",
+          link: "https://meet.example/fennick",
+        },
+      ],
       said: { asks: ["Apps that work with no signal", "Pages a screen reader can use"], on: "2026-12-08" },
       toAsk: [
         "Where do people lose signal when they use your app today?",

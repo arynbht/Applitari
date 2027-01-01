@@ -37,7 +37,7 @@ export function JobTabs({ jobs, chosen, choose }: Props) {
             onClick={() => choose(job.id)}
           >
             <b>{job.company}</b>
-            <span>{DONE[job.state ?? ""] ?? job.title}</span>
+            <span>{DONE[job.state ?? ""] ?? (job.first ? "First by your rule" : job.title)}</span>
             <span className={styles.marks} title={`${proven} proven, ${word} on your word, ${gap} not yet`}>
               {job.asks.map((a) => (
                 <i key={a.id} className={styles[a.standing]} title={STANDING_LABEL[a.standing]} />

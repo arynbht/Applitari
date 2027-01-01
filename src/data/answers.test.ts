@@ -80,11 +80,34 @@ test("takes a forgotten answer out of an application that is waiting", async () 
   expect(await answerTo(START)).toBeUndefined();
 });
 
+test("takes a forgotten answer out of what has my yes, and takes the yes back", async () => {
+  await approve(app, "tidewell");
+  await approve(app, "osprey");
+  await changeAnswer(app, "ashgrove", START, "In May");
+  await markSent(app, "osprey");
+  await forgetAnswer(app.db, START);
+  const states = await app.db.all<{ id: string; state: string }>(
+    "select job_id as id, state from applications where job_id in ('tidewell', 'osprey') order by job_id",
+  );
+  expect(states.map((row) => row.state)).toEqual(["sent", "ready"]);
+  expect(await answerTo(START)).toBeUndefined();
+  expect(await answerTo(EXTRA)).toBeDefined();
+  // What went out stays as it went, and an answer written for one job is that job's own.
+  expect(await answerTo(START, "osprey")).toBeDefined();
+  expect((await answerTo(START, "ashgrove"))?.answer).toBe("In May");
+});
+
+test("leaves a yes that didn't cover the forgotten answer", async () => {
+  await changeAnswer(app, "tidewell", START, "In May");
+  await approve(app, "tidewell");
+  await forgetAnswer(app.db, START);
+  expect(await app.db.all("select state from applications where job_id = 'tidewell'")).toEqual([{ state: "approved" }]);
+});
+
 test("leaves an approved application exactly as it was", async () => {
   await approve(app, "tidewell");
   const before = await answersFor(app, "tidewell");
   await saveAnswer(app, "When can you start?", "Monday");
-  await forgetAnswer(app.db, "what are your salary expectations");
   await prepareAnswers(app, "tidewell");
   expect(await answersFor(app, "tidewell")).toEqual(before);
 });

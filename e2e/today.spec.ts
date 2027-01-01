@@ -39,6 +39,8 @@ test("every screen fits its window @phone", async ({ page }) => {
     "start/claude",
     "start/proof",
     "settings",
+    "rules",
+    "roles",
   ]) {
     await page.goto(`/#/${screen}`);
     await expect(page.getByRole("heading", { level: 1 })).not.toBeEmpty();

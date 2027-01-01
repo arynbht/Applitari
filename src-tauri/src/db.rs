@@ -18,6 +18,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/0004_put_back.sql"),
     include_str!("../../migrations/0005_start_and_versions.sql"),
     include_str!("../../migrations/0006_letters.sql"),
+    include_str!("../../migrations/0007_rules_and_roles.sql"),
 ];
 
 const STILL_OPEN: &str = "Vocatari, this app under its old name, is still open. Quit it from its icon near the clock, close this window, then open Applitari again.";

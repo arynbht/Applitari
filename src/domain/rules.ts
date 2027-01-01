@@ -3,7 +3,7 @@ import type { Posting, Search } from "./posting";
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether the words are in the text, as whole words and whatever the case. */
-function says(text: string, words: string): boolean {
+export function says(text: string, words: string): boolean {
   const phrase = words.trim().split(/\s+/).map(literal).join("\\s+");
   return new RegExp(`(?<![\\p{L}\\p{N}])${phrase}(?![\\p{L}\\p{N}])`, "iu").test(text);
 }

@@ -4,7 +4,7 @@ import { addsClaims } from "@/domain/compose";
 import { numbersIn } from "@/domain/numbers";
 import { isPrivate, isUnsure, PRIVATE_QUESTION, questionKey, UNSURE_QUESTION } from "@/domain/questions";
 import type { Native } from "@/native/native";
-import { ask, fromAStranger } from "./ask";
+import { ask, BadAnswer, fromAStranger } from "./ask";
 
 const MOST_WORDS = 120;
 const LONGEST_QUESTION = 1000;
@@ -68,7 +68,7 @@ async function draftFromFacts(native: Native, prompt: string, facts: Facts, know
   if (!wrong) return first;
   const second = await draftWith(`${prompt}\nYour last answer was refused because it ${wrong}. Write it again.`);
   if (whatIsWrong(second, facts, known))
-    throw new Error("Claude couldn’t draft this from your facts, so write the answer yourself.");
+    throw new BadAnswer("Claude couldn’t draft this from your facts, so write the answer yourself.");
   return second;
 }
 

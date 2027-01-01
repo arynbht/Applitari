@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { takeBack } from "@/data/applications";
 import { prepareApplication } from "@/data/prepare";
-import { leftOutOf, makeResume, resumeFor, resumeJob, startedFrom } from "@/data/resumes";
+import { leftOutOf, resumeFor, resumeJob, startedFrom } from "@/data/resumes";
 import { versionsForJob, type VersionForJob } from "@/data/versions";
 import {
   RESUME_SECTIONS,
@@ -181,7 +181,7 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
   function startAgain(version: string | null = null) {
     setAsking(null);
     setNote(null);
-    void run((n) => makeResume(n, jobId, version));
+    void run((n) => prepareApplication(n, jobId, version));
   }
 
   const reworded = lines.some((l) => l.text !== l.fact);
