@@ -70,3 +70,4 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2027-01-01 src/screens/proof/import-resume.tsx: The month box settings are now written here and in place-form.tsx, which was out of scope. · seen on T-0028
 - 2027-01-01 `left_out_lines` doesn't keep `worded`, so a line Claude worded, left out and put back is treated as the person's own. Fixing it needs a new migration. · seen on T-0030
 - 2027-01-01 "Start again from my facts" drops the words kept for left-out lines. It only asks first when a line still on the page is worded differently from its fact. · seen on T-0030
+- 2027-01-01 `src/work/bridge.ts`: `prettier --check` fails on this file, which this card doesn't touch, so `pnpm check` would stop at its format step. · seen on T-0038
