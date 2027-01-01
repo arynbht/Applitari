@@ -4,12 +4,12 @@ globalThis.applitariQuestions = (() => {
   const { questionKey: key, isPrivate, isUnsure } = globalThis.applitariRules;
 
   const DETAILS = [
-    ["first", /^(legal |preferred )?first name$/],
-    ["last", /^(legal )?last name$/],
+    ["first", /^(legal |preferred )?(first name|given names?|forenames?)$/],
+    ["last", /^(legal )?(last name|family name|surname)$/],
     ["name", /^(your )?(full |legal )?name$/],
     ["email", /^e ?mail( address)?$/],
-    ["phone", /^(mobile |cell )?phone( number)?$/],
-    ["place", /^(current )?(location|city)( city)?$/],
+    ["phone", /^((mobile |cell |tele)?phone( number| no)?|(mobile|telephone|contact) (number|no)|mobile)$/],
+    ["place", /^(current )?(location|city|town)( city)?( or (city|town))?$/],
     ["linkedin", /linkedin/],
     ["github", /github/],
     ["website", /website|portfolio/],

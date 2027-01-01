@@ -1,53 +1,9 @@
-// Made from src/domain/questions.ts by "pnpm extension". Change it there, not here.
+// Made from src/domain/questions.ts and private-questions.ts by "pnpm extension". Change them there, not here.
 globalThis.applitariRules = (() => {
-  /** The questions a job form asks: which are the same one, and which Applitari won't touch. */
-
-  const PRIVATE_QUESTION =
-    "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.";
-
-  const UNSURE_QUESTION =
-    "Applitari can’t tell whether this asks something private, so say that it asks nothing private or answer it on the form.";
-
-  /** English words that forms use. None is also a common word in the languages of `SHARED_WORDS`. */
-  const ENGLISH_WORDS = new Set(
-    `about accept additional address agnostic agree and any anyone anything applied apply are around
-attached authorized available based be before being biggest both bring build building built by
-cannot choose citizen city commute company could country current currently customers day days degree
-deployed descent desired device did does drivers driving each earliest education eight eligible
-email employed employee employment enjoy enterprise examples expectations expected experience
-explain favorite first five from give have hear heard here highest hourly hours how if interest
-interested interests its join know known language languages latest learn least legally length
-license like looking love make manage managed many may mean medical month months more most much must
-my need new next now number offer one only other our out own people period phone please preferred
-previous previously probation profile pronunciation proud provide query reason referral referred
-references relocate relocation request require required requirements right salary say seeking select
-served shift should slow solved some something speak street strength strengths string supplier
-suppliers systems tell than thank that the their them there these they thing things think this those
-three title today travel two united university url us used using way weakness weeks were what whats
-when where whether which who whom whose why willing with within without work worked working would
-write year years yes yet you your youre yourself youve zip`.split(/\s+/),
-  );
-
-  /**
-   * English words, and names used everywhere, that are also common in Spanish, French, German,
-   * Portuguese, Italian or Dutch. They count as English only beside one of `ENGLISH_WORDS`.
-   */
-  const SHARED_WORDS = new Set(
-    `a all alter am an analytics as at background been benchmarks best bi business call can check cloud
-code come cover customer cv data date dates describe description diagnose do dont driver e employer
-en familiar fix for four full genre github gradient graduation had hard has he i in information
-interview is job last letter level licence link linkedin links location long mail man manager me
-minimum mobile model name native no notice of office on open or over page past per personal place
-plan portfolio position postal problem product production range rate record relevant resume résumé
-role school see sex sexe show skills so source sponsorship start state team time to tools trace type
-upload use valid vet want was we website week weekend weekends will zone`.split(/\s+/),
-  );
+  /** What a form asks that the app won't touch: never saved, answered or sent to Claude. */
 
   /** Matches any of these as whole words. Each may be a pattern. */
   const words = (...any) => new RegExp(String.raw`\b(?:${any.join("|")})\b`);
-
-  /** Labels made only of `SHARED_WORDS` that are English as a whole. */
-  const ENGLISH_PHRASES = words("cover letter", "full name", "last name", "start date");
 
   /** 13 to 99, in digits or in words. A smaller number is more often years of experience. */
   const AN_AGE =
@@ -79,6 +35,30 @@ upload use valid vet want was we website week weekend weekends will zone`.split(
     words("(?:person|people|man|men|woman|women) of colou?r", "bipoc", "skin colou?r", "minorit(?:y|ies)"),
     words("under ?represented", "protected (?:class|classes|groups?|category|categories|characteristics?)"),
     words("nationalit(?:y|ies)", "national origins?", "countr(?:y|ies) of origin", "ancestr(?:y|al)", "ancestors?"),
+    words(
+      "where are you (?:\\w+ )?from",
+      "originally from",
+      "bame",
+      "bme",
+      "community background",
+      "romani",
+      "travell?er community",
+    ),
+    words(
+      "culturally and linguistically",
+      "cald",
+      "torres strait",
+      "mother tongue",
+      "native (?:place|languages?)",
+      "domicile",
+    ),
+    words("sc st", "st sc", "obc", "ews", "scheduled (?:castes?|tribes?)", "backward class(?:es)?"),
+    words(
+      "(?:your|current|other|dual|what|which|countr(?:y|ies) of) citizenships?",
+      "^citizenships?$",
+      "citizenship status",
+    ),
+    words("dual citizens?", "citizen of", "(?:eu|eea|foreign|dual|third country) nationals?", "refugees?", "asylum"),
     words("heritage", "(?:of|by) (?!gradient )(?:\\w+ )?descent"),
     // Many of these are languages too: "Do you speak Chinese?" is fine, and so is citizenship.
     words(
@@ -134,6 +114,19 @@ upload use valid vet want was we website week weekend weekends will zone`.split(
       "learning difficult(?:y|ies)",
       "(?:reasonable|need|require|any) (?:an )?accommodations?",
     ),
+    words(
+      "(?:reasonable|workplace|need|require|any) (?:any )?adjustments?",
+      "long (?:term|standing) (?:\\w+ )?(?:conditions?|illness)",
+      "access (?:needs|requirements)",
+    ),
+    words(
+      "sick (?:days?|leave)",
+      "sickness",
+      "vaccinat\\w*",
+      "blood (?:group|type)",
+      "(?:your|my|^) ?(?:height|weight)$",
+      "height and weight",
+    ),
     // Military service
     /veteran/,
     words("military", "armed (?:forces?|services?)", "uniformed services?", "army", "navy", "naval", "air ?force"),
@@ -166,9 +159,30 @@ upload use valid vet want was we website week weekend weekends will zone`.split(
     words("vets", "(?:a|protected|disabled|war|army|navy|era|us) vet", "vet status"),
     words("branch of service", "discharge status"),
     // Family and genes
-    words("marital", "married", "spouses?", "divorced", "have (?:any )?(?:children|kids|dependents?)", "genetic\\w*"),
+    words("marital", "married", "spouses?", "divorced", "widow(?:ed|er)?", "^separated$", "genetic\\w*"),
+    words(
+      "(?:civil|domestic) partner(?:s|ships?)?",
+      `${YOU_ARE} (?:\\w+ )?single$`,
+      "^single$",
+      "single (?:parent|mother|father)",
+    ),
+    words("(?:have|number of|how many) (?:any )?(?:children|kids|dependents?)", "dependants?", "^dependents?$"),
+    words("family (?:status|situation|background|details|plans|planning|members?)", "your family(?! name)"),
+    words("(?:start|starting|have|having|raise|raising) a family", "(?:mater|pater)nity", "parental leave"),
+    words("child ?care", "carers?", "caring responsibilities", "(?:fathers?|mothers?|husbands?|wifes?) names?"),
+    // Where a family stands, as the United Kingdom and Ireland ask it
+    words(
+      "free school meals",
+      "socio ?economic",
+      "household (?:earner|income)",
+      "parents? (?:occupations?|jobs?|education)",
+    ),
+    // Politics, beliefs and unions
+    words("politics", "political (?:part(?:y|ies)|opinions?|beliefs?|views?|affiliations?)", "philosophical"),
+    words("(?:trade|labou?r) unions?", "union member(?:s|ship)?", "member of (?:a|any) union"),
     // Age and birth date
     /birth/,
+    words("(?:plan|want|intend|expect) to retire"),
     words(
       "ages?",
       "aged",
@@ -242,15 +256,106 @@ upload use valid vet want was we website week weekend weekends will zone`.split(
     /passport|social ?security/,
     words("social insurance", "s ?s ?ns?", "sins?", "itins?", "national insurance", "ni (?:number|no)", "nino"),
     words("^social$", "^a number$", "pan (?:card|number)", "ein"),
-    words("(?:your|my) social$", "taxpayers?", "aadhaa?r", "tins?", "utr", "nric", "cpf", "curp", "bsn", "dni", "tfn"),
+    words(
+      "(?:your|my) social$",
+      "taxpayers?",
+      "aadhaa?r",
+      "adhaa?r",
+      "tins?",
+      "utr",
+      "nric",
+      "cpf",
+      "curp",
+      "bsn",
+      "dni",
+      "tfn",
+    ),
     words("(?:tax|national|government|state|voter)(?: issued)? (?:ids?|identification|identity)", "voter registration"),
     words("(?:tax|national|government|nhs|medicare|medicaid|vat)(?: file| reference)? (?:numbers?|no)"),
     words("(?:id|identity|identification) (?:cards?|numbers?|no)", "alien", "uscis", "i ?94"),
     words("(?:green card|resident card|visa|immigration|residence permit|work permit) (?:numbers?|no|id)"),
-    words("licen[cs]e (?:numbers?|no|id)"),
+    words(
+      "licen[cs]e (?:numbers?|no|id)",
+      "pps",
+      "ppsn",
+      "(?:your |^)pan$",
+      "pan no",
+      "uan",
+      "ration card",
+      "share code",
+    ),
+    words("(?:pf|epf|esic?|dbs|wwcc?|blue card|working with children(?: check)?)(?: \\w+)? (?:numbers?|no)"),
     // On its own it is a box for the number. "Do you have a driver's license?" is not.
     /^(your )?(drivers?|driving) licen[cs]e$/,
+    // The same in the languages forms in Europe are written in, where the words can't be anything else
+    words("familienstand", "konfession", "\\w*behinder\\w*", "staatsangehorigkeit", "staatsburgerschaft", "geschlecht"),
+    words(
+      "geburts\\w*",
+      "geboren",
+      "schwanger\\w*",
+      "vorstrafen?",
+      "steuer ?(?:id\\w*|nummer)",
+      "sozialversicherung\\w*",
+    ),
+    words(
+      "nationalite",
+      "etat civil",
+      "situation (?:familiale|de famille)",
+      "naissance",
+      "casier judiciaire",
+      "securite sociale",
+    ),
+    words("nacionalidade?", "estado civil", "discapacidad\\w*", "nacimiento", "embaraza\\w*", "antecedentes penales"),
+    words("seguridad social", "nascimento", "deficiencia", "stato civile", "cittadinanza", "nascita", "codice fiscale"),
+    words("geslacht", "geboorte\\w*", "burgerlijke staat", "nationaliteit", "burgerservicenummer", "zwanger\\w*"),
+    words("pesel", "urodzenia", "stan cywilny", "obywatelstwo", "personnummer", "medborgarskap", "henkilotunnus"),
   ];
+
+  /** The questions a job form asks: which are the same one, and which Applitari won't touch. */
+
+  const PRIVATE_QUESTION =
+    "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.";
+
+  const UNSURE_QUESTION =
+    "Applitari can’t tell whether this asks something private, so say that it asks nothing private or answer it on the form.";
+
+  /** English words that forms use. None is also a common word in the languages of `SHARED_WORDS`. */
+  const ENGLISH_WORDS = new Set(
+    `about accept additional address agnostic agree and any anyone anything applied apply are around
+attached authorized available based be before being biggest both bring build building built by
+cannot choose citizen city commute company could country county ctc current currently customers day days degree
+deployed descent desired device did does drivers driving each earliest education eight eligible
+eircode email employed employee employment enjoy enterprise examples expectations expected experience
+explain family favorite first five forename forenames from give given have hear heard here highest hourly hours how if interest
+interested interests its join know known lakh lakhs language languages latest learn least legally length
+license like looking love make manage managed many may mean medical month months more most much must
+my need new next now number offer one only other our out own people period phone pincode please postcode preferred
+previous previously probation profile pronunciation proud provide query reason referral referred
+references relocate relocation request require required requirements right salary say seeking select
+served shift should slow solved some something speak street strength strengths string suburb supplier
+suppliers surname systems telephone tell than thank that the their them there these they thing things think this those
+three title today town travel two united university url us used using way weakness weeks were what whats
+when where whether which who whom whose why willing with within without work worked working would
+write year years yes yet you your youre yourself youve zip`.split(/\s+/),
+  );
+
+  /**
+   * English words, and names used everywhere, that are also common in Spanish, French, German,
+   * Portuguese, Italian or Dutch. They count as English only beside one of `ENGLISH_WORDS`.
+   */
+  const SHARED_WORDS = new Set(
+    `a all alter am an analytics as at background been benchmarks best bi business call can check cloud
+code come cover customer cv data date dates describe description diagnose do dont driver e employer
+en familiar fix for four full genre github gradient graduation had hard has he i in information
+interview is job last letter level licence link linkedin links location long mail man manager me
+minimum mobile model name native no notice of office on open or over page past per personal place
+plan portfolio position postal problem product production province range rate record relevant resume résumé
+role school see sex sexe show skills so source sponsorship start state team time to tools trace type
+upload use valid vet want was we website week weekend weekends will zone`.split(/\s+/),
+  );
+
+  /** Labels made only of `SHARED_WORDS` that are English as a whole. */
+  const ENGLISH_PHRASES = words("cover letter", "full name", "last name", "start date", "^province$");
 
   /**
    * One key for a question however it is typed: case, punctuation, "*" and "(required)" aside. A "+" or
