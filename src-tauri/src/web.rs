@@ -4,7 +4,7 @@
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, LOCATION, USER_AGENT};
 use serde::{Deserialize, Serialize};
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 use url::{Host, Url};
 
@@ -64,8 +64,37 @@ pub struct Looked {
     title: String,
 }
 
-fn is_safe(url: &Url) -> bool {
-    safe(url.as_str()).is_ok()
+/// For the lists this app names itself. Their hosts are fixed here, so it may go through the person's
+/// own proxy, which looks the name up again. A redirect is followed only to where `may_follow` says.
+fn client(
+    may_follow: impl Fn(&Url) -> bool + Send + Sync + 'static,
+) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent("Applitari")
+        .timeout(LONGEST_WAIT)
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() > MOST_REDIRECTS || !may_follow(attempt.url()) {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+fn is_on(host: &str, url: &Url) -> bool {
+    safe(url.as_str()).is_ok() && url.host_str() == Some(host)
+}
+
+impl Board {
+    fn host(self) -> &'static str {
+        match self {
+            Board::Greenhouse => "boards-api.greenhouse.io",
+            Board::Lever => "api.lever.co",
+            Board::Ashby => "api.ashbyhq.com",
+        }
+    }
 }
 
 fn board_url(board: Board, token: &str) -> Result<Url, String> {
@@ -77,14 +106,13 @@ fn board_url(board: Board, token: &str) -> Result<Url, String> {
     {
         return Err("That isn't a job board's name.".into());
     }
+    let host = board.host();
     let address = match board {
-        Board::Greenhouse => {
-            format!("https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true")
+        Board::Greenhouse => format!("https://{host}/v1/boards/{token}/jobs?content=true"),
+        Board::Lever => format!("https://{host}/v0/postings/{token}?mode=json"),
+        Board::Ashby => {
+            format!("https://{host}/posting-api/job-board/{token}?includeCompensation=true")
         }
-        Board::Lever => format!("https://api.lever.co/v0/postings/{token}?mode=json"),
-        Board::Ashby => format!(
-            "https://api.ashbyhq.com/posting-api/job-board/{token}?includeCompensation=true"
-        ),
     };
     Url::parse(&address).map_err(|e| e.to_string())
 }
@@ -106,9 +134,11 @@ async fn read(mut reply: reqwest::Response, most: usize) -> Result<Vec<u8>, Stri
 }
 
 pub async fn board(board: Board, token: &str) -> Result<String, String> {
-    let reply = fetch(board_url(board, token)?, is_safe, HeaderMap::new())
-        .await?
-        .ok_or("Couldn't reach the job board. Check your connection.")?;
+    let reply = client(move |url| is_on(board.host(), url))?
+        .get(board_url(board, token)?)
+        .send()
+        .await
+        .map_err(|_| "Couldn't reach the job board. Check your connection.")?;
     match reply.status().as_u16() {
         200 => String::from_utf8(read(reply, MOST_BYTES).await?)
             .map_err(|_| "The job board sent something unreadable.".into()),
@@ -132,11 +162,6 @@ impl List {
             List::Himalayas => "himalayas.app",
             List::Usajobs => "data.usajobs.gov",
         }
-    }
-
-    /// A list may send a question on only to itself, so a key goes nowhere else.
-    fn is_at(self, url: &Url) -> bool {
-        is_safe(url) && url.host_str() == Some(self.host())
     }
 
     /// Himalayas answers with twenty jobs at most, and USAJOBS with a hundred long ones.
@@ -240,11 +265,13 @@ fn list_headers(list: List, question: &ListQuestion) -> Result<HeaderMap, String
 /// Asks a public list one thing. Any answer from it comes back, so the caller can stop when told to.
 pub async fn list(list: List, question: &ListQuestion) -> Result<ListAnswer, String> {
     let name = list.name();
-    let url = list_url(list, question)?;
-    let headers = list_headers(list, question)?;
-    let reply = fetch(url, move |url| list.is_at(url), headers)
-        .await?
-        .ok_or_else(|| format!("Couldn't reach {name}. Check your connection."))?;
+    // A list may send a question on only to itself, so a key goes nowhere else.
+    let reply = client(move |url| is_on(list.host(), url))?
+        .get(list_url(list, question)?)
+        .headers(list_headers(list, question)?)
+        .send()
+        .await
+        .map_err(|_| format!("Couldn't reach {name}. Check your connection."))?;
     let status = reply.status().as_u16();
     let body = if status == 200 {
         String::from_utf8(read(reply, list.most_bytes()).await?)
@@ -272,10 +299,11 @@ fn is_private(ip: IpAddr) -> bool {
                 || a >= 240
         }
         IpAddr::V6(v6) => {
-            v6.to_ipv4_mapped().is_some_and(|v4| is_private(v4.into()))
+            v4_inside(v6).is_some_and(|v4| is_private(v4.into()))
                 || v6.is_multicast()
                 || is_local_v6(v6)
-                || carries_v4(v6)
+                // NAT64 inside one network, and Teredo.
+                || matches!(v6.segments(), [0x64, 0xff9b, 1, ..] | [0x2001, 0, ..])
         }
     }
 }
@@ -284,20 +312,18 @@ fn is_local_v6(ip: Ipv6Addr) -> bool {
     matches!(ip.segments()[0] & 0xffc0, 0xfe80 | 0xfec0) || ip.segments()[0] & 0xfe00 == 0xfc00
 }
 
-/// Addresses that stand for an IPv4 one a gateway would go on to, which may be inside. No website
-/// needs one, so none is asked. `::` and `::1` are among the first.
-fn carries_v4(ip: Ipv6Addr) -> bool {
-    matches!(
-        ip.segments(),
-        [0, 0, 0, 0, 0, 0, _, _]
-            | [0, 0, 0, 0, 0xffff, 0, _, _]
-            // NAT64, for everyone and for one network.
-            | [0x64, 0xff9b, 0, 0, 0, 0, _, _]
-            | [0x64, 0xff9b, 1, ..]
-            // Teredo and 6to4.
-            | [0x2001, 0, ..]
-            | [0x2002, ..]
-    )
+/// The IPv4 address an IPv6 one stands for, which a gateway would go on to. On a phone's hotspot
+/// every ordinary website can have one of these. `::` and `::1` read as 0.0.0.0 and 0.0.0.1.
+fn v4_inside(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    let (high, low) = match ip.segments() {
+        // Compatible, mapped, translated and NAT64, in that order, and then 6to4.
+        [0, 0, 0, 0, 0, 0 | 0xffff, high, low]
+        | [0, 0, 0, 0, 0xffff, 0, high, low]
+        | [0x64, 0xff9b, 0, 0, 0, 0, high, low]
+        | [0x2002, high, low, ..] => (high, low),
+        _ => return None,
+    };
+    Some(Ipv4Addr::from((u32::from(high) << 16) | u32::from(low)))
 }
 
 /// A link can come from a stranger's posting, so it may only lead to a public website.
@@ -370,10 +396,9 @@ enum Answer<Page> {
 }
 
 /// Goes where a link leads, one redirect at a time, and asks only addresses it has checked.
-/// Nothing comes back when the link doesn't open, or moves to where it may not go.
+/// Nothing comes back when the link doesn't open.
 async fn follow<Page, Finding, Asking>(
     mut url: Url,
-    may_go: impl Fn(&Url) -> bool,
     find: impl Fn(String) -> Finding,
     ask: impl Fn(Url, Vec<SocketAddr>) -> Asking,
 ) -> Result<Option<Page>, String>
@@ -389,8 +414,8 @@ where
         match ask(url.clone(), public_only(addresses)?).await {
             Some(Answer::Came(page)) => return Ok(Some(page)),
             Some(Answer::Moved(to)) => match redirected(&url, &to)? {
-                Some(next) if may_go(&next) => url = next,
-                _ => return Ok(None),
+                Some(next) => url = next,
+                None => return Ok(None),
             },
             None => return Ok(None),
         }
@@ -422,38 +447,26 @@ fn pinned(
 async fn ask(
     url: Url,
     addresses: Vec<SocketAddr>,
-    headers: HeaderMap,
     until: Instant,
 ) -> Option<Answer<reqwest::Response>> {
     let wait = until.saturating_duration_since(Instant::now());
     let client = pinned(url.host_str()?, &addresses, wait).ok()?;
-    let reply = client.get(url).headers(headers).send().await.ok()?;
+    let reply = client.get(url).send().await.ok()?;
     match reply.status().as_u16() {
         301 | 302 | 303 | 307 | 308 => {
             let to = reply.headers().get(LOCATION)?;
             let to = std::str::from_utf8(to.as_bytes()).ok()?;
             Some(Answer::Moved(to.to_owned()))
         }
-        _ => Some(Answer::Came(reply)),
+        _ if reply.status().is_success() => Some(Answer::Came(reply)),
+        _ => None,
     }
 }
 
-/// Every request goes out through here, so each one is checked at every step of its way.
-async fn fetch(
-    url: Url,
-    may_go: impl Fn(&Url) -> bool,
-    headers: HeaderMap,
-) -> Result<Option<reqwest::Response>, String> {
-    let until = Instant::now() + LONGEST_WAIT;
-    follow(url, may_go, find, |url, addresses| {
-        ask(url, addresses, headers.clone(), until)
-    })
-    .await
-}
-
 pub async fn look(address: &str) -> Result<Looked, String> {
-    let reply = fetch(safe(address)?, is_safe, HeaderMap::new()).await?;
-    let Some(reply) = reply.filter(|reply| reply.status().is_success()) else {
+    let url = safe(address)?;
+    let until = Instant::now() + LONGEST_WAIT;
+    let Some(reply) = follow(url, find, |url, addresses| ask(url, addresses, until)).await? else {
         return Ok(Looked {
             opens: false,
             title: String::new(),
@@ -534,18 +547,27 @@ mod tests {
     }
 
     #[test]
-    fn a_list_can_only_redirect_to_itself() {
-        let may = |address: &str| List::Himalayas.is_at(&Url::parse(address).unwrap());
-        assert!(may("https://himalayas.app/jobs/api/search?q=a"));
-        for bad in [
-            "http://himalayas.app/jobs",
-            "https://himalayas.app:8443/jobs",
-            "https://me@himalayas.app/jobs",
-            "https://himalayas.app.evil.example/jobs",
-            "https://www.himalayas.app/jobs",
-            "https://127.0.0.1/jobs",
-        ] {
-            assert!(!may(bad), "{bad}");
+    fn a_board_or_list_can_only_redirect_to_itself() {
+        let hosts = [
+            Board::Greenhouse.host(),
+            Board::Lever.host(),
+            Board::Ashby.host(),
+            List::Himalayas.host(),
+            List::Usajobs.host(),
+        ];
+        for host in hosts {
+            let may = |address: &str| is_on(host, &Url::parse(address).unwrap());
+            assert!(may(&format!("https://{host}/jobs?q=a")), "{host}");
+            for bad in [
+                format!("http://{host}/jobs"),
+                format!("https://{host}:8443/jobs"),
+                format!("https://me@{host}/jobs"),
+                format!("https://{host}.evil.example/jobs"),
+                format!("https://www.{host}/jobs"),
+                "https://127.0.0.1/jobs".into(),
+            ] {
+                assert!(!may(&bad), "{bad}");
+            }
         }
     }
 
@@ -643,11 +665,12 @@ mod tests {
             "::10.0.0.1",
             "::ffff:0:10.0.0.1",
             "64:ff9b::10.0.0.1",
-            "64:ff9b::5db8:d822",
+            "64:ff9b::198.18.0.1",
             "64:ff9b:1::1",
+            "64:ff9b:1::5db8:d822",
             "2001:0:4136:e378::1",
             "2002:a00:1::1",
-            "2002:5db8:d822::1",
+            "2002:c0a8:101::1",
         ] {
             assert!(is_private(ip.parse().unwrap()), "{ip}");
         }
@@ -657,6 +680,9 @@ mod tests {
             "198.20.0.1",
             "223.255.255.1",
             "::ffff:93.184.216.34",
+            "::ffff:0:93.184.216.34",
+            "64:ff9b::93.184.216.34",
+            "2002:5db8:d822::1",
             "2606:2800:220:1::1",
             "2001:4860:4860::8888",
             "64:ff9c::1",
@@ -692,7 +718,6 @@ mod tests {
         let asked = std::cell::RefCell::new(Vec::new());
         let end = follow(
             safe("https://start.example/").unwrap(),
-            |url| url.host_str() != Some("elsewhere.example"),
             |host| std::future::ready(Some(lookup(&host))),
             |url, addresses| {
                 asked.borrow_mut().push((url.to_string(), addresses));
@@ -816,33 +841,55 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_answer_is_a_move_or_whatever_else_they_said() {
-        let asking = |reply: &str| {
-            let (url, addresses, heard) = answers(reply);
-            let mut headers = HeaderMap::new();
-            headers.insert(USER_AGENT, HeaderValue::from_static("me@example.com"));
-            async move {
-                let until = Instant::now() + LONGEST_WAIT;
-                let answer = ask(url, addresses, headers, until).await.unwrap();
-                (answer, heard.join().unwrap())
-            }
-        };
-        let moved = "HTTP/1.1 307 Moved\r\nLocation: /on\r\nContent-Length: 0\r\n\r\n";
-        let (answer, heard) = asking(moved).await;
-        assert!(matches!(answer, Answer::Moved(to) if to == "/on"));
-        assert!(
-            heard.to_lowercase().contains("user-agent: me@example.com"),
-            "{heard}"
-        );
-        let (answer, _) = asking("HTTP/1.1 429 Slow\r\nContent-Length: 0\r\n\r\n").await;
-        assert!(matches!(answer, Answer::Came(reply) if reply.status() == 429));
+    async fn a_key_is_not_sent_on_to_another_host() {
+        let elsewhere = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        elsewhere.set_nonblocking(true).unwrap();
+        let (_, addresses, heard) = answers(format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://localhost:{}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            elsewhere.local_addr().unwrap().port()
+        ));
+        let question = usajobs("nurse", None, Some(("me@example.com", "the-key")));
+        let reply = client(|url| url.host_str() == Some("127.0.0.1"))
+            .unwrap()
+            .get(format!("http://{}/", addresses[0]))
+            .headers(list_headers(List::Usajobs, &question).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), 302);
+        let heard = heard.join().unwrap().to_lowercase();
+        assert!(heard.contains("authorization-key: the-key"), "{heard}");
+        assert!(heard.contains("user-agent: me@example.com"), "{heard}");
+        assert!(elsewhere.accept().is_err());
     }
 
     #[tokio::test]
-    async fn a_question_is_not_sent_on_to_where_it_may_not_go() {
-        let (end, asked) = walk(|_| at(PUBLIC), moved_once("https://elsewhere.example/")).await;
-        assert_eq!(end, Ok(None));
-        assert_eq!(asked.len(), 1);
+    async fn boards_and_lists_are_asked_through_the_persons_own_proxy() {
+        const AGAIN: &str = "APPLITARI_TEST_BEHIND_A_PROXY";
+        if std::env::var_os(AGAIN).is_some() {
+            let reply = client(|_| false)
+                .unwrap()
+                .get("http://nowhere.invalid/")
+                .send()
+                .await;
+            assert_eq!(reply.unwrap().status(), 204);
+            return;
+        }
+        // This test again, on its own, where a proxy on this computer is the only one that answers.
+        let (_, addresses, _) = answers("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+        let said = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "web::tests::boards_and_lists_are_asked_through_the_persons_own_proxy",
+            ])
+            .env(AGAIN, "1")
+            .env("http_proxy", format!("http://{}", addresses[0]))
+            .env_remove("no_proxy")
+            .env_remove("NO_PROXY")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&said.stdout);
+        assert!(said.contains("1 passed"), "{said}");
     }
 
     #[tokio::test]
