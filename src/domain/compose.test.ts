@@ -99,4 +99,52 @@ describe("new wording for a line", () => {
     expect(addsClaims("Wrote C++", "Wrote C++", [], known)).toBe(false);
     expect(addsClaims("Wrote C#", "Wrote C#", [], known)).toBe(false);
   });
+
+  test("reads a skill kept in the plural and one kept in the singular as the same skill", () => {
+    for (const [one, many] of [
+      ["REST API", "REST APIs"],
+      ["UI", "UIs"],
+      ["unit test", "unit tests"],
+      ["library", "libraries"],
+      ["cookie", "cookies"],
+      ["batch", "batches"],
+      ["cache", "caches"],
+      ["class", "classes"],
+      ["status", "statuses"],
+      ["alias", "aliases"],
+      ["lens", "lenses"],
+    ] as const)
+      for (const [kept, written] of [
+        [one, many],
+        [many, one],
+      ] as const) {
+        expect(addsClaims(`Built a ${written}`, fact, [], [kept]), `${kept}: ${written}`).toBe(true);
+        expect(addsClaims(`Built a ${written}`, fact, [kept], [kept]), `has ${kept}: ${written}`).toBe(false);
+      }
+  });
+
+  test("does not cut short a name that only looks like a plural", () => {
+    for (const [skill, short] of [
+      ["Kubernetes", "Kubernete"],
+      ["AWS", "AW"],
+      ["aws", "aw"],
+      ["Sass", "Sas"],
+      ["CSS", "CS"],
+    ] as const)
+      expect(addsClaims(`Wrote ${short}`, fact, [], [skill]), skill).toBe(false);
+    expect(addsClaims("Sent the team's mail", "Sent mail for the team", [], ["SES"]), "reworded").toBe(false);
+    expect(addsClaims("Sent mail with SES", "Sent the team's mail", [], ["SES"]), "claimed").toBe(true);
+  });
+
+  test("reads a plus before a space as joining two skills, and C++ still as one", () => {
+    for (const text of ["Used AWS+ Redis", "Used AWS + Redis"])
+      expect(addsClaims(text, fact, [], ["AWS"]), text).toBe(true);
+    expect(addsClaims("Wrote C++ and Redis", fact, [], ["C"])).toBe(false);
+  });
+
+  test("reads a number right after C# or C++ as the version of that language", () => {
+    const languages = ["C", "C++", "C#"];
+    for (const had of ["C#12", "C++17"]) expect(addsClaims("Wrote C", `Wrote ${had}`, [], languages), had).toBe(true);
+    expect(addsClaims("Wrote C#", "Wrote C#12", [], languages)).toBe(false);
+  });
 });
