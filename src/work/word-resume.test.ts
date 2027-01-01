@@ -60,6 +60,42 @@ test("leaves a line alone when its fact is reworded while Claude is writing", as
   expect((await lineFor("timetable")).text).toBe("Made timetables load faster.");
 });
 
+const writeMyOwn = () =>
+  app.db.batch([update("resume_lines", { text: "My words." }, { id: "tidewell-resume-timetable" })]);
+
+test("leaves the lines I wrote alone, and doesn't send them to Claude", async () => {
+  await writeMyOwn();
+  const total = (await lines()).length;
+  app.answers = [{ lines: [answer("timetable", "Made timetables load 60% faster.")] }];
+  expect(await wordForJob(app, "tidewell")).toEqual({ changed: 0, kept: total });
+  expect((await lineFor("timetable")).text).toBe("My words.");
+  expect(app.asked[0]!.prompt).not.toContain("tidewell-resume-timetable");
+  expect(app.asked[0]!.prompt).toContain("tidewell-resume-stock");
+});
+
+test("words the lines I wrote too when I say so", async () => {
+  await writeMyOwn();
+  const total = (await lines()).length;
+  app.answers = [{ lines: [answer("timetable", "Made timetables load 60% faster.")] }];
+  expect(await wordForJob(app, "tidewell", { mineToo: true })).toEqual({ changed: 1, kept: total - 1 });
+  expect(await lineFor("timetable")).toMatchObject({ text: "Made timetables load 60% faster.", yours: false });
+  expect(app.asked[0]!.prompt).toContain("tidewell-resume-timetable");
+});
+
+test("words again the lines Claude worded before", async () => {
+  app.answers = [{ lines: [answer("timetable", "Made timetables load 60% faster.")] }, { lines: [] }];
+  await wordForJob(app, "tidewell");
+  await wordForJob(app, "tidewell");
+  expect(app.asked[1]!.prompt).toContain("tidewell-resume-timetable");
+});
+
+test("doesn't ask Claude when every line is mine", async () => {
+  await app.db.batch([{ sql: "update resume_lines set text = 'My words.'" }]);
+  const total = (await lines()).length;
+  expect(await wordForJob(app, "tidewell")).toEqual({ changed: 0, kept: total });
+  expect(app.asked).toEqual([]);
+});
+
 test("never changes an approved résumé, and says why", async () => {
   await approve(app, "tidewell");
   app.answers = [{ lines: [answer("timetable", "Made timetables load 60% faster.")] }];
