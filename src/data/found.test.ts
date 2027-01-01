@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import type { ListedPosting, Posting } from "@/domain/posting";
 import { skip } from "./applications";
-import { addBoard, type Board } from "./boards";
+import { addBoard, stopFollowing, type Board } from "./boards";
 import { insert, update, type Param } from "./db";
 import { noteDoubts } from "./doubts";
 import { clearOut, saveFound, saveListed } from "./found";
@@ -95,6 +95,52 @@ describe("what a look found and left out", () => {
     later(8);
     await clearOut(app);
     expect((await latestLook(app.db))!.postings).toEqual([]);
+  });
+});
+
+describe("a company I no longer follow", () => {
+  const titles = async () =>
+    (await app.db.all<{ title: string }>("select title from jobs order by title")).map((job) => job.title);
+
+  beforeEach(async () => {
+    await onBoard(posting("a"));
+    await stopFollowing(app, board.id);
+    later(1);
+  });
+
+  test("gets no new job, and only the ones already here are noted", async () => {
+    const found = await onBoard(posting("a"), posting("b"), posting("c", { title: "Baker" }));
+    expect(found).toEqual({ added: 0, closed: 0 });
+    expect(await titles()).toEqual(["Web a"]);
+    expect(await outcomes()).toEqual({ "boards Web a": "seen" });
+  });
+
+  test("notes only the jobs already here when it is one never to show", async () => {
+    await hideCompany(app, "Tidewell");
+    await onBoard(posting("a"), posting("b"));
+    expect(await outcomes()).toEqual({ "boards Web a": "never" });
+  });
+
+  test("doesn't hide a role I saw close there when a public list has it later", async () => {
+    await onBoard();
+    later(365);
+    expect(await onList(listed("l", "Tidewell", { title: "Web a" }))).toMatchObject({ added: 1 });
+  });
+
+  test("doesn't hide a role I saw close there when its new job board has it", async () => {
+    await onBoard();
+    later(365);
+    const moved = await addBoard(app, { kind: "ashby", token: "tidewell", company: "Tidewell" });
+    expect(await saveFound(app, moved, [posting("z", { title: "Web a" })])).toMatchObject({ added: 1 });
+  });
+
+  test("leaves a job from a public list where it is when its page has it too", async () => {
+    await onList(listed("l", "Tidewell", { title: "Web b" }));
+    await onBoard(posting("a"), posting("b"));
+    expect(await one("select public_list as list, board_id as boardId from jobs where title = 'Web b'")).toEqual({
+      list: "himalayas",
+      boardId: null,
+    });
   });
 });
 

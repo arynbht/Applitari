@@ -8,10 +8,10 @@ export interface Board {
   company: string;
 }
 
-/** Starts following a board. One already followed stays as it is. */
+/** Starts following a board, or follows it again. One already followed stays as it is. */
 export async function addBoard({ db, now }: Native, board: Omit<Board, "id">): Promise<Board> {
   const row = insert("boards", { ...board, id: newId(), created_at: now().toISOString() });
-  await db.batch([{ ...row, sql: `${row.sql} on conflict (kind, token) do nothing` }]);
+  await db.batch([{ ...row, sql: `${row.sql} on conflict (kind, token) do update set unfollowed_at = null` }]);
   const [followed] = await db.all<Board>("select id, kind, token, company from boards where kind = ? and token = ?", [
     board.kind,
     board.token,
@@ -26,11 +26,35 @@ export interface FollowedBoard extends Board {
 
 export function followedBoards(db: Db): Promise<FollowedBoard[]> {
   return db.all<FollowedBoard>(
-    "select id, kind, token, company, checked_at as checkedAt, problem from boards order by company, id",
+    `select id, kind, token, company, checked_at as checkedAt, problem from boards
+    where unfollowed_at is null order by company, id`,
   );
 }
 
-/** The jobs already found stay. */
-export function stopFollowing({ db }: Native, boardId: string): Promise<void> {
-  return db.batch([{ sql: "delete from boards where id = ?", params: [boardId] }]);
+export async function isFollowed(db: Db, boardId: string): Promise<boolean> {
+  const rows = await db.all("select 1 from boards where id = ? and unfollowed_at is null", [boardId]);
+  return rows.length > 0;
+}
+
+/** Companies no longer followed that still have an open job, neither sent nor skipped. */
+export function unfollowedBoardsWithOpenJobs(db: Db): Promise<Board[]> {
+  return db.all<Board>(
+    `select id, kind, token, company from boards b
+    where unfollowed_at is not null and exists (
+      select 1 from jobs j left join applications a on a.job_id = j.id
+      where j.board_id = b.id and j.closed_at is null and j.skipped_at is null and a.sent_at is null
+    )
+    order by company, id`,
+  );
+}
+
+/** The jobs already found stay, and while there are any the company is kept with them. */
+export function stopFollowing({ db, now }: Native, boardId: string): Promise<void> {
+  return db.batch([
+    { sql: "update boards set unfollowed_at = ? where id = ?", params: [now().toISOString(), boardId] },
+    {
+      sql: "delete from boards where id = ? and not exists (select 1 from jobs where board_id = boards.id)",
+      params: [boardId],
+    },
+  ]);
 }
