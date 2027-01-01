@@ -2,6 +2,8 @@
 
 import { ENGLISH_WORDS } from "./english-words";
 import { NAMES, ORDINARY, SHARED_WORDS } from "./known-words";
+import { PRIVATE_MONEY } from "./private-money";
+import { PRIVATE_ABROAD, PRIVATE_AT_HOME } from "./private-names";
 import { PRIVATE, words } from "./private-questions";
 
 export const PRIVATE_QUESTION =
@@ -61,25 +63,51 @@ export function isPrivate(text: string): boolean {
     const spelled = inPlainLetters(seen).replace(/\+/g, " plus ").replace(/#/g, " number ");
     return [spelled, splitFieldName(spelled), joinLetters(spelled)].some((asked) => {
       const key = questionKey(asked);
-      return PRIVATE.some((pattern) => pattern.test(key));
+      return [...PRIVATE, ...PRIVATE_MONEY].some((pattern) => pattern.test(key));
     });
   });
 }
 
 /**
  * True for a question that isn't private but has a word Applitari doesn't know, or can't be told to be
- * English. `isPrivate` may have missed what it asks, so the person says whether it does.
+ * English. `isPrivate` may have missed what it asks, so the person says whether it does. The name of the
+ * `company` that asks is known, where it stands as a name.
  */
-export function isUnsure(text: string): boolean {
+export function isUnsure(text: string, company = ""): boolean {
   if (isPrivate(text)) return false;
   if (/(?!\p{Script=Latin})\p{L}/u.test(withoutInvisible(text))) return true;
-  const asked = wordsOf(text).join(" ");
+  const asked = wordsOf(withoutEmployer(withoutInvisible(text), withoutInvisible(company).trim())).join(" ");
   const left = asked.replace(ORDINARY_ANYWHERE, " ").split(" ").filter(Boolean);
   const english = left.some(isEnglish) || ENGLISH_PHRASES.test(asked) || ORDINARY.test(asked);
   return !english || !left.every(isKnown);
 }
 
 const isEnglish = (word: string) => [word, ...withoutEnding(word)].some((plain) => ENGLISH_WORDS.has(plain));
+
+/** After these a name would be what is asked about: "What is your Konfession?" */
+const ASKS_ABOUT = "(?:[Yy]ours?|[Yy]ou|[Mm]y|[Aa]n?|[Aa]ny|[Hh]ave)";
+const IN_A_NAME = new Set("your yours you my is are".split(" "));
+
+/** The question without the whole name of the employer that asks it. An employer chooses its own name. */
+function withoutEmployer(question: string, company: string): string {
+  if (!company || couldAsk(company)) return question;
+  const name = company.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const edge = String.raw`[\p{L}\p{M}\p{N}]`;
+  return question.replace(
+    new RegExp(String.raw`(?<!${edge})(?<!(?<!${edge})${ASKS_ABOUT}\P{L}+)${name}(?:['’]s)?(?!${edge})`, "gu"),
+    " ",
+  );
+}
+
+/** True for a name that could itself be what a question asks about, such as Konfession. */
+function couldAsk(company: string): boolean {
+  const asked = (text: string) => questionKey(joinLetters(inPlainLetters(text)));
+  const name = asked(company).split(" ");
+  const abroad = new Set(PRIVATE_ABROAD.map(asked));
+  return (
+    name.some((word) => abroad.has(word) || IN_A_NAME.has(word)) || name.every((word) => PRIVATE_AT_HOME.has(word))
+  );
+}
 
 /** "2nd", "9am" and "50k" are numbers. */
 const isKnown = (word: string) =>

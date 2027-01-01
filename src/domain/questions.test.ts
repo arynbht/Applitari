@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { SAVED_ANSWERS } from "@/sample/data";
+import { PRIVATE_ABROAD } from "./private-names";
 import { isPrivate, isUnsure, questionKey } from "./questions";
 
 describe("questionKey", () => {
@@ -305,6 +306,18 @@ describe("isPrivate", () => {
     "Who do you live with?",
     "Are you expecting?",
     "What is your first language?",
+    // Bank details, and money that isn't pay
+    "Sort code",
+    "What is your sort code?",
+    "Bank account number",
+    "What is your account number?",
+    "Routing number",
+    "IBAN",
+    "Credit card number",
+    "Which benefits do you receive?",
+    "Do you receive any state benefits?",
+    "Are you on benefits?",
+    "Do you claim Universal Credit?",
   ])("keeps %j private", (question) => {
     expect(isPrivate(question)).toBe(true);
   });
@@ -335,6 +348,12 @@ describe("isPrivate", () => {
     "What was your first programming language?",
     "Have you worked in the U.S. before?",
     "Are you expecting other offers?",
+    "What benefits do you expect from us?",
+    "Describe the benefits of unit tests",
+    "Do you have experience with benefits administration?",
+    "Have you integrated credit card payments?",
+    "How would you sort code?",
+    "How much Swift code have you written?",
   ])("doesn't take %j for private", (question) => {
     expect(isPrivate(question)).toBe(false);
   });
@@ -418,6 +437,58 @@ describe("isUnsure", () => {
   test("asks about a question with a company's name in it, which could be any word", () => {
     expect(isUnsure("Why Tidewell?")).toBe(true);
     expect(isUnsure("Why do you want to work at Tidewell?")).toBe(true);
+  });
+
+  test.each([
+    ["Why Tidewell?", "Tidewell"],
+    ["Why do you want to work at Tidewell?", "Tidewell"],
+    ["What do you know about Tidewell’s products?", "Tidewell"],
+    ["How did you hear about Quillon & Sønner (UK)?", "Quillon & Sønner (UK)"],
+    ["Why Fennick Health?", "Fennick Health"],
+  ])("is sure about %j when %s asks it", (question, company) => {
+    expect(isUnsure(question, company)).toBe(false);
+  });
+
+  test.each([
+    ["in other capitals", "Why do you want to work at TIDEWELL?", "Tidewell"],
+    ["in part", "Why do you want to work at Tidewell?", "Tidewell Energy"],
+    ["inside another word", "Why do you want to work at Tidewellia?", "Tidewell"],
+    ["beside another unknown word", "Why Tidewell, and what is your Hautfarbe?", "Tidewell"],
+    ["in letters that aren't Latin", "Why 年齢?", "年齢"],
+  ])("still asks when the employer's name is there %s", (_, question, company) => {
+    expect(isUnsure(question, company)).toBe(true);
+  });
+
+  test("gives an employer named after something private nothing, in any language it knows such words of", () => {
+    const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+    const passed = PRIVATE_ABROAD.flatMap((word) => [word, capital(word), `${capital(word)} GmbH`]).filter((company) =>
+      [
+        `What is your ${company}?`,
+        `Do you have a ${company}?`,
+        `Are you ${company}?`,
+        `Tell us about ${company}`,
+        `Please tell us about your ${company} and how it would change your work here`,
+      ].some((question) => !isPrivate(question) && !isUnsure(question, company)),
+    );
+    // "make" is a husband in Swedish, and an ordinary word here whoever asks.
+    expect(passed).toEqual(["make", "Make"]);
+  });
+
+  test.each([
+    ["What is your Glaubensrichtung?", "Glaubensrichtung"],
+    ["Do you have a Glaubensrichtung?", "Glaubensrichtung"],
+    ["Tell us about your Glaubensrichtung", "your Glaubensrichtung"],
+    ["Who did you vote for?", "vote"],
+    ["Tell us about Health", "Health"],
+    ["Tell us about r\u0430za", "r\u0430za"],
+    ["Tell us about ra\u00adza", "ra\u00adza"],
+  ])("still asks about %j from an employer named %j", (question, company) => {
+    expect(isUnsure(question, company)).toBe(true);
+  });
+
+  test("never lets an employer's name hide a private question", () => {
+    expect(isPrivate("What is your gender?")).toBe(true);
+    expect(isUnsure("What is your gender at Tidewell?", "Tidewell")).toBe(false);
   });
 
   test("leaves a private question to be refused as private", () => {

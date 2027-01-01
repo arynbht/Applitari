@@ -12,9 +12,14 @@ import { format, resolveConfig } from "prettier";
 const file = (path: string) => new URL(`../${path}`, import.meta.url);
 
 export async function extensionRules() {
-  const sources = ["private-questions", "english-words", "known-words", "questions"].map((name) =>
-    readFile(file(`src/domain/${name}.ts`), "utf8"),
-  );
+  const sources = [
+    "private-questions",
+    "private-money",
+    "private-names",
+    "english-words",
+    "known-words",
+    "questions",
+  ].map((name) => readFile(file(`src/domain/${name}.ts`), "utf8"));
   const code = stripTypeScriptTypes((await Promise.all(sources)).join("\n")).replace(/^(?:export |import .*)/gm, "");
   const wrapped = `// Made by "pnpm extension" from src/domain/questions.ts and the lists it reads. Change them there, not here.
 globalThis.applitariRules = (() => {
