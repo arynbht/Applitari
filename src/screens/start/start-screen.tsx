@@ -141,13 +141,20 @@ export function StartScreen({ part }: { part: string | null }) {
   );
 }
 
+/** On a phone the row is wider than the window, so the open part is brought into it. */
+const bringIn = (open: HTMLAnchorElement | null) => open?.scrollIntoView({ block: "nearest", inline: "center" });
+
 function Parts({ shown, left }: { shown: Part; left: Part[] }) {
   return (
     <nav aria-label="Setting up" className={styles.parts}>
       <ol>
         {PARTS.map((part) => (
           <li key={part}>
-            <a href={linkTo("start", part)} aria-current={part === shown ? "step" : undefined}>
+            <a
+              href={linkTo("start", part)}
+              aria-current={part === shown ? "step" : undefined}
+              ref={part === shown ? bringIn : undefined}
+            >
               <b>{PART_WORDS[part].name}</b>
               <span>{left.includes(part) ? "Not yet" : "Done"}</span>
             </a>

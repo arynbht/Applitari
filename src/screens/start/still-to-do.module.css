@@ -42,3 +42,9 @@
   min-height: 44px;
   font-weight: 680;
 }
+
+@media (max-width: 760px) {
+  .left li div {
+    flex-basis: 100%;
+  }
+}
