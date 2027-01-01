@@ -96,7 +96,8 @@ a {
   padding: 0 var(--gutter) 24px;
 }
 
-.field :focus-visible {
+/* Weak on purpose: a white part on the field sets its ring back to blue. */
+:where(.field) :focus-visible {
   outline-color: var(--butter);
 }
 

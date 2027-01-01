@@ -14,6 +14,11 @@
   text-wrap: balance;
 }
 
+/* It is read out from here, and there is nothing to press. */
+.title:focus {
+  outline: none;
+}
+
 .good {
   color: var(--mint);
 }

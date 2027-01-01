@@ -56,6 +56,16 @@ test("a search can be added and removed with the keyboard, and what was left out
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("a company on SmartRecruiters can be followed by its careers link @phone", async ({ page }) => {
+  await page.goto("/#/jobs");
+  const companies = page.getByRole("region", { name: "Companies you follow" });
+  await companies
+    .getByLabel("Careers link")
+    .fill("https://jobs.smartrecruiters.com/AbbotMills/744000012345678-engineer");
+  await companies.getByRole("button", { name: "Follow" }).press("Enter");
+  await expect(companies.getByRole("listitem").filter({ hasText: "AbbotMills" })).toContainText("Not checked yet.");
+});
+
 test("a pasted posting starts in the company box @phone", async ({ page }) => {
   await page.goto("/#/jobs");
   await page.getByRole("button", { name: "Paste a posting" }).press("Enter");

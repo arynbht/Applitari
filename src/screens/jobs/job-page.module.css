@@ -122,6 +122,11 @@
   transform: scale(0.97);
 }
 
+/* It sits on mint. */
+.change:focus-visible {
+  outline-color: var(--field);
+}
+
 .evidence {
   display: flex;
   flex: 1;

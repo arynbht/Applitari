@@ -88,7 +88,11 @@
   border-radius: inherit;
 }
 
-.offer b a:focus-visible {
+.found:not(.doubt) .offer :focus-visible {
+  outline-color: var(--field);
+}
+
+.found .offer b a:focus-visible {
   outline: 0;
 }
 
