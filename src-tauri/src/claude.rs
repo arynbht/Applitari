@@ -85,6 +85,27 @@ pub async fn find() -> Result<Found, String> {
     }
 }
 
+const PATIENCE_FOR_STATUS: Duration = Duration::from_secs(20);
+
+/// Whether it is signed in, or nothing when this version can't say. Only the yes or no leaves here:
+/// the answer also names the person's account.
+pub async fn signed_in() -> Result<Option<bool>, String> {
+    let status = command()
+        .args(["auth", "status"])
+        .stdin(Stdio::null())
+        .output();
+    match tokio::time::timeout(PATIENCE_FOR_STATUS, status).await {
+        Ok(Ok(out)) => Ok(logged_in(&out.stdout)),
+        Ok(Err(_)) => Err(MISSING.into()),
+        Err(_) => Ok(None),
+    }
+}
+
+fn logged_in(stdout: &[u8]) -> Option<bool> {
+    let status: Value = serde_json::from_slice(stdout).ok()?;
+    status["loggedIn"].as_bool()
+}
+
 fn arguments(question: &Question) -> Vec<String> {
     let model = match question.model {
         Model::Haiku => "haiku",
@@ -194,6 +215,14 @@ mod tests {
                 .contains("Limit reached")
         );
         assert!(read(b"not json").is_err());
+    }
+
+    #[test]
+    fn signed_in_is_a_yes_a_no_or_not_known() {
+        assert_eq!(logged_in(br#"{"loggedIn":true}"#), Some(true));
+        assert_eq!(logged_in(br#"{"loggedIn":false}"#), Some(false));
+        assert_eq!(logged_in(br#"{"email":"a@b.example"}"#), None);
+        assert_eq!(logged_in(b"error: unknown command"), None);
     }
 
     /// Costs a little of a real plan, so it runs only when asked: cargo test -- --ignored

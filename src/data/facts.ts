@@ -1,3 +1,4 @@
+import { webAddress } from "@/domain/web-address";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db } from "./db";
 
@@ -6,10 +7,14 @@ export function explainNumber({ db }: Native, factId: string, number: string, so
   return db.batch([insert("number_sources", { fact_id: factId, number, source: source.trim() })]);
 }
 
-/** Adds a link that shows a fact is true. A link that doesn't open is refused. */
+/** Adds a link that shows a fact is true. It is kept as https, and one that doesn't open that way is refused. */
 export async function addLink({ db, now, look }: Native, factId: string, url: string, label: string): Promise<void> {
-  const address = `https://${url.trim().replace(/^https?:\/\//i, "")}`;
+  const typed = webAddress(url);
+  if (!typed) throw new Error("That isn’t a web address. Write it like github.com/you.");
+  const address = typed.replace(/^https?/i, "https");
   const seen = await look(address);
+  if (!seen.opens && address !== typed)
+    throw new Error("That link doesn’t open as https, and only an https link can be kept as proof. Use another one.");
   if (!seen.opens) throw new Error("That link doesn’t open without signing in. Check it, or use another one.");
   await db.batch([
     insert("proofs", {
@@ -66,6 +71,7 @@ export async function allPlaces(db: Db): Promise<Place[]> {
   const [places, facts, skills, proofs] = await Promise.all([
     db.all<Omit<Place, "facts">>(`
       select id, kind, name, role, town, started, ended from places
+      where removed_at is null
       order by case kind when 'work' then 1 when 'project' then 2 else 3 end,
         coalesce(ended, '9999') desc, started desc, created_at desc, id`),
     db.all<Omit<Fact, "skills" | "proofs">>(`
@@ -93,6 +99,22 @@ export async function savePlace({ db, now }: Native, { id, ...place }: PlaceDraf
   await db.batch([
     id ? update("places", row, { id }) : insert("places", { ...row, id: newId(), created_at: now().toISOString() }),
   ]);
+}
+
+/** Takes a place out with every fact under it. What was sent stays as it was sent. */
+export function removePlace({ db, now }: Native, placeId: string): Promise<void> {
+  return db.batch([update("places", { removed_at: now().toISOString() }, { id: placeId })]);
+}
+
+/** What a page is chosen from: every place, with the facts that weren't taken out. */
+export async function placesWithFacts(db: Db) {
+  const places = await db.all<Pick<PlaceDraft, "kind" | "started" | "ended"> & { id: string }>(
+    "select id, kind, started, ended from places order by created_at, id",
+  );
+  const facts = await db.all<{ id: string; placeId: string; text: string; createdAt: string }>(
+    "select id, place_id as placeId, text, created_at as createdAt from facts where retired_at is null order by id",
+  );
+  return places.map((place) => ({ ...place, facts: facts.filter((f) => f.placeId === place.id) }));
 }
 
 /**

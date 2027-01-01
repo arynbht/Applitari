@@ -1,17 +1,11 @@
-import { chooseFacts, inResumeOrder } from "@/domain/compose";
+import { inResumeOrder } from "@/domain/compose";
 import type { Resume, ResumeLine, ResumePlace } from "@/domain/resume";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db } from "./db";
+import { placesWithFacts } from "./facts";
+import { readVersion, whereToStart, type Version } from "./versions";
 
 type PlaceRow = Omit<ResumePlace, "lines">;
-
-async function placesWithFacts(db: Db) {
-  const places = await db.all<PlaceRow>("select id, kind, started, ended from places order by created_at, id");
-  const facts = await db.all<{ id: string; placeId: string; text: string; createdAt: string }>(
-    "select id, place_id as placeId, text, created_at as createdAt from facts where retired_at is null order by id",
-  );
-  return places.map((place) => ({ ...place, facts: facts.filter((f) => f.placeId === place.id) }));
-}
 
 async function factsTheJobAsksFor(db: Db, jobId: string): Promise<Set<string>> {
   const rows = await db.all<{ factId: string }>(
@@ -21,26 +15,37 @@ async function factsTheJobAsksFor(db: Db, jobId: string): Promise<Set<string>> {
   return new Set(rows.map((r) => r.factId));
 }
 
-/** Makes the job's résumé from the facts' own words, or remakes its lines. */
-export async function makeResume({ db, now }: Native, jobId: string): Promise<void> {
+/**
+ * Makes the job's résumé from the facts' own words, or remakes its lines. It starts from the version
+ * `from`, from facts picked for the job when that is null, and from the usual version when nobody chose.
+ * A fact the job asks for that the version doesn't have is left out where the person can put it back.
+ */
+export async function makeResume({ db, now }: Native, jobId: string, from?: string | null): Promise<void> {
   const [outside] = await db.all("select 1 from applications where job_id = ? and outside = 1", [jobId]);
   if (outside) throw new Error("You sent this one yourself, so its résumé isn’t made here.");
-  const places = await placesWithFacts(db);
-  const words = new Map(places.flatMap((p) => p.facts).map((f) => [f.id, f.text]));
-  const chosen = chooseFacts(places, await factsTheJobAsksFor(db, jobId));
-  if (chosen.length === 0) throw new Error("Add a fact in My proof first.");
+  const words = new Map((await placesWithFacts(db)).flatMap((p) => p.facts).map((f) => [f.id, f.text]));
+  const { versionId, facts, leftOff } = await whereToStart(db, await factsTheJobAsksFor(db, jobId), from);
   const [made] = await db.all<{ id: string }>("select id from resumes where job_id = ?", [jobId]);
   const resumeId = made?.id ?? newId();
   await db.batch([
     ...(made ? [] : [insert("resumes", { id: resumeId, job_id: jobId, created_at: now().toISOString() })]),
     { sql: "delete from resume_lines where resume_id = ?", params: [resumeId] },
     { sql: "delete from left_out_lines where resume_id = ?", params: [resumeId] },
-    ...chosen.map((factId, i) =>
+    update("resumes", { version_id: versionId }, { id: resumeId }),
+    ...facts.map((factId, i) =>
       insert("resume_lines", {
         id: newId(),
         resume_id: resumeId,
         fact_id: factId,
         position: i + 1,
+        text: words.get(factId),
+      }),
+    ),
+    ...leftOff.map((factId, i) =>
+      insert("left_out_lines", {
+        resume_id: resumeId,
+        fact_id: factId,
+        position: facts.length + i + 1,
         text: words.get(factId),
       }),
     ),
@@ -103,6 +108,29 @@ export async function resumeFor(db: Db, jobId: string): Promise<Resume | null> {
   const skills = await skillsByFact(db);
   const named = places.flatMap((p) => p.lines).flatMap((l) => skills.get(l.factId) ?? []);
   return { person: await personOnTop(db), places, skills: [...new Set(named)] };
+}
+
+/** A version as a page of its own, in the facts' own words. */
+export async function versionAsResume(db: Db, versionId: string): Promise<Resume | null> {
+  const version = await readVersion(db, versionId);
+  if (!version) return null;
+  const places = version.places
+    .filter((place) => place.inIt.length > 0)
+    .map(({ inIt, others: _, ...place }) => ({
+      ...place,
+      lines: inIt.map(({ id, text, standing }) => ({ id, text, factId: id, fact: text, standing })),
+    }));
+  const named = version.places.flatMap((p) => p.inIt).flatMap((fact) => fact.skills);
+  return { person: await personOnTop(db), places, skills: [...new Set(named)] };
+}
+
+/** The version a job's résumé started from, while there is one. */
+export async function startedFrom(db: Db, jobId: string): Promise<Pick<Version, "id" | "name"> | null> {
+  const [version] = await db.all<Pick<Version, "id" | "name">>(
+    "select v.id, v.name from resumes r join resume_versions v on v.id = r.version_id where r.job_id = ?",
+    [jobId],
+  );
+  return version ?? null;
 }
 
 /** Who a job's résumé is for, and how far its application is. */

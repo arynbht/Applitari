@@ -23,6 +23,7 @@ export async function fakeNative(more: Partial<Native> = {}): Promise<FakeNative
     opened: [],
     saved: [],
     claudeVersion: async () => "test",
+    claudeSignedIn: async () => true,
     saveExtension: async () => "Documents/Applitari extension",
     afterErase: async () => undefined,
     async askClaude(question) {

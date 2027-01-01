@@ -42,6 +42,11 @@ async fn claude_find() -> Result<claude::Found, String> {
 }
 
 #[tauri::command]
+async fn claude_signed_in() -> Result<Option<bool>, String> {
+    claude::signed_in().await
+}
+
+#[tauri::command]
 async fn claude_ask(question: claude::Question) -> Result<Value, String> {
     claude::ask(question).await
 }
@@ -280,6 +285,7 @@ pub fn run() {
             db_all,
             db_batch,
             claude_find,
+            claude_signed_in,
             claude_ask,
             board_read,
             list_read,

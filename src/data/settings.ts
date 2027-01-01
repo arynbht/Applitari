@@ -1,4 +1,5 @@
 import type { Resume } from "@/domain/resume";
+import { webAddress } from "@/domain/web-address";
 import type { Native } from "@/native/native";
 import { insert, update, type Db, type Statement } from "./db";
 
@@ -15,10 +16,8 @@ const AS_NEW: Statement[] = [
 function webLink({ label, url }: Person["links"][number]): Person["links"][number] {
   const typed = url.trim();
   if (!typed) throw new Error(`Give the link called “${label.trim()}” an address, or clear its name.`);
-  const address = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
-  if (/\s/.test(address) || !URL.canParse(address) || !new URL(address).hostname.includes(".")) {
-    throw new Error(`“${typed}” isn’t a web address. Write it like github.com/you.`);
-  }
+  const address = webAddress(typed);
+  if (!address) throw new Error(`“${typed}” isn’t a web address. Write it like github.com/you.`);
   return { label: label.trim() || new URL(address).hostname, url: address };
 }
 

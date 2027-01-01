@@ -26,6 +26,7 @@ export const installed: Native = {
   },
   now: () => new Date(),
   claudeVersion: async () => (await call<{ version: string }>("claude_find")).version,
+  claudeSignedIn: () => call("claude_signed_in"),
   askClaude: (question) => call("claude_ask", { question }),
   readBoard: (board, token) => call("board_read", { board, token }),
   readList: (list, question) => call("list_read", { list, question }),
