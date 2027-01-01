@@ -121,6 +121,19 @@ describe("a company I no longer follow", () => {
     expect(await outcomes()).toEqual({ "boards Web a": "never" });
   });
 
+  test("doesn't hide a role I saw close there when a public list has it later", async () => {
+    await onBoard();
+    later(365);
+    expect(await onList(listed("l", "Tidewell", { title: "Web a" }))).toMatchObject({ added: 1 });
+  });
+
+  test("doesn't hide a role I saw close there when its new job board has it", async () => {
+    await onBoard();
+    later(365);
+    const moved = await addBoard(app, { kind: "ashby", token: "tidewell", company: "Tidewell" });
+    expect(await saveFound(app, moved, [posting("z", { title: "Web a" })])).toMatchObject({ added: 1 });
+  });
+
   test("leaves a job from a public list where it is when its page has it too", async () => {
     await onList(listed("l", "Tidewell", { title: "Web b" }));
     await onBoard(posting("a"), posting("b"));

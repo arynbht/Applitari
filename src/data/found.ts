@@ -29,6 +29,7 @@ interface SavedJob {
   sourceId: string | null;
   publicList: ListKind | null;
   boardId: string | null;
+  boardFollowed: number;
   company: string;
   title: string;
   place: string;
@@ -49,8 +50,9 @@ const savedJobs = (db: Db): Promise<SavedJob[]> =>
     `select j.id, j.source_id as sourceId, j.public_list as publicList, j.board_id as boardId, j.company, j.title, j.place,
       a.state, j.read_at is not null as read, a.sent_at as sentAt, j.skipped_at is not null as skipped,
       j.remote, j.closed_at as closedAt, j.left_at as leftAt, j.first_posted_at as firstPostedAt,
-      j.updated_at as updatedAt, j.closes_at as closesAt
-    from jobs j left join applications a on a.job_id = j.id`,
+      j.updated_at as updatedAt, j.closes_at as closesAt,
+      b.id is not null and b.unfollowed_at is null as boardFollowed
+    from jobs j left join applications a on a.job_id = j.id left join boards b on b.id = j.board_id`,
   );
 
 const cut = (text: string) => Array.from(text).slice(0, LONGEST_POSTING).join("");
@@ -154,9 +156,12 @@ function onTheirOwnPage(job: SavedJob, board: Board, posting: Posting, at: Date)
   ];
 }
 
-/** Whether a job already here stands for the same one found elsewhere. The company's own page decides. */
+/**
+ * Whether a job already here stands for the same one found elsewhere. A closed one does only while
+ * the company whose page it was on is followed.
+ */
 const standsFor = (job: SavedJob, at: Date): boolean =>
-  job.sentAt ? daysSince(job.sentAt, at) < SAME_FOR_DAYS : !job.closedAt || job.boardId !== null;
+  job.sentAt ? daysSince(job.sentAt, at) < SAME_FOR_DAYS : !job.closedAt || job.boardFollowed === 1;
 
 interface Sorted {
   statements: Statement[];
