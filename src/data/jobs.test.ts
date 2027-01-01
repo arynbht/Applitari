@@ -73,6 +73,16 @@ describe("a pasted posting", () => {
     });
   });
 
+  test("keeps whether it was remote, so the morning judges it as it is", async () => {
+    const remote = async (place: string) => {
+      const id = await addPasted(app, { ...pasted, place });
+      return (await app.db.all<{ remote: number }>("select remote from jobs where id = ?", [id]))[0]!.remote;
+    };
+    expect(await remote("Remote in Canada")).toBe(1);
+    expect(await remote("Leeds")).toBe(0);
+    expect(await remote("Leeds, not remote")).toBe(0);
+  });
+
   test.each([
     ["", ""],
     ["http://larkspur.example", "https://larkspur.example"],

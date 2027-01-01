@@ -1,3 +1,5 @@
+import { locale } from "./country";
+
 const SMALL = [
   "none",
   "one",
@@ -26,19 +28,43 @@ export function list(items: string[]): string {
   return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
-const thousands = (amount: number) =>
-  amount % 1000 === 0 ? `$${amount / 1000}k` : `$${amount.toLocaleString("en-US")}`;
-
-/** "$135k to $160k", or nothing when the posting gives no pay. */
-export function pay(min: number | null, max: number | null): string {
-  if (min !== null && max !== null && min !== max) return `${thousands(min)} to ${thousands(max)}`;
-  const one = min ?? max;
-  return one === null ? "" : thousands(one);
+/** "$", "CA$" or "CHF ", as the person's country writes it, so no two dollars look the same. */
+export function currencySign(currency: string): string {
+  const written = new Intl.NumberFormat(locale(), { style: "currency", currency })
+    .formatToParts(1)
+    .find((part) => part.type === "currency")!.value;
+  return /\p{L}$/u.test(written) ? `${written} ` : written;
 }
 
-/** A job's pay: in dollars a year, else in the posting's own terms, else nothing. */
-export const payOf = (job: { payMin: number | null; payMax: number | null; paySaid: string }): string =>
-  pay(job.payMin, job.payMax) || job.paySaid;
+function amountIn(amount: number, currency: string): string {
+  if (currency === "INR" && amount >= 100_000 && amount % 1000 === 0)
+    return `${currencySign(currency)}${amount / 100_000} lakh`;
+  const short = amount % 1000 === 0 && amount < 1e6;
+  return (
+    currencySign(currency) +
+    (short
+      ? `${amount / 1000}k`
+      : amount.toLocaleString(locale(), { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2 }))
+  );
+}
+
+/** "$135k to $160k", "£42,500", or nothing when the posting gives no pay. */
+export function pay(min: number | null, max: number | null, currency: string): string {
+  if (min !== null && max !== null && min !== max) return `${amountIn(min, currency)} to ${amountIn(max, currency)}`;
+  const one = min ?? max;
+  return one === null ? "" : amountIn(one, currency);
+}
+
+/** A job's pay. `payCurrency` is that of a whole year's, and `paySaid` any other pay in its own words. */
+export interface JobPay {
+  payMin: number | null;
+  payMax: number | null;
+  payCurrency: string;
+  paySaid: string;
+}
+
+/** A job's pay for a year, else in the posting's own terms, else nothing. */
+export const payOf = (job: JobPay): string => pay(job.payMin, job.payMax, job.payCurrency) || job.paySaid;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

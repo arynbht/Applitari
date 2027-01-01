@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { writeFor } from "@/domain/country";
 import { insert, update } from "./db";
 import { everySearch, hideCompany, removeSearch, savedSearches, saveEverySearch, saveSearch } from "./searches";
 
@@ -15,6 +16,7 @@ const search = (name: string, more = {}) => ({
   places: ["Boston"],
   remote: true,
   minPay: 100000,
+  payCurrency: "USD",
   ...more,
 });
 const names = async () => (await savedSearches(app.db)).map((s) => s.name);
@@ -22,8 +24,16 @@ const names = async () => (await savedSearches(app.db)).map((s) => s.name);
 describe("my searches", () => {
   test("start as one that shows everything", async () => {
     expect(await savedSearches(app.db)).toEqual([
-      { id: "first", name: "My first search", titles: [], places: [], remote: false, minPay: null },
+      { id: "first", name: "My first search", titles: [], places: [], remote: false, minPay: null, payCurrency: "USD" },
     ]);
+  });
+
+  test("have their least pay in the money I wrote, or else my country's", async () => {
+    await saveSearch(app, search("Berlin", { payCurrency: "EUR" }));
+    writeFor("GB");
+    await saveSearch(app, search("Leeds", { payCurrency: undefined }));
+    writeFor("US");
+    expect((await savedSearches(app.db)).map((s) => s.payCurrency)).toEqual(["USD", "EUR", "GBP"]);
   });
 
   test("keep the order I added them in, through a change", async () => {
@@ -54,6 +64,7 @@ describe("my searches", () => {
   test("ask a list again for the titles of a search I changed", async () => {
     await app.db.batch([
       insert("list_questions", { list: "himalayas", question: "web", asked_at: "now" }),
+      insert("list_questions", { list: "usajobs", question: "remote web", asked_at: "now" }),
       insert("list_questions", { list: "himalayas", question: "data", asked_at: "now" }),
     ]);
     await saveSearch(app, search("Web", { titles: ["Web"] }));

@@ -18,6 +18,7 @@ const SEARCHES: Omit<Search, "id">[] = [
     places: [],
     remote: true,
     minPay: 120_000,
+    payCurrency: "USD",
   },
   {
     name: "Backend and data",
@@ -25,8 +26,16 @@ const SEARCHES: Omit<Search, "id">[] = [
     places: ["Boston"],
     remote: true,
     minPay: 125_000,
+    payCurrency: "USD",
   },
-  { name: "Near Portland", titles: [], places: ["Portland", "Portsmouth"], remote: false, minPay: null },
+  {
+    name: "Near Portland",
+    titles: [],
+    places: ["Portland", "Portsmouth"],
+    remote: false,
+    minPay: null,
+    payCurrency: "USD",
+  },
 ];
 
 type Ask = [text: string, fact: string | null, skill: string];

@@ -59,7 +59,7 @@ export function YourData() {
   return (
     <section className={styles.part} aria-labelledby={id}>
       <h2 id={id}>Your data</h2>
-      <p>The export is one JSON file with everything Applitari keeps about you, except the extension’s key.</p>
+      <p>The export is one JSON file with everything Applitari keeps about you, except the keys.</p>
       <div className={styles.buttons}>
         <Button onClick={() => void save()} disabled={busy}>
           Export everything

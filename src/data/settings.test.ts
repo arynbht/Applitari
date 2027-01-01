@@ -3,6 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { approve, markFilled, markSent } from "./applications";
 import { insert, type Db } from "./db";
+import { saveUsajobsAccess } from "./usajobs";
 import { claudeUse, clearDeleted, eraseAll, exportAll, savedPerson, savePerson, saveDailyLimit } from "./settings";
 
 let app: FakeNative;
@@ -47,9 +48,11 @@ describe("exporting everything", () => {
     expect(JSON.parse(JSON.stringify(all))).toEqual(all);
   });
 
-  test("leaves out the extension's key and nothing else from the settings", async () => {
+  test("leaves out the extension's key and the one for USAJOBS, and nothing else from the settings", async () => {
+    await saveUsajobsAccess({ ...(await fakeNative()), db }, { email: "ines@example.com", key: "a-key-for-usajobs" });
     const all = await exportAll(db);
     expect(JSON.stringify(all)).not.toContain("secret-key-of-mine");
+    expect(JSON.stringify(all)).not.toContain("a-key-for-usajobs");
     expect(all.settings!.map((s) => (s as { key: string }).key).sort()).toEqual(["daily_limit", "never_show"]);
   });
 

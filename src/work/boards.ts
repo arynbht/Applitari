@@ -4,30 +4,28 @@ import { update } from "@/data/db";
 import { saveFound, type Found } from "@/data/found";
 import { noted } from "@/data/looks";
 import { dateGiven } from "@/domain/dates";
-import type { Posting } from "@/domain/posting";
-import { capital } from "@/domain/words";
+import { saysRemote, type Posting } from "@/domain/posting";
+import { either } from "@/domain/searches";
+import { capital, pay } from "@/domain/words";
 import type { BoardKind, Native } from "@/native/native";
+import { BOARD_HOSTS, EUROPE, FOLLOWED_HOSTS } from "./board-hosts";
 import { decodeEntities, htmlText, tidyLines } from "./html-text";
 
 const UNREADABLE = "The job board sent a list Applitari can’t read.";
-const WHICH_LINKS =
-  "Paste a careers link from boards.greenhouse.io, job-boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com.";
+const WHICH_LINKS = `Paste a careers link from ${either(FOLLOWED_HOSTS)}.`;
 
 const sourceId = z.union([z.string().min(1), z.number()]).transform(String);
 const title = z.string().trim().min(1);
 const address = z.url({ protocol: /^https$/ }).startsWith("https://");
 const words = z.string().catch("");
-const amount = z
-  .number()
-  .positive()
-  .transform((n) => Math.round(n))
-  .nullable()
-  .catch(null);
+const money = z.number().positive().nullable().catch(null);
+const amount = money.transform((n) => n && Math.round(n));
 /** Not every board gives a date, and none of them promises one. */
 const given = z.unknown().optional();
 /** A posting whose dates are still as the board wrote them. */
 type Read = Posting & { firstPosted: unknown; updated?: unknown };
-const saysRemote = (place: string) => /\bremote\b/i.test(place);
+/** Three letters, such as GBP. */
+const currency = z.string().regex(/^[A-Z]{3}$/);
 
 const greenhouseJob = z
   .object({
@@ -53,7 +51,7 @@ const greenhouseJob = z
   }));
 
 const leverPay = z
-  .object({ min: amount, max: amount, currency: z.literal("USD"), interval: z.literal("per-year-salary") })
+  .object({ min: amount, max: amount, currency, interval: z.literal("per-year-salary") })
   .nullable()
   .catch(null);
 
@@ -80,18 +78,32 @@ const leverJob = z
       remote: job.workplaceType === "remote" || saysRemote(job.categories.location),
       payMin: job.salaryRange?.min ?? null,
       payMax: job.salaryRange?.max ?? null,
+      payCurrency: job.salaryRange?.currency,
       text: tidyLines([job.descriptionPlain, ...lists, job.additionalPlain].join("\n\n")),
       firstPosted: job.createdAt,
     };
   });
 
+const EACH = { "1 YEAR": "a year", "1 HOUR": "an hour", "1 DAY": "a day", "1 WEEK": "a week", "1 MONTH": "a month" };
+type Interval = keyof typeof EACH;
+
 const ashbySalary = z.object({
   compensationType: z.literal("Salary"),
-  interval: z.literal("1 YEAR"),
-  currencyCode: z.literal("USD"),
-  minValue: amount,
-  maxValue: amount,
+  interval: z.enum(Object.keys(EACH) as [Interval, ...Interval[]]),
+  currencyCode: currency,
+  minValue: money,
+  maxValue: money,
 });
+
+function ashbyPay(salary: z.infer<typeof ashbySalary> | undefined) {
+  const none = { payMin: null, payMax: null };
+  if (!salary) return none;
+  const { minValue: payMin, maxValue: payMax, currencyCode: payCurrency, interval } = salary;
+  if (interval === "1 YEAR")
+    return { payMin: payMin && Math.round(payMin), payMax: payMax && Math.round(payMax), payCurrency };
+  const said = pay(payMin, payMax, payCurrency);
+  return said ? { ...none, paySaid: `${said} ${EACH[interval]}` } : none;
+}
 
 const ashbyJob = z
   .object({
@@ -112,8 +124,7 @@ const ashbyJob = z
       title: job.title,
       place: job.location.trim(),
       remote: job.isRemote || saysRemote(job.location),
-      payMin: salary?.minValue ?? null,
-      payMax: salary?.maxValue ?? null,
+      ...ashbyPay(salary),
       text: tidyLines(job.descriptionPlain),
       firstPosted: job.publishedAt,
     };
@@ -172,20 +183,14 @@ export async function checkBoard(native: Native, board: Board): Promise<Found> {
   }
 }
 
-const HOSTS: Partial<Record<string, BoardKind>> = {
-  "boards.greenhouse.io": "greenhouse",
-  "job-boards.greenhouse.io": "greenhouse",
-  "jobs.lever.co": "lever",
-  "jobs.ashbyhq.com": "ashby",
-};
-
 function boardAt(link: string): { kind: BoardKind; token: string } {
   const full = /^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`;
   const url = URL.canParse(full) ? new URL(full) : null;
-  const kind = HOSTS[url?.hostname ?? ""];
+  const kind = BOARD_HOSTS[url?.hostname ?? ""];
   const token = url?.pathname.split("/")[1] ?? "";
   // "embed" is Greenhouse's frame for other sites, not an employer's name.
-  if (!kind || !/^[A-Za-z0-9._-]{1,80}$/.test(token) || token === "embed") throw new Error(WHICH_LINKS);
+  if (!kind || kind === EUROPE || !/^[A-Za-z0-9._-]{1,80}$/.test(token) || token === "embed")
+    throw new Error(WHICH_LINKS);
   return { kind, token };
 }
 

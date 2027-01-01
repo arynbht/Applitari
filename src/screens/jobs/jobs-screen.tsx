@@ -18,6 +18,7 @@ import { JobRow } from "./job-row";
 import styles from "./jobs.module.css";
 import look from "./look.module.css";
 import { NewJobs } from "./new-jobs";
+import { OfficialSites } from "./official-sites";
 import { PasteJob, type Typed } from "./paste-job";
 import { useReading, type Reading } from "./reading";
 import { SearchDialog } from "./search-dialog";
@@ -100,6 +101,7 @@ function JobList() {
         </div>
         <div className={styles.low}>
           <Companies />
+          <OfficialSites />
         </div>
       </div>
       {open?.kind === "search" ? (

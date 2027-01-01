@@ -63,16 +63,20 @@ describe("an answer from Himalayas", () => {
     expect(read({ locationRestrictions })!.place).toBe(place);
   });
 
-  test("keeps dollars a year as numbers", () => {
+  test("keeps a year's pay as numbers, in its currency", () => {
     expect(read({ minSalary: 120000, maxSalary: 145000.4 })).toMatchObject({ payMin: 120000, payMax: 145000 });
     expect(read({ minSalary: 120000 })).toMatchObject({ payMin: 120000, payMax: null });
+    expect(read({ minSalary: 70000, maxSalary: 90000, currency: "GBP" })).toMatchObject({
+      payMin: 70000,
+      payMax: 90000,
+      payCurrency: "GBP",
+    });
   });
 
   test.each([
     [{ minSalary: 60, maxSalary: 80, salaryPeriod: "hourly" }, "$60 to $80 an hour"],
     [{ minSalary: 60, maxSalary: 60, salaryPeriod: "hourly" }, "$60 an hour"],
     [{ maxSalary: 9000, salaryPeriod: "monthly", currency: "EUR" }, "€9,000 a month"],
-    [{ minSalary: 70000, maxSalary: 90000, currency: "GBP" }, "£70,000 to £90,000 a year"],
   ])("gives any other pay in its own currency and period: %j", (pay, paySaid) => {
     expect(read(pay)).toMatchObject({ payMin: null, payMax: null, paySaid });
   });

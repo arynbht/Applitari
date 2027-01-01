@@ -24,6 +24,8 @@ describe("a posting that asks me to pay", () => {
     ["Candidates must purchase their equipment.\nYou must buy your own equipment.", "Asks you to pay for equipment"],
     ["To secure your place, please pay $40 by bank card.", "Asks you to pay $40"],
     ["Then buy two $100 gift cards and send us the codes.", "Asks you to buy gift cards"],
+    ["You must pay £44 for a DBS check before you start.", "Asks you to pay £44 for a DBS check"],
+    ["Applicants must pay ₹2,500 for training.", "Asks you to pay ₹2,500 for training"],
     ["There is a small refundable deposit.", "Asks you to pay money"],
   ])("%s", (posting, said) => {
     expect(reasons(posting)).toEqual([said]);
@@ -85,6 +87,8 @@ describe("a posting that asks for numbers before an interview", () => {
   test.each([
     ["Send your bank details with your application.", "Asks for bank details before an interview"],
     ["You must provide your social security number before the interview.", "Asks for ID numbers before an interview"],
+    ["Send your sort code with your application.", "Asks for bank details before an interview"],
+    ["Send your PAN card with your application.", "Asks for ID numbers before an interview"],
     ["Please email a copy of your driver's license to get started.", "Asks for ID numbers before an interview"],
   ])("%s", (posting, said) => {
     expect(reasons(posting)).toEqual([said]);

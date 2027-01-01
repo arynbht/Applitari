@@ -2,6 +2,8 @@ import { z } from "zod";
 import { insert, newId, type Statement } from "@/data/db";
 import { allPlaces } from "@/data/facts";
 import { addsClaims } from "@/domain/compose";
+import { numbersStartWith, personCountry } from "@/domain/country";
+import { numberDates } from "@/domain/dates";
 import { numbersIn } from "@/domain/numbers";
 import type { Native } from "@/native/native";
 import { ask, fromAStranger } from "./ask";
@@ -62,10 +64,19 @@ export async function readResume(native: Native, text: string): Promise<FoundRes
     purpose: "Read a résumé",
     model: "haiku",
     system: SYSTEM,
-    prompt: fromAStranger(text),
+    prompt: [fromAStranger(text), ...datesMeant(text)].join("\n"),
     answer,
   });
   return keepWhatItSays(found, text);
+}
+
+const datesIn = (resume: string) => numberDates(resume, numbersStartWith(personCountry()));
+
+/** 03/04/2019 is in March or in April, by where it was written. */
+function datesMeant(resume: string): string[] {
+  const dates = new Map(datesIn(resume).map(({ said, month }) => [said, month]));
+  if (dates.size === 0) return [];
+  return ["The months of its dates in numbers:", ...[...dates].map(([said, month]) => `${said} is ${month}`)];
 }
 
 function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume {
@@ -85,9 +96,16 @@ function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume
     return false;
   };
 
+  const inNumbers = datesIn(resume);
+  /** The right month for one read with the day and the month the other way round. */
+  const turned = (month: string) =>
+    inNumbers.some((date) => date.month === month)
+      ? month
+      : (inNumbers.find((date) => date.swapped === month)?.month ?? month);
+
   const dated = (date: string | null) => {
     const month = yearAndMonth(date);
-    return month && years.has(month.slice(0, 4)) ? month : null;
+    return month && years.has(month.slice(0, 4)) ? turned(month) : null;
   };
 
   const endOf = (said: string | null) => {

@@ -4,7 +4,6 @@ import { csv } from "./csv";
 import { addDays, clockTime, dayOf, daysBetween, middleOf, nearDay, onDay } from "./days";
 import { aboutAnswers, howLongTheyTook, saidAboutPay, whatGotInterviews, type Sent } from "./going";
 import { gapAnswer, plainQuestion, plainToAsk, points, type Backing } from "./interview";
-import { readPay } from "./pay";
 
 describe("days", () => {
   test("are counted on the calendar, across a change of clocks and a year", () => {
@@ -131,15 +130,6 @@ test("answers are named by what they are about", () => {
   expect(aboutAnswers(asked)).toBe("Right to work, pay and one of their own");
   expect(saidAboutPay([{ question: asked[1]!, answer: "$140,000" }])).toBe("$140,000");
   expect(saidAboutPay([])).toBeNull();
-});
-
-test("pay is read the ways people write it", () => {
-  for (const typed of ["$110k to $130k", "110,000 - 130,000", "110 to 130k", "130k, 110k"]) {
-    expect(readPay(typed), typed).toEqual({ min: 110_000, max: 130_000, said: "" });
-  }
-  expect(readPay(" ")).toEqual({ min: null, max: null, said: "" });
-  expect(readPay("120k")).toEqual({ min: 120_000, max: 120_000, said: "" });
-  for (const typed of ["a lot", "1 2 3"]) expect(() => readPay(typed)).toThrow("Write the pay like");
 });
 
 describe("a download", () => {

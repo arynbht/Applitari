@@ -1,6 +1,7 @@
 import type { Resume } from "@/domain/resume";
 import type { Native } from "@/native/native";
 import { insert, update, type Db, type Statement } from "./db";
+import { USAJOBS_ACCESS } from "./usajobs";
 
 type Person = Resume["person"];
 
@@ -81,11 +82,14 @@ async function tableNames(db: Db): Promise<string[]> {
   return tables.map((t) => t.name);
 }
 
-/** Every table and its rows. The extension's key is a password, so it stays out. */
+/** As good as passwords, so they stay out of the export. */
+const KEYS = `'bridge_key', '${USAJOBS_ACCESS}'`;
+
+/** Every table and its rows, without the keys. */
 export async function exportAll(db: Db): Promise<Record<string, unknown[]>> {
   const tables = await Promise.all(
     (await tableNames(db)).map(async (name) => {
-      const kept = name === "settings" ? " where key <> 'bridge_key'" : "";
+      const kept = name === "settings" ? ` where key not in (${KEYS})` : "";
       return [name, await db.all(`select * from "${name}"${kept}`)] as const;
     }),
   );

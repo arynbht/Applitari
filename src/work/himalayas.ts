@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { locale } from "@/domain/country";
 import { dateGiven } from "@/domain/dates";
 import { LISTS } from "@/domain/lists";
 import type { ListedPosting } from "@/domain/posting";
-import { list } from "@/domain/words";
+import { currencySign, list } from "@/domain/words";
 import { htmlText } from "./html-text";
 
 /** Its rule: this link is used as it is for applying. It can only lead to Himalayas itself. */
@@ -54,8 +55,8 @@ const EACH: Partial<Record<string, string>> = {
   annual: "a year",
 };
 
-/** Dollars a year as numbers to compare. Any other pay only in words, with its currency and period. */
-function payIn(job: ListedJob): Pick<ListedPosting, "payMin" | "payMax" | "paySaid"> {
+/** A year's pay as numbers to compare. Any other pay only in words, with its currency and period. */
+function payIn(job: ListedJob): Pick<ListedPosting, "payMin" | "payMax" | "payCurrency" | "paySaid"> {
   const none = { payMin: null, payMax: null };
   const { minSalary: min, maxSalary: max, currency } = job;
   const period = job.salaryPeriod || "annual";
@@ -63,11 +64,11 @@ function payIn(job: ListedJob): Pick<ListedPosting, "payMin" | "payMax" | "paySa
   const each = EACH[period];
   if (amounts.length === 0 || !each || !/^[A-Z]{3}$/.test(currency)) return none;
   if (period === "annual" && Math.max(...amounts) < LEAST_A_YEAR) return none;
-  if (period === "annual" && currency === "USD") {
-    return { payMin: min && Math.round(min), payMax: max && Math.round(max) };
+  if (period === "annual") {
+    return { payMin: min && Math.round(min), payMax: max && Math.round(max), payCurrency: currency };
   }
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 0 });
-  return { ...none, paySaid: `${amounts.map((n) => money.format(n)).join(" to ")} ${each}` };
+  const money = (n: number) => currencySign(currency) + n.toLocaleString(locale(), { maximumFractionDigits: 2 });
+  return { ...none, paySaid: `${amounts.map(money).join(" to ")} ${each}` };
 }
 
 const THE = /^(?:united |netherlands$|philippines$|bahamas$|gambia$|maldives$)/i;

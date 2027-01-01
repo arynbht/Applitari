@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { answerCard, type ReviewCard } from "@/data/guides";
+import { longDay } from "@/domain/days";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Problem } from "@/ui/notice";
 import styles from "./learn.module.css";
-
-const DAY = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 
 /** The questions that are due, one at a time, or the day the next one comes back. */
 export function Review({ due, next }: { due: ReviewCard[]; next: string | null }) {
@@ -18,7 +17,7 @@ export function Review({ due, next }: { due: ReviewCard[]; next: string | null }
       {card ? (
         <Question key={card.id} card={card} onAnswered={() => section.current?.focus({ preventScroll: true })} />
       ) : (
-        <p>No questions are due. The next one is on {DAY.format(new Date(`${next}T00:00:00Z`))}.</p>
+        <p>No questions are due. The next one is on {longDay(next!)}.</p>
       )}
     </section>
   );

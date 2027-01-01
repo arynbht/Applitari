@@ -1,5 +1,6 @@
 /** The résumé as a file: what goes on the page, in the order it is read. */
 
+import { countryIn, paperOf, personCountry } from "@/domain/country";
 import { RESUME_SECTIONS, shortLink, type Resume, type ResumePlace } from "@/domain/resume";
 import { span } from "@/domain/words";
 import { writePages, type Paragraph, type Word } from "./pdf-page";
@@ -52,6 +53,7 @@ function section(title: string, places: ResumePlace[]): Paragraph[][] {
   return opening ? [[heading(title), ...opening], ...rest] : [];
 }
 
+/** On the paper of the country the person wrote under their name, or else of the one they are in. */
 export function resumePdf(resume: Resume, font: Uint8Array, bold: Uint8Array): Promise<Uint8Array> {
   const groups = [
     top(resume.person),
@@ -63,5 +65,10 @@ export function resumePdf(resume: Resume, font: Uint8Array, bold: Uint8Array): P
     ),
     ...(resume.skills.length > 0 ? [[heading("Skills"), text(resume.skills.join(", "), { above: 2 })]] : []),
   ];
-  return writePages(resume.person.name, groups, { regular: font, bold });
+  return writePages(
+    resume.person.name,
+    groups,
+    { regular: font, bold },
+    paperOf(countryIn(resume.person.place) ?? personCountry()),
+  );
 }

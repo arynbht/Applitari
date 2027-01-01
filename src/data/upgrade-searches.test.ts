@@ -27,7 +27,7 @@ async function fill(db: Db) {
     insert("facts", { id: "f", place_id: "p", text: "Tied the ropes", created_at: "then" }),
     insert("boards", { id: "b", kind: "lever", token: "tidewell", company: "Tidewell", created_at: "then" }),
     job("board", { board_id: "b", source_id: "1", place: "Remote in the US", url: "https://x.example/1" }),
-    job("pasted", { read_at: "then" }),
+    job("pasted", { read_at: "then", place: "Remote, Canada", pay_max: 90000 }),
     job("shut", { board_id: "b", source_id: "2", closed_at: "then", place: "Remotely, Texas" }),
     job("passed", { skipped_at: "then", pay_min: 5 }),
     job("sent", { read_at: "then" }),
@@ -73,6 +73,7 @@ describe("a file from the first version", () => {
         places: ["Boston"],
         remote: true,
         minPay: 120000,
+        payCurrency: "USD",
       },
     ]);
     expect(await everySearch(db)).toEqual({ neverShow: ["Acme"], country: "" });
@@ -91,6 +92,13 @@ describe("a file from the first version", () => {
     expect((await savedSearches(db))[0]).toMatchObject(search);
   });
 
+  test("has the pay it saved in dollars, which is all it read before", async () => {
+    const { db, upgrade } = await versionOne();
+    await fill(db);
+    upgrade();
+    expect(await db.all("select distinct pay_currency as c from jobs")).toEqual([{ c: "USD" }]);
+  });
+
   test("knows which saved jobs are remote, and makes up no date for any", async () => {
     const { db, upgrade } = await versionOne();
     await fill(db);
@@ -98,7 +106,7 @@ describe("a file from the first version", () => {
     const jobs = await db.all<{ id: string; remote: number }>(
       "select id, remote from jobs where remote = 1 order by id",
     );
-    expect(jobs.map((j) => j.id)).toEqual(["board", "shut"]);
+    expect(jobs.map((j) => j.id)).toEqual(["board", "pasted", "shut"]);
     expect(
       await db.all(
         "select 1 from jobs where coalesce(first_posted_at, updated_at, closes_at, public_list, left_at) is not null",

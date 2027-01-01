@@ -2,10 +2,12 @@ import { saveListed, type Found } from "@/data/found";
 import { askedBefore, noteAsked, notSeenSince, saveStillOpen } from "@/data/list-questions";
 import { noted, waitingUntil } from "@/data/looks";
 import { everySearch, savedSearches } from "@/data/searches";
-import { LISTS, type ListKind } from "@/domain/lists";
+import { usajobsAccess, type UsajobsAccess } from "@/data/usajobs";
+import { LISTS, remoteOnly, type ListKind } from "@/domain/lists";
 import type { ListedPosting, Search } from "@/domain/posting";
 import type { ListQuestion, Native } from "@/native/native";
 import { namesInLink, readHimalayas } from "./himalayas";
+import { readUsajobs } from "./usajobs";
 
 /** A few questions at a look, one after another. What is left over goes first the next time. */
 const MOST_QUESTIONS = 6;
@@ -13,54 +15,98 @@ const MOST_LOOKED_UP = 6;
 const LONGEST_QUESTION = 100;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** What the app needs to know about a public list to look at it. */
-interface ListReader {
-  read: (body: string, now: Date) => ListedPosting[];
-  /** The names to ask about one job by, from its link. */
-  names: (link: string) => { company: string; job: string } | null;
+/** One job title to ask a list for, as one search wants it. */
+interface Wanted {
+  title: string;
+  /** Remote jobs alone, or only the others. Without it, every job the list has. */
+  remote?: boolean;
+  /** The places the search names. */
+  near: string[];
 }
 
-const READERS: Record<ListKind, ListReader> = { himalayas: { read: readHimalayas, names: namesInLink } };
+/** What the app needs to know about a public list to look at it. */
+interface ListReader {
+  /** What a search would ask it, for each of the search's titles. */
+  wants: (search: Search) => Omit<Wanted, "title">[];
+  read: (body: string, now: Date, wanted: Wanted) => ListedPosting[];
+  /** The names to ask about one job by, from its link. Without it, a job closes on the day the list gave. */
+  names?: (link: string) => { company: string; job: string } | null;
+}
+
+const READERS: Record<ListKind, ListReader> = {
+  himalayas: {
+    // It has remote jobs alone.
+    wants: ({ remote, places }) => (remote || places.length === 0 ? [{ near: [] }] : []),
+    read: readHimalayas,
+    names: namesInLink,
+  },
+  usajobs: {
+    wants: ({ remote, places }) => [
+      ...(remote || places.length === 0 ? [{ remote: true, near: [] }] : []),
+      ...(!remote || places.length > 0 ? [{ remote: false, near: places }] : []),
+    ],
+    read: (body, now, { remote = false, near }) => readUsajobs(body, now, { remote, near }),
+  },
+};
+
+const questionOf = ({ title, remote }: Wanted): string => (remote ? remoteOnly(title) : title);
 
 /** The list said something other than an answer. `waitUntil` is there when it asked for a pause. */
 class Refused extends Error {
-  readonly waitUntil: Date | undefined;
-  constructor(message: string, waitUntil?: Date) {
+  constructor(
+    message: string,
+    /** Every other question would be refused the same way. */
+    readonly stops = false,
+    readonly waitUntil?: Date,
+  ) {
     super(message);
-    this.waitUntil = waitUntil;
   }
 }
 
-function refusal(list: ListKind, status: number, now: Date): Refused {
-  const { name } = LISTS[list];
-  return status === 429
-    ? new Refused(
-        `${name} has had enough questions for now, so Applitari stopped asking. Look again in an hour, or leave it until the morning.`,
-        new Date(now.getTime() + HOUR_MS),
-      )
-    : new Refused(`${name} answered with an error (${status}). It may work later.`);
+function refusal(list: ListKind, status: number, now: Date): Refused | null {
+  const { name, needsKey } = LISTS[list];
+  if (status === 200) return null;
+  if (needsKey && (status === 401 || status === 403)) {
+    return new Refused(`${name} didn’t take your key. Check it in Settings.`, true);
+  }
+  if (status !== 429) return new Refused(`${name} answered with an error (${status}). It may work later.`);
+  return new Refused(
+    `${name} has had enough questions for now, so Applitari stopped asking. Look again in an hour, or leave it until the morning.`,
+    true,
+    new Date(now.getTime() + HOUR_MS),
+  );
 }
 
-/** The titles worth asking a list of remote jobs for: the first of each search, then the second. */
-function titlesToAsk(searches: Search[]): string[] {
-  const lists = searches
-    .filter((search) => search.remote || search.places.length === 0)
-    .map((search) => search.titles.map((title) => title.trim()).filter((t) => t && t.length <= LONGEST_QUESTION));
-  const deepest = Math.max(0, ...lists.map((titles) => titles.length));
-  const inTurn = Array.from({ length: deepest }, (_, i) => lists.flatMap((titles) => titles[i] ?? [])).flat();
-  const same = inTurn.map((title) => title.toLowerCase());
-  return inTurn.filter((_, i) => same.indexOf(same[i]!) === i);
+/** What is worth asking a list: the first title of each search, then the second. */
+function wantedFrom(list: ListKind, searches: Search[]): Wanted[] {
+  const each = searches.flatMap((search) =>
+    READERS[list].wants(search).map((wants) =>
+      search.titles
+        .map((title) => title.trim())
+        .filter((title) => title && title.length <= LONGEST_QUESTION)
+        .map((title): Wanted => ({ title, ...wants })),
+    ),
+  );
+  const deepest = Math.max(0, ...each.map((titles) => titles.length));
+  const inTurn = Array.from({ length: deepest }, (_, i) => each.flatMap((titles) => titles[i] ?? [])).flat();
+  const once = new Map<string, Wanted>();
+  for (const wanted of inTurn) {
+    const key = questionOf(wanted).toLowerCase();
+    const same = once.get(key);
+    once.set(key, same ? { ...same, near: [...same.near, ...wanted.near] } : wanted);
+  }
+  return [...once.values()];
 }
 
 const anHourBefore = (at: Date) => new Date(at.getTime() - HOUR_MS);
 
 /** Those not asked within the hour, the longest ago first. */
-async function questionsFor({ db, now }: Native, list: ListKind): Promise<string[]> {
+async function questionsFor({ db, now }: Native, list: ListKind): Promise<Wanted[]> {
   const asked = await askedBefore(db, list);
-  const last = (title: string) => asked.get(title.toLowerCase()) ?? "";
+  const last = (wanted: Wanted) => asked.get(questionOf(wanted).toLowerCase()) ?? "";
   const anHourAgo = anHourBefore(now()).toISOString();
-  return titlesToAsk(await savedSearches(db))
-    .filter((title) => last(title) <= anHourAgo)
+  return wantedFrom(list, await savedSearches(db))
+    .filter((wanted) => last(wanted) <= anHourAgo)
     .sort((a, b) => last(a).localeCompare(last(b)))
     .slice(0, MOST_QUESTIONS);
 }
@@ -72,7 +118,18 @@ export interface ListLook extends Found {
   problem: string | null;
 }
 
-async function lookAt(native: Native, list: ListKind): Promise<ListLook> {
+/** Open jobs the list didn't name again, and how to ask about each, where the list takes such a question. */
+async function unnamedSince({ db }: Native, list: ListKind, since: Date) {
+  const { names: namesOf } = READERS[list];
+  if (!namesOf) return [];
+  const jobs = await notSeenSince(db, list, since, MOST_LOOKED_UP);
+  return jobs.flatMap(({ id, url }) => {
+    const names = namesOf(url);
+    return names ? [{ id, names }] : [];
+  });
+}
+
+async function lookAt(native: Native, list: ListKind, access?: UsajobsAccess): Promise<ListLook> {
   const { db, now } = native;
   const done: ListLook = { added: 0, closed: 0, tried: false, reached: false, problem: null };
   if (await waitingUntil(native, list)) return done;
@@ -94,24 +151,26 @@ async function lookAt(native: Native, list: ListKind): Promise<ListLook> {
   };
 
   try {
-    for (const words of questions) {
+    for (const wanted of questions) {
+      const question = questionOf(wanted);
       // Written down first, as long enough ago to ask again. One that fails goes behind the others.
-      await noteAsked(db, list, words, anHourBefore(now()));
-      const { status, body } = await ask({ kind: "search", words, country });
-      if (status === 429) throw refusal(list, status, now());
+      await noteAsked(db, list, question, anHourBefore(now()));
+      const { title, remote } = wanted;
+      const { status, body } = await ask({ kind: "search", words: title, country, remote, access });
+      const refused = refusal(list, status, now());
+      if (refused?.stops) throw refused;
       try {
-        if (status !== 200) throw refusal(list, status, now());
-        done.added += (await saveListed(native, list, words, READERS[list].read(body, now()))).added;
+        if (refused) throw refused;
+        done.added += (await saveListed(native, list, question, READERS[list].read(body, now(), wanted))).added;
       } catch (error) {
         await failed(error);
       }
     }
-    for (const { id, url } of await notSeenSince(db, list, anHourBefore(from), MOST_LOOKED_UP)) {
-      const names = READERS[list].names(url);
-      if (!names) continue;
+    for (const { id, names } of await unnamedSince(native, list, anHourBefore(from))) {
       const { status } = await ask({ kind: "job", ...names });
       const closed = status === 404 || status === 410;
-      if (status !== 200 && !closed) throw refusal(list, status, now());
+      const refused = closed ? null : refusal(list, status, now());
+      if (refused) throw refused;
       await saveStillOpen(native, id, !closed);
       done.closed += Number(closed);
     }
@@ -121,11 +180,17 @@ async function lookAt(native: Native, list: ListKind): Promise<ListLook> {
   return done;
 }
 
-/** Looks at each public list in turn. A list that refuses isn't asked again in the same look. */
+/**
+ * Looks at each public list in turn, leaving out one whose key the person hasn't given. A list that
+ * refuses isn't asked again in the same look.
+ */
 export async function checkLists(native: Native): Promise<(ListLook & { name: string })[]> {
   const looks = [];
+  const access = (await usajobsAccess(native.db)) ?? undefined;
   for (const list of Object.keys(LISTS) as ListKind[]) {
-    looks.push({ ...(await lookAt(native, list)), name: LISTS[list].name });
+    const { name, needsKey } = LISTS[list];
+    if (needsKey && !access) continue;
+    looks.push({ ...(await lookAt(native, list, needsKey ? access : undefined)), name });
   }
   return looks;
 }

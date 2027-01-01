@@ -3,7 +3,8 @@ import { saveAnswer } from "@/data/answers";
 import { answersFor, formJobs, markFilled, markSent, type FormJob } from "@/data/applications";
 import { resumeFor } from "@/data/resumes";
 import { resumeFileName, type Resume } from "@/domain/resume";
-import type { BoardKind, Native } from "@/native/native";
+import type { Native } from "@/native/native";
+import { BOARD_HOSTS, EUROPE, type Site } from "./board-hosts";
 
 type MakePdf = (resume: Resume) => Promise<Uint8Array>;
 
@@ -19,19 +20,6 @@ const question = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("filled"), jobId }),
   z.strictObject({ type: z.literal("sent"), jobId }),
 ]);
-
-/** Greenhouse keeps its European boards apart, so one name there is another company here. */
-const EUROPE = "greenhouse in Europe";
-type Site = BoardKind | typeof EUROPE;
-
-const BOARD_HOSTS: Partial<Record<string, Site>> = {
-  "boards.eu.greenhouse.io": EUROPE,
-  "job-boards.eu.greenhouse.io": EUROPE,
-  "boards.greenhouse.io": "greenhouse",
-  "job-boards.greenhouse.io": "greenhouse",
-  "jobs.lever.co": "lever",
-  "jobs.ashbyhq.com": "ashby",
-};
 
 const GREENHOUSE_PATH = /^\/([^/]+)\/jobs\/([^/]+)$/;
 const POSTING_PATHS: Record<Site, RegExp> = {
@@ -103,9 +91,7 @@ async function replyToPage(native: Native, makePdf: MakePdf, url: string) {
   const addresses = addressesOfPage(url);
   const job = (await formJobs(native.db)).find((known) => isAt(known, addresses));
   if (!job) return { state: "none" };
-  const reply = hasYes(job)
-    ? await approvedReply(native, makePdf, job)
-    : { state: job.state, company: job.company };
+  const reply = hasYes(job) ? await approvedReply(native, makePdf, job) : { state: job.state, company: job.company };
   return job.closed ? { ...reply, closed: true } : reply;
 }
 

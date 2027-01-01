@@ -80,7 +80,7 @@ describe("a board's list", () => {
     expect(performance.now() - from).toBeLessThan(1500);
   });
 
-  test("from Lever keeps its lists and yearly dollar pay", () => {
+  test("from Lever keeps its lists and yearly pay", () => {
     expect(readPostings("lever", JSON.stringify([lever]), NOW)).toEqual([
       {
         sourceId: "abc",
@@ -90,6 +90,7 @@ describe("a board's list", () => {
         remote: true,
         payMin: 100000,
         payMax: 130000,
+        payCurrency: "USD",
         text: "We sail.\nCome along.\n\nYou have\nRopes\nKnots & splices\n\nApply soon.",
       },
     ]);
@@ -106,6 +107,7 @@ describe("a board's list", () => {
         remote: true,
         payMin: 90000,
         payMax: 95001,
+        payCurrency: "USD",
         text: "We sail.",
       },
     ]);
@@ -142,12 +144,33 @@ describe("a board's list", () => {
     );
   });
 
+  test("keeps a year's pay in the currency it is in", () => {
+    const inEuros = { ...lever, salaryRange: { ...lever.salaryRange, currency: "EUR" } };
+    expect(readPostings("lever", JSON.stringify([inEuros]), NOW)[0]).toMatchObject({
+      payMin: 100000,
+      payMax: 130000,
+      payCurrency: "EUR",
+    });
+  });
+
   test.each([
-    ["in another currency", { currency: "EUR" }],
     ["by the hour", { interval: "per-hour-wage" }],
-  ])("gives no pay when it is %s", (_, change) => {
+    ["in no currency anyone knows", { currency: "euros" }],
+  ])("gives no pay from Lever when it is %s", (_, change) => {
     const other = { ...lever, salaryRange: { ...lever.salaryRange, ...change } };
     expect(readPostings("lever", JSON.stringify([other]), NOW)[0]).toMatchObject({ payMin: null, payMax: null });
+  });
+
+  test.each<[string, number, number, string | undefined]>([
+    ["1 HOUR", 20, 25.5, "£20 to £25.50 an hour"],
+    ["1 MONTH", 3000, 3000, "£3k a month"],
+    ["NONE", 3000, 3000, undefined],
+  ])("says Ashby's pay for %s in words", (interval, minValue, maxValue, paySaid) => {
+    const salary = { compensationType: "Salary", interval, currencyCode: "GBP", minValue, maxValue };
+    const job = { ...ashby, compensation: { summaryComponents: [salary] } };
+    expect(readPostings("ashby", JSON.stringify({ jobs: [job] }), NOW)[0]).toEqual(
+      expect.objectContaining({ payMin: null, payMax: null, ...(paySaid && { paySaid }) }),
+    );
   });
 
   test("leaves out an entry with no id, title or https address", () => {
@@ -186,6 +209,7 @@ describe("following a board", () => {
   test.each([
     "https://tidewell.example/careers",
     "https://jobs.lever.co/",
+    "https://job-boards.eu.greenhouse.io/tidewell",
     "https://boards.greenhouse.io/embed/job_board?for=tidewell",
     "https://jobs.ashbyhq.com/Tide%20Well",
     "tidewell",

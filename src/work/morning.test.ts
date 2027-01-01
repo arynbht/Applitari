@@ -209,6 +209,16 @@ describe("what the morning does", () => {
     expect(native.asked).toHaveLength(10);
   });
 
+  test("leaves pay in another currency to me, and holds only the same one against my least pay", async () => {
+    const native = await following();
+    await native.db.batch([update("searches", { min_pay: 100_000, pay_currency: "GBP" }, { id: "first" })]);
+    await addJob(native, "low", { pay_max: 60_000, pay_currency: "GBP" });
+    await addJob(native, "euros", { pay_max: 60_000, pay_currency: "EUR" });
+    native.answers = [asks, asks];
+    await morning(native);
+    expect(await readJobs(native)).toEqual(["euros"]);
+  });
+
   test("reads first what names the most of my skills, and leaves what doesn't add up to me", async () => {
     const native = await following();
     await addFact(native);

@@ -6,6 +6,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest
 import { fakeNative, type FakeNative } from "@test/native";
 import { savedAnswers } from "@/data/answers";
 import { insert, update } from "@/data/db";
+import { everySearch } from "@/data/searches";
+import { usajobsAccess } from "@/data/usajobs";
 import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
@@ -75,6 +77,17 @@ describe("my details", () => {
       phone: "555 0100",
       place: "Bangor, Maine",
     });
+  });
+
+  test("has the country I am in, which the searches use too", async () => {
+    const user = await open();
+    const country = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Country you are in" });
+    expect(country().value).toBe("");
+    await user.selectOptions(country(), "United Kingdom");
+    await press(user, "Save your details");
+    await screen.findByText("Your details are saved.");
+    expect((await everySearch(native.db)).country).toBe("GB");
+    expect(country().value).toBe("GB");
   });
 
   test("warns me that a change takes back my yes", async () => {
@@ -253,6 +266,33 @@ describe("the extension", () => {
     await press(user, "Copy the key");
     expect(await extension().findByText("The key is copied.")).toBeTruthy();
     expect(await navigator.clipboard.readText()).toBe("abc123");
+  });
+});
+
+describe("the key for US government jobs", () => {
+  const usajobs = () => part("US government jobs");
+
+  test("can be asked for, saved without being shown again, and forgotten", async () => {
+    const user = await open();
+    await user.click(await usajobs().findByRole("button", { name: "Open the page" }));
+    expect(native.opened).toEqual(["https://developer.usajobs.gov/apirequest/"]);
+    await user.type(box("Email you asked with", usajobs()), "ines@example.com");
+    await user.type(usajobs().getByLabelText("USAJOBS key"), "a-key-for-usajobs");
+    await user.click(usajobs().getByRole("button", { name: "Save the key" }));
+    expect(await usajobs().findByText(/^Your key is saved\./)).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain("a-key-for-usajobs");
+    expect(await usajobsAccess(native.db)).toEqual({ email: "ines@example.com", key: "a-key-for-usajobs" });
+    await user.click(await usajobs().findByRole("button", { name: "Forget the key" }));
+    expect(await usajobs().findByRole("button", { name: "Save the key" })).toBeTruthy();
+    expect(await usajobsAccess(native.db)).toBeNull();
+  });
+
+  test("isn't saved when it can't be one, and says why", async () => {
+    const user = await open();
+    await user.click(await usajobs().findByRole("button", { name: "Save the key" }));
+    expect((await usajobs().findByRole("alert")).textContent).toBe(
+      "Write the email address you asked for the key with.",
+    );
   });
 });
 

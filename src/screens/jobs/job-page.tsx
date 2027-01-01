@@ -2,9 +2,12 @@ import { useCallback, useId, useState, type CSSProperties } from "react";
 import { markSent, skip, takeBack } from "@/data/applications";
 import { allPlaces } from "@/data/facts";
 import { bringBack, chooseFact, jobById } from "@/data/jobs";
+import { savedSearches } from "@/data/searches";
 import type { ApplicationState, Ask } from "@/data/today";
 import { longDate } from "@/domain/dates";
 import { isList, LISTS } from "@/domain/lists";
+import { notCompared } from "@/domain/pay";
+import type { Search } from "@/domain/posting";
 import { STANDING_LABEL, tally } from "@/domain/standing";
 import { capital, count, payOf } from "@/domain/words";
 import type { Native } from "@/native/native";
@@ -34,10 +37,14 @@ const STATE: Record<ApplicationState, string> = {
 };
 
 export function JobPage({ id }: { id: string }) {
-  const load = useCallback(({ db }: Native) => jobById(db, id), [id]);
-  const { data: job, problem } = useLoad(load);
+  const load = useCallback(
+    async ({ db }: Native) => ({ job: await jobById(db, id), searches: await savedSearches(db) }),
+    [id],
+  );
+  const { data, problem } = useLoad(load);
 
-  if (job === undefined) return <PageTop here="jobs" title={problem ? "The job didn’t load." : ""} more={problem} />;
+  if (!data) return <PageTop here="jobs" title={problem ? "The job didn’t load." : ""} more={problem} />;
+  const { job, searches } = data;
   if (!job) {
     return (
       <>
@@ -50,7 +57,7 @@ export function JobPage({ id }: { id: string }) {
   }
   return (
     <>
-      <OneJob job={job} />
+      <OneJob job={job} searches={searches} />
       <Problem>{problem}</Problem>
     </>
   );
@@ -64,7 +71,7 @@ function BackToJobs() {
   );
 }
 
-function OneJob({ job }: { job: Job }) {
+function OneJob({ job, searches }: { job: Job; searches: Search[] }) {
   const { native } = useApp();
   const [chosen, setChosen] = useState<string | null>(null);
   const [changing, setChanging] = useState<Ask | null>(null);
@@ -85,7 +92,7 @@ function OneJob({ job }: { job: Job }) {
         here="jobs"
         above={<BackToJobs />}
         title={`${job.title} at ${job.company}.`}
-        more={summary(job, native.now())}
+        more={summary(job, searches, native.now())}
       >
         <Actions job={job} />
         <WhyDoubted job={job} />
@@ -141,8 +148,12 @@ function datesOf({ firstPostedAt, updatedAt, closesAt }: Job, now: Date): string
   return [...dated("First posted", firstPostedAt), ...dated("Updated", updatedAt), ...dated("Open until", closesAt)];
 }
 
-function summary(job: Job, now: Date): string {
-  const facts = [...[job.place, payOf(job)].filter(Boolean).map((part) => `${part}.`), ...datesOf(job, now)];
+function summary(job: Job, searches: Search[], now: Date): string {
+  const facts = [
+    ...[job.place, payOf(job)].filter(Boolean).map((part) => `${part}.`),
+    notCompared(job, searches) ?? "",
+    ...datesOf(job, now),
+  ].filter(Boolean);
   const { proven, word, gap } = tally(job.asks.map((a) => a.standing));
   const standings = job.asks.length
     ? [`${capital(count(proven))} proven, ${count(word)} on your word, ${count(gap)} not yet.`]

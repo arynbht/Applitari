@@ -1,4 +1,5 @@
 import type { Db } from "@/data/db";
+import type { UsajobsAccess } from "@/data/usajobs";
 import type { ListKind } from "@/domain/lists";
 
 export type BoardKind = "greenhouse" | "lever" | "ashby";
@@ -6,7 +7,16 @@ export type BoardKind = "greenhouse" | "lever" | "ashby";
 /** What a public list can be asked: jobs for some words, or whether one job is still open. */
 export type ListQuestion =
   /** `country` is a two-letter code, or empty for any. */
-  { kind: "search"; words: string; country: string } | { kind: "job"; company: string; job: string };
+  | {
+      kind: "search";
+      words: string;
+      country: string;
+      /** Remote jobs alone, or only the others. Without it, the list decides. */
+      remote?: boolean;
+      /** For a list that answers only to a key. */
+      access?: UsajobsAccess;
+    }
+  | { kind: "job"; company: string; job: string };
 
 export interface Question {
   model: "haiku" | "sonnet";

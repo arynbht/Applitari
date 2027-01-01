@@ -20,6 +20,7 @@ const larkfield: Job = {
   url: "",
   payMin: null,
   payMax: null,
+  payCurrency: "USD",
   paySaid: "",
   publicList: null,
   state: null,

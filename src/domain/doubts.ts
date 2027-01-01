@@ -37,14 +37,14 @@ const IS_THE_WORK =
 const THEY_PAY =
   /\b(?:we|company|employer)(?:[’']ll| will| also| fully)? (?:pay|cover|fund|provide)|\breimburs|\bstipend|\ballowance|\bbudget\b|\b(?:paid|covered) by (?:us|the company)|\b(?:at|on) our (?:cost|expense)/i;
 
-const AMOUNT = /[$£€]\s?\d[\d,]*(?:\.\d\d)?(?![\d,]*\s?(?:k|m|million)\b)/i;
+const AMOUNT = /[$£€₹]\s?\d[\d,]*(?:\.\d\d)?(?![\d,]*\s?(?:k|m|million)\b)/i;
 const COST =
-  "background check|credit check|drug test|application|registration|training|onboarding|processing|equipment|starter kit|laptop|certification|certificate|uniform|work permit|visa|paperwork|screening";
+  "background check|dbs check|police check|credit check|drug test|application|registration|training|onboarding|processing|equipment|starter kit|laptop|certification|certificate|uniform|work permit|visa|paperwork|screening";
 const YOU_MUST =
   "\\b(?:you|applicants?|candidates?|new hires?)(?:[’']ll)?(?: (?:will|must|should|need to|have to|are required to|are asked to|are expected to|be required to|be asked to|need|then|first|also|only|just))+ ";
 const PLEASE = "^(?:please |then |kindly |first,? |to [\\w ]{3,60}, (?:please |you )?)?";
 const PAYING = new RegExp(
-  `(?:${YOU_MUST}|${PLEASE}|\\byou )(?:pay .{0,30}\\b(?:${COST})\\b|(?:pay|send|wire|transfer|deposit) .{0,20}[$£€]\\s?\\d.{0,20}\\b(?:fee|deposit|for|to|before|via|by|using)\\b)`,
+  `(?:${YOU_MUST}|${PLEASE}|\\byou )(?:pay .{0,30}\\b(?:${COST})\\b|(?:pay|send|wire|transfer|deposit) .{0,20}[$£€₹]\\s?\\d.{0,20}\\b(?:fee|deposit|for|to|before|via|by|using)\\b)`,
   "i",
 );
 const BUYING = new RegExp(
@@ -52,12 +52,12 @@ const BUYING = new RegExp(
   "i",
 );
 const FEE = new RegExp(
-  `\\b(?:${COST}) (?:fee|deposit|charge)\\b.{0,60}\\b(?:required|due|payable|applies|must be paid|upfront|up front|before (?:you|your|the))|\\b(?:${COST}) (?:fee|deposit|charge)(?: is|:| of)? [$£€]\\s?\\d|\\brefundable (?:fee|deposit)\\b`,
+  `\\b(?:${COST}) (?:fee|deposit|charge)\\b.{0,60}\\b(?:required|due|payable|applies|must be paid|upfront|up front|before (?:you|your|the))|\\b(?:${COST}) (?:fee|deposit|charge)(?: is|:| of)? [$£€₹]\\s?\\d|\\brefundable (?:fee|deposit)\\b`,
   "i",
 );
 /** "Pay $45 an hour" is a wage. */
 const WAGE =
-  /\b(?:hour|hourly|hr|year|yearly|annual\w*|month|week|salary|range|bonus)\b|[$£€][\d,.]+\s?(?:to|-|–)\s?[$£€]/i;
+  /\b(?:hour|hourly|hr|year|yearly|annual\w*|month|week|salary|range|bonus)\b|[$£€₹][\d,.]+\s?(?:to|-|–)\s?[$£€₹]/i;
 
 const asksToPay = (sentence: string) =>
   (PAYING.test(sentence) || BUYING.test(sentence) || (FEE.test(sentence) && !IS_THE_WORK.test(sentence))) &&
@@ -75,9 +75,10 @@ const MOVES_TO_CHAT = new RegExp(
   "i",
 );
 
-const BANK = "bank(?:ing)? (?:account|details|information|login)|routing number|account number|(?:credit|debit) card";
+const BANK =
+  "bank(?:ing)? (?:account|details|information|login)|routing number|account number|(?:credit|debit) card|sort code|\\biban\\b|\\bifsc\\b";
 const ID =
-  "social security|ssn\\b|passport (?:number|copy|photo|scan)|driver[’']?s licen[cs]e|licen[cs]e number|national insurance number|(?:national |photo )?id (?:number|card)|passport\\b";
+  "social security|ssn\\b|passport (?:number|copy|photo|scan)|driver[’']?s licen[cs]e|licen[cs]e number|national insurance number|(?:national |photo )?id (?:number|card)|passport\\b|aadhaa?r|\\bpan (?:card|number)|tax file number|\\bpps (?:number|no)|social insurance number";
 const HANDS_OVER = "(?:send|provide|submit|share|give|include|enter|confirm|email|text|reply with|attach)";
 const DETAILS = new RegExp(`\\b${HANDS_OVER}\\b.{0,50}\\byour\\b.{0,60}(?:${BANK}|${ID})`, "i");
 const RIGHT_AWAY = new RegExp(`^(?:please |then |kindly |first,? )?${HANDS_OVER}\\b`, "i");
@@ -131,6 +132,8 @@ export function doubtsOf(job: Doubted, now: Date): Doubt[] {
 
 const PURPOSES: [RegExp, string][] = [
   [/background check/i, "a background check"],
+  [/dbs check/i, "a DBS check"],
+  [/police check/i, "a police check"],
   [/credit check/i, "a credit check"],
   [/drug test/i, "a drug test"],
   [/starter kit/i, "a starter kit"],

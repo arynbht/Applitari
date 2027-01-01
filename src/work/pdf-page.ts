@@ -1,10 +1,10 @@
-/** US Letter pages of black text in one column: fonts, wrapping, page breaks and links. */
+/** Pages of black text in one column: fonts, wrapping, page breaks and links. */
 
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFString, type PDFFont, type PDFPage } from "pdf-lib";
+import type { Paper } from "@/domain/country";
 
-const WIDTH = 612;
-const HEIGHT = 792;
+const SIZES: Record<Paper, [width: number, height: number]> = { letter: [612, 792], a4: [595.28, 841.89] };
 const MARGIN = 0.7 * 72;
 const LINE_HEIGHT = 1.35;
 const BULLET_INDENT = 10;
@@ -69,7 +69,7 @@ function checkLetters(text: string, font: PDFFont) {
   if (missing) throw new Error(`The résumé font can’t write “${missing}”. Take it out and try again.`);
 }
 
-function setParagraph(paragraph: Paragraph, font: PDFFont): SetParagraph {
+function setParagraph(paragraph: Paragraph, font: PDFFont, width: number): SetParagraph {
   const words = paragraph.words.flatMap((word) =>
     plainLetters(word.text)
       .split(/\s+/)
@@ -78,7 +78,7 @@ function setParagraph(paragraph: Paragraph, font: PDFFont): SetParagraph {
   );
   checkLetters(words.map((w) => w.text).join(""), font);
   const indent = paragraph.bullet ? BULLET_INDENT : 0;
-  const fits = (text: string) => font.widthOfTextAtSize(text, paragraph.size) <= WIDTH - 2 * MARGIN - indent;
+  const fits = (text: string) => font.widthOfTextAtSize(text, paragraph.size) <= width - 2 * MARGIN - indent;
   return { ...paragraph, font, indent, rows: wrap(words, fits) };
 }
 
@@ -108,14 +108,15 @@ function drawRow(page: PDFPage, row: Word[], { font, size, indent }: SetParagrap
 }
 
 /** Draws the groups down as many pages as they need. A group starts a new page before it is split. */
-function draw(pdf: PDFDocument, groups: SetParagraph[][]) {
-  let page = pdf.addPage([WIDTH, HEIGHT]);
-  let top = HEIGHT - MARGIN;
-  const atTop = () => top === HEIGHT - MARGIN;
+function draw(pdf: PDFDocument, groups: SetParagraph[][], paper: Paper) {
+  const highest = SIZES[paper][1] - MARGIN;
+  let page = pdf.addPage(SIZES[paper]);
+  let top = highest;
+  const atTop = () => top === highest;
   const turnUnlessFits = (height: number) => {
     if (atTop() || top - height >= MARGIN) return;
-    page = pdf.addPage([WIDTH, HEIGHT]);
-    top = HEIGHT - MARGIN;
+    page = pdf.addPage(SIZES[paper]);
+    top = highest;
   };
 
   for (const group of groups) {
@@ -140,6 +141,7 @@ export async function writePages(
   title: string,
   groups: Paragraph[][],
   fonts: { regular: Uint8Array; bold: Uint8Array },
+  paper: Paper = "letter",
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(fontkit);
@@ -150,7 +152,8 @@ export async function writePages(
   const bold = await embed(fonts.bold);
   draw(
     pdf,
-    groups.map((group) => group.map((p) => setParagraph(p, p.bold ? bold : regular))),
+    groups.map((group) => group.map((p) => setParagraph(p, p.bold ? bold : regular, SIZES[paper][0]))),
+    paper,
   );
   return pdf.save();
 }
