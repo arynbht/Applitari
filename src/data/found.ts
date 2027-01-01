@@ -5,7 +5,7 @@ import type { ListedPosting, Posting, Search } from "@/domain/posting";
 import { fitsAny, isAvoided } from "@/domain/rules";
 import { sameJobKey, samePlace } from "@/domain/same-job";
 import type { Native } from "@/native/native";
-import type { Board } from "./boards";
+import { isFollowed, type Board } from "./boards";
 import { insert, newId, update, type Db, type Statement } from "./db";
 import { doubtRows } from "./doubts";
 import { asked } from "./list-questions";
@@ -203,16 +203,24 @@ function sortBoard(board: Board, postings: Posting[], saved: SavedJob[], searche
   return sorted;
 }
 
+/** A company no longer followed only has news of the jobs already here. */
+async function wanted(db: Db, board: Board, listed: Posting[], saved: SavedJob[]): Promise<Posting[]> {
+  if (await isFollowed(db, board.id)) return once(listed);
+  const here = new Set(saved.filter((job) => job.boardId === board.id).map((job) => job.sourceId));
+  return once(listed).filter((posting) => here.has(posting.sourceId));
+}
+
 /**
- * Brings a followed company's jobs up to date with what its page lists now: keeps the new ones that
- * fit a search, closes those that left and reopens those that came back. A job that was applied to
- * is never touched. For a company never to show, everything closes and nothing is kept.
+ * Brings a company's jobs up to date with what its page lists now: keeps the new ones that fit a
+ * search while it is followed, closes those that left and reopens those that came back. A job that
+ * was applied to is never touched. For a company never to show, everything closes and nothing is
+ * kept.
  */
 export async function saveFound(native: Native, board: Board, listed: Posting[]): Promise<Found> {
   const { db, now } = native;
   const at = now();
-  const postings = once(listed);
   const saved = await savedJobs(db);
+  const postings = await wanted(db, board, listed, saved);
   const { neverShow } = await everySearch(db);
   const never = isAvoided(board.company, neverShow);
   const stillThere = new Set(never ? [] : postings.map((p) => p.sourceId));

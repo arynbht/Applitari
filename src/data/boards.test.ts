@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import type { Posting } from "@/domain/posting";
+import { formJobs } from "./applications";
 import { addBoard, followedBoards, stopFollowing, type Board } from "./boards";
 import { insert, update } from "./db";
 import { saveFound } from "./found";
@@ -101,10 +102,37 @@ describe("following", () => {
     expect(await followedBoards(app.db)).toEqual([{ ...board, checkedAt: "then", problem: "No answer." }]);
   });
 
-  test("stopping keeps the jobs", async () => {
+  const kept = () => app.db.all("select id, unfollowed_at as unfollowedAt from boards");
+  const boardsOfJobs = () => app.db.all("select board_id as boardId from jobs");
+
+  test("stopping keeps the jobs, and the company they came from", async () => {
     await save("a");
     await stopFollowing(app, board.id);
     expect(await followedBoards(app.db)).toEqual([]);
     expect(await open()).toEqual(["a"]);
+    expect(await boardsOfJobs()).toEqual([{ boardId: board.id }]);
+    expect(await kept()).toEqual([{ id: board.id, unfollowedAt: "2026-12-09T15:00:00.000Z" }]);
+  });
+
+  test("stopping forgets a company with no jobs here", async () => {
+    await stopFollowing(app, board.id);
+    expect(await kept()).toEqual([]);
+  });
+
+  test("following a company again brings it back with its jobs", async () => {
+    await save("a");
+    await stopFollowing(app, board.id);
+    expect(await addBoard(app, { kind: "lever", token: "tidewell", company: "Tidewell" })).toEqual(board);
+    expect(await followedBoards(app.db)).toEqual([expect.objectContaining({ id: board.id })]);
+    expect(await kept()).toEqual([{ id: board.id, unfollowedAt: null }]);
+    expect(await boardsOfJobs()).toEqual([{ boardId: board.id }]);
+  });
+
+  test("a job's form is still found by its board once I stop following the company", async () => {
+    await save("a");
+    await stopFollowing(app, board.id);
+    expect(await formJobs(app.db)).toEqual([
+      expect.objectContaining({ sourceId: "a", boardKind: "lever", boardToken: "tidewell" }),
+    ]);
   });
 });
