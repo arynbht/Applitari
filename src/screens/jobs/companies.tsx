@@ -1,5 +1,5 @@
-import { useState, type SyntheticEvent } from "react";
-import { followedBoards, stopFollowing, type FollowedBoard } from "@/data/boards";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { addBoard, followedBoards, stopFollowing, type FollowedBoard } from "@/data/boards";
 import { shortMoment } from "@/domain/dates";
 import { capital, count } from "@/domain/words";
 import type { Native } from "@/native/native";
@@ -16,22 +16,38 @@ const load = ({ db }: Native) => followedBoards(db);
 
 const FIRST_SHOWN = 4;
 
+const isSame = (a: FollowedBoard, b: FollowedBoard) => a.kind === b.kind && a.token === b.token;
+const byCompany = (a: FollowedBoard, b: FollowedBoard) => (a.company < b.company ? -1 : a.company > b.company ? 1 : 0);
+
 export function Companies() {
   const { data: boards, problem } = useLoad(load);
   const [all, setAll] = useState(false);
+  // Each keeps its place in the list, so the next one doesn't move under a second click.
+  const [stopped, setStopped] = useState<FollowedBoard[]>([]);
+  const rows =
+    boards && [...boards, ...stopped.filter((gone) => !boards.some((board) => isSame(board, gone)))].sort(byCompany);
   return (
     <section className={styles.part} aria-labelledby="companies">
       <h2 id="companies">Companies you follow</h2>
       <Follow />
-      {boards?.length === 0 ? (
+      {rows?.length === 0 ? (
         <p>Paste the link of a careers page on Greenhouse, Lever, Ashby or SmartRecruiters. Many companies use one.</p>
       ) : null}
       <ul>
-        {(all ? boards : boards?.slice(0, FIRST_SHOWN))?.map((board) => (
-          <Company key={board.id} board={board} />
+        {(all ? rows : rows?.slice(0, FIRST_SHOWN))?.map((board) => (
+          <li key={`${board.kind} ${board.token}`} className={styles.company}>
+            {boards?.includes(board) ? (
+              <Company
+                board={board}
+                onStopped={() => setStopped((before) => [...before.filter((gone) => !isSame(board, gone)), board])}
+              />
+            ) : (
+              <Stopped board={board} />
+            )}
+          </li>
         ))}
       </ul>
-      {boards && !all && boards.length > FIRST_SHOWN ? (
+      {boards && rows && !all && rows.length > FIRST_SHOWN ? (
         <Button look="text" className={styles.more} onClick={() => setAll(true)}>
           Show all {boards.length} companies
         </Button>
@@ -73,7 +89,31 @@ function found({ added, closed, waiting }: Checked): string {
     .join(" ");
 }
 
-function Company({ board }: { board: FollowedBoard }) {
+/** One that was just stopped. Its line takes the focus, which was on a button that is gone. */
+function Stopped({ board: { kind, token, company } }: { board: FollowedBoard }) {
+  const { run, busy, problem } = useAct();
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => line.current?.focus({ preventScroll: true }), []);
+  return (
+    <>
+      <p role="status" ref={line} tabIndex={-1}>
+        You stopped following {company}.
+      </p>
+      <Button
+        look="text"
+        className={styles.again}
+        aria-label={`Follow it again: ${company}`}
+        onClick={() => void run((n) => addBoard(n, { kind, token, company }))}
+        disabled={busy}
+      >
+        Follow it again
+      </Button>
+      <Problem>{problem}</Problem>
+    </>
+  );
+}
+
+function Company({ board, onStopped }: { board: FollowedBoard; onStopped: () => void }) {
   const { run, busy, problem } = useAct();
   const [note, setNote] = useState<string | null>(null);
 
@@ -84,8 +124,13 @@ function Company({ board }: { board: FollowedBoard }) {
     setNote(said);
   }
 
+  async function stop(n: Native) {
+    await stopFollowing(n, board.id);
+    onStopped();
+  }
+
   return (
-    <li className={styles.company}>
+    <>
       <b>{board.company}</b>
       <span className={styles.sub}>
         {board.checkedAt ? `Last checked ${shortMoment(board.checkedAt)}.` : "Not checked yet."}
@@ -98,7 +143,7 @@ function Company({ board }: { board: FollowedBoard }) {
         <Button
           look="text"
           aria-label={`Stop following ${board.company}`}
-          onClick={() => void run((n) => stopFollowing(n, board.id))}
+          onClick={() => void run(stop)}
           disabled={busy}
         >
           Stop following
@@ -108,6 +153,6 @@ function Company({ board }: { board: FollowedBoard }) {
         {note}
       </p>
       <Problem>{problem ?? board.problem}</Problem>
-    </li>
+    </>
   );
 }

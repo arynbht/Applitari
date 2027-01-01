@@ -127,7 +127,8 @@
   margin-left: auto;
 }
 
-.choices button {
+.choices button,
+.again {
   min-height: 44px;
 }
 
