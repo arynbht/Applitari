@@ -132,6 +132,8 @@ describe("new wording for a line", () => {
       ["CSS", "CS"],
     ] as const)
       expect(addsClaims(`Wrote ${short}`, fact, [], [skill]), skill).toBe(false);
+    expect(addsClaims("Sent the team's mail", "Sent mail for the team", [], ["SES"]), "reworded").toBe(false);
+    expect(addsClaims("Sent mail with SES", "Sent the team's mail", [], ["SES"]), "claimed").toBe(true);
   });
 
   test("reads a plus before a space as joining two skills, and C++ still as one", () => {
