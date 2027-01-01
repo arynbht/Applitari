@@ -160,11 +160,11 @@ describe("saved answers", () => {
     expect(await answerTo(unsure)).toBe("Zwei Wochen.");
   });
 
-  test("say when a change reaches an application, and that forgetting doesn’t", async () => {
+  test("say when a change or a forgotten answer reaches an application", async () => {
     await open();
     expect(
       part("Saved answers").getByText(
-        "For every form. A new or changed answer goes into applications that wait for a yes, and forgetting one doesn’t touch any.",
+        "For every form. A new or changed answer goes into applications that wait for a yes. Forgetting one takes it out of every application that hasn’t gone out, and takes back your yes there.",
       ),
     ).toBeTruthy();
   });

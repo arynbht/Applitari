@@ -37,6 +37,8 @@ type OpenedJob = Job &
     read: number;
     skipped: number;
     closed: number;
+    /** Why one of the person's rules skipped it, in their words. */
+    skippedWhy: string;
     updatedAt: string | null;
     closesAt: string | null;
   };
@@ -44,7 +46,7 @@ type OpenedJob = Job &
 export async function jobById(db: Db, id: string): Promise<OpenedJob | null> {
   const [job] = await db.all<Omit<OpenedJob, "asks" | "returns" | "doubts">>(
     `select ${COLUMNS_WITH_ORIGIN}, j.posting, j.read_at is not null as read, j.skipped_at is not null as skipped,
-      j.closed_at is not null as closed, j.updated_at as updatedAt, j.closes_at as closesAt
+      j.skipped_why as skippedWhy, j.closed_at is not null as closed, j.updated_at as updatedAt, j.closes_at as closesAt
     from ${JOBS_AND_APPLICATIONS} where j.id = ?`,
     [id],
   );
@@ -141,7 +143,7 @@ export async function addPasted(native: Native, pasted: Pasted): Promise<string>
 
 /** Undoes a skip, so the job is offered again. */
 export function bringBack({ db }: Native, jobId: string): Promise<void> {
-  return db.batch([update("jobs", { skipped_at: null }, { id: jobId })]);
+  return db.batch([update("jobs", { skipped_at: null, skipped_by: null, skipped_why: "" }, { id: jobId })]);
 }
 
 function keepNone(askId: string): Statement {

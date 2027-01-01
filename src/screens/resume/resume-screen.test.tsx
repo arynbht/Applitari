@@ -202,11 +202,17 @@ describe("wording it for the job", () => {
   test("starts again from my facts", async () => {
     const user = show();
     await line(/timetable/);
-    await native.db.batch([{ sql: "delete from resume_lines where id = 'tidewell-resume-timetable'" }]);
+    await native.db.batch([
+      { sql: "delete from resume_lines where id = 'tidewell-resume-timetable'" },
+      { sql: "delete from application_answers where job_id = 'tidewell'" },
+    ]);
     await user.click(button("Start again from my facts"));
     expect(await line(/timetable/)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await lines()).toHaveLength(10);
+    // The saved answers come along, as they do the first time.
+    const answers = await native.db.all("select 1 from application_answers where job_id = 'tidewell'");
+    expect(answers.length).toBeGreaterThan(0);
   });
 
   const writeMyOwn = () =>

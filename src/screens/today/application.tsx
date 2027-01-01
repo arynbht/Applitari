@@ -30,7 +30,7 @@ function useToSend(jobId: string) {
   const load = useCallback(
     async (n: Native) => {
       const [answers, resume] = await Promise.all([answersFor(n, jobId), resumeFor(n.db, jobId)]);
-      return { answers, noLines: resume?.places.length === 0 };
+      return { answers, noLines: !resume || resume.places.length === 0 };
     },
     [jobId],
   );

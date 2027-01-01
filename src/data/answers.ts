@@ -64,8 +64,25 @@ export function savedAnswers(db: Db): Promise<SavedAnswer[]> {
   return db.all<SavedAnswer>("select key, question, answer from saved_answers order by rowid");
 }
 
+/**
+ * Forgets a saved answer. It also leaves every application that hasn't gone out, which takes back a
+ * yes that covered it. A draft, or an answer changed for one job, stays there.
+ */
 export function forgetAnswer(db: Db, key: string): Promise<void> {
-  return db.batch([{ sql: "delete from saved_answers where key = ?", params: [key] }]);
+  const copies = "key = ? and drafted = 0 and fact_ids = '[]'";
+  return db.batch([
+    { sql: "delete from saved_answers where key = ?", params: [key] },
+    {
+      sql: `update applications set state = 'ready', approved_at = null
+        where state in ('approved', 'filled') and job_id in (select job_id from application_answers where ${copies})`,
+      params: [key],
+    },
+    {
+      sql: `delete from application_answers
+        where ${copies} and job_id in (select job_id from applications where state = 'ready')`,
+      params: [key],
+    },
+  ]);
 }
 
 /**

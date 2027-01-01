@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { takeBack } from "@/data/applications";
 import { prepareApplication } from "@/data/prepare";
-import { leftOutOf, makeResume, resumeFor, resumeJob } from "@/data/resumes";
+import { leftOutOf, resumeFor, resumeJob } from "@/data/resumes";
 import {
   RESUME_SECTIONS,
   resumeFileName,
@@ -158,7 +158,7 @@ function Written({ jobId, job, resume, leftOut }: WrittenProps) {
   function startAgain() {
     setAsking(null);
     setNote(null);
-    void run((n) => makeResume(n, jobId));
+    void run((n) => prepareApplication(n, jobId));
   }
 
   const reworded = lines.some((l) => l.text !== l.fact);

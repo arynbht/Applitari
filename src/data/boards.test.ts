@@ -99,7 +99,7 @@ describe("following", () => {
   test("lists what I follow, with when it was checked and what went wrong", async () => {
     expect(await followedBoards(app.db)).toEqual([expect.objectContaining({ checkedAt: null, problem: null })]);
     await app.db.batch([update("boards", { checked_at: "then", problem: "No answer." }, { id: board.id })]);
-    expect(await followedBoards(app.db)).toEqual([{ ...board, checkedAt: "then", problem: "No answer." }]);
+    expect(await followedBoards(app.db)).toEqual([{ ...board, checkedAt: "then", problem: "No answer.", unread: 0 }]);
   });
 
   const kept = () => app.db.all("select id, unfollowed_at as unfollowedAt from boards");

@@ -237,6 +237,17 @@ describe("companies I follow", () => {
     expect(part.getAllByText("The job board didn’t answer.")).toHaveLength(1);
   });
 
+  test("reads every new job of one, and says how far it is", async () => {
+    const board = await follow();
+    await unread({ board_id: board.id, source_id: "1" });
+    await unread({ id: "newer", board_id: board.id, source_id: "2" });
+    native.askClaude = async () => ({ asks: [] });
+    const user = show();
+    const part = await companies();
+    await user.click(await part.findByRole("button", { name: "Read all two: Quillon" }));
+    expect(await part.findByText("0 of 2 read. 2 couldn’t be read.")).toBeTruthy();
+  });
+
   test("stops following one and keeps its jobs", async () => {
     const board = await follow();
     await unread({ board_id: board.id, source_id: "1" });

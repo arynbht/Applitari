@@ -282,3 +282,17 @@ describe("a job I said yes to", () => {
     expect(button("I sent it")).toBeNull();
   });
 });
+
+test("says the morning gave up on a posting, and lets me try again", async () => {
+  await native.db.batch([
+    insert("jobs", { id: "new", company: "Quillon", title: "Rigger", posting: "Ropes and knots.", found_at: "now" }),
+    insert("settings", { key: "failed_reads", value: '{"new":["2026-12-07","2026-12-08"]}' }),
+  ]);
+  native.answers = [
+    { asks: ["Ropes", "knots"].map((word) => ({ text: word, quote: word, skill: "", must: true, factId: null })) },
+  ];
+  const user = show("new");
+  expect(await screen.findByText(/couldn’t read this posting on two mornings/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await rows()).toHaveLength(2);
+});

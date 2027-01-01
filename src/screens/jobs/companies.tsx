@@ -9,6 +9,7 @@ import { formText } from "@/ui/form";
 import { Problem } from "@/ui/notice";
 import { checkBoard, followBoard } from "@/work/boards";
 import styles from "./jobs.module.css";
+import { ReadAll } from "./read-all";
 
 const load = ({ db }: Native) => followedBoards(db);
 
@@ -86,6 +87,7 @@ function Company({ board }: { board: FollowedBoard }) {
         {board.checkedAt ? `Last checked ${WHEN.format(new Date(board.checkedAt))}.` : "Not checked yet."}
       </span>
       <span className={styles.choices}>
+        <ReadAll board={board} onSaid={setNote} />
         <Button look="text" aria-label={`Check now: ${board.company}`} onClick={() => void check()} disabled={busy}>
           Check now
         </Button>
