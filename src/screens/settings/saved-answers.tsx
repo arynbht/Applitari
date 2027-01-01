@@ -7,6 +7,7 @@ import { Dialog } from "@/ui/dialog";
 import { TextArea, TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
 import { Empty, Problem } from "@/ui/notice";
+import { SureQuestion } from "@/ui/sure-question";
 import styles from "./settings.module.css";
 
 const load = ({ db }: Native) => savedAnswers(db);
@@ -23,7 +24,8 @@ export function SavedAnswers() {
     <section className={styles.part} aria-labelledby={id}>
       <h2 id={id}>Saved answers</h2>
       <p className={styles.sub}>
-        For every form. Changing or forgetting one here doesn’t touch an application that already has it.
+        For every form. A new or changed answer goes into applications that wait for a yes, and forgetting one doesn’t
+        touch any.
       </p>
       {answers?.length === 0 ? <Empty>Nothing saved yet. Add an answer that forms keep asking for.</Empty> : null}
       <ul>
@@ -70,11 +72,13 @@ function Row({ saved }: { saved: Saved }) {
 /** Adds an answer, or changes the words of a saved one. Its question stays as it is. */
 function AnswerForm({ saved, onClose }: { saved?: Saved; onClose: () => void }) {
   const { run, busy, problem } = useAct();
+  const [typed, setTyped] = useState("");
 
   async function save(event: SyntheticEvent<HTMLFormElement>) {
     const said = formText(event);
     const question = saved?.question ?? said("question");
-    if (await run((native) => saveAnswer(native, question, said("answer")))) onClose();
+    const sure = said("sure") === "on";
+    if (await run((native) => saveAnswer(native, question, said("answer"), { sure }))) onClose();
   }
 
   return (
@@ -83,11 +87,15 @@ function AnswerForm({ saved, onClose }: { saved?: Saved; onClose: () => void }) 
         {saved ? (
           <p className={styles.name}>{saved.question}</p>
         ) : (
-          <TextField
-            label="Question"
-            name="question"
-            hint="If you already answered this one, the new answer replaces it."
-          />
+          <>
+            <TextField
+              label="Question"
+              name="question"
+              hint="If you already answered this one, the new answer replaces it."
+              onChange={(e) => setTyped(e.target.value)}
+            />
+            <SureQuestion question={typed} />
+          </>
         )}
         <TextArea label="Your answer" name="answer" defaultValue={saved?.answer} />
         <Problem>{problem}</Problem>

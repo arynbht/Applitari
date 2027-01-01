@@ -3,8 +3,49 @@
 export const PRIVATE_QUESTION =
   "Applitari never saves or drafts answers to questions like this, so answer it on the form yourself.";
 
+export const UNSURE_QUESTION =
+  "Applitari can’t tell whether this asks something private, so say that it asks nothing private or answer it on the form.";
+
+/** English words that forms use. None is also a common word in the languages of `SHARED_WORDS`. */
+const ENGLISH_WORDS = new Set(
+  `about accept additional address agnostic agree and any anyone anything applied apply are around
+attached authorized available based be before being biggest both bring build building built by
+cannot choose citizen city commute company could country current currently customers day days degree
+deployed descent desired device did does drivers driving each earliest education eight eligible
+email employed employee employment enjoy enterprise examples expectations expected experience
+explain favorite first five from give have hear heard here highest hourly hours how if interest
+interested interests its join know known language languages latest learn least legally length
+license like looking love make manage managed many may mean medical month months more most much must
+my need new next now number offer one only other our out own people period phone please preferred
+previous previously probation profile pronunciation proud provide query reason referral referred
+references relocate relocation request require required requirements right salary say seeking select
+served shift should slow solved some something speak street strength strengths string supplier
+suppliers systems tell than thank that the their them there these they thing things think this those
+three title today travel two united university url us used using way weakness weeks were what whats
+when where whether which who whom whose why willing with within without work worked working would
+write year years yes yet you your youre yourself youve zip`.split(/\s+/),
+);
+
+/**
+ * English words, and names used everywhere, that are also common in Spanish, French, German,
+ * Portuguese, Italian or Dutch. They count as English only beside one of `ENGLISH_WORDS`.
+ */
+const SHARED_WORDS = new Set(
+  `a all alter am an analytics as at background been benchmarks best bi business call can check cloud
+code come cover customer cv data date dates describe description diagnose do dont driver e employer
+en familiar fix for four full genre github gradient graduation had hard has he i in information
+interview is job last letter level licence link linkedin links location long mail man manager me
+minimum mobile model name native no notice of office on open or over page past per personal place
+plan portfolio position postal problem product production range rate record relevant resume résumé
+role school see sex sexe show skills so source sponsorship start state team time to tools trace type
+upload use valid vet want was we website week weekend weekends will zone`.split(/\s+/),
+);
+
 /** Matches any of these as whole words. Each may be a pattern. */
 const words = (...any: string[]) => new RegExp(String.raw`\b(?:${any.join("|")})\b`);
+
+/** Labels made only of `SHARED_WORDS` that are English as a whole. */
+const ENGLISH_PHRASES = words("cover letter", "full name", "last name", "start date");
 
 /** 13 to 99, in digits or in words. A smaller number is more often years of experience. */
 const AN_AGE =
@@ -193,6 +234,27 @@ export function isPrivate(text: string): boolean {
     const key = questionKey(asked);
     return PRIVATE.some((pattern) => pattern.test(key));
   });
+}
+
+/**
+ * True for a question that isn't private but can't be told to be English, so `isPrivate` may have
+ * missed what it asks: the person says whether it does.
+ */
+export function isUnsure(text: string): boolean {
+  if (isPrivate(text)) return false;
+  if (/(?!\p{Script=Latin})\p{L}/u.test(text.normalize("NFKC"))) return true;
+  const asked = wordsOf(text);
+  const english = asked.some((word) => ENGLISH_WORDS.has(word)) || ENGLISH_PHRASES.test(asked.join(" "));
+  const known = asked.filter((word) => ENGLISH_WORDS.has(word) || SHARED_WORDS.has(word)).length;
+  return !english || known * 2 < asked.length;
+}
+
+/** A question's words, numbers and signs aside. A form field's name has its words run together. */
+function wordsOf(text: string): string[] {
+  const spaced = /\s/.test(text.trim()) ? text : splitFieldName(text);
+  return questionKey(spaced.replace(/[+#]/g, " "))
+    .split(" ")
+    .filter((word) => /\p{L}/u.test(word));
 }
 
 function withoutAccents(text: string): string {

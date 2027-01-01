@@ -2,7 +2,7 @@ import { z } from "zod";
 import { answeredByYou, draftingFor, factsToDraftFrom, knownSkills, saveDraft } from "@/data/answers";
 import { addsClaims } from "@/domain/compose";
 import { numbersIn } from "@/domain/numbers";
-import { isPrivate, PRIVATE_QUESTION, questionKey } from "@/domain/questions";
+import { isPrivate, isUnsure, PRIVATE_QUESTION, questionKey, UNSURE_QUESTION } from "@/domain/questions";
 import type { Native } from "@/native/native";
 import { ask, fromAStranger } from "./ask";
 
@@ -20,8 +20,13 @@ type Draft = z.infer<typeof answer>;
 type Facts = Awaited<ReturnType<typeof factsToDraftFrom>>;
 
 /** Has Claude draft an answer for one job from the person's facts, and saves it as a draft. */
-export async function draftAnswer(native: Native, jobId: string, question: string): Promise<void> {
-  const asked = checkedQuestion(question);
+export async function draftAnswer(
+  native: Native,
+  jobId: string,
+  question: string,
+  { sure = false }: { sure?: boolean } = {},
+): Promise<void> {
+  const asked = checkedQuestion(question, sure);
   const job = await draftingFor(native.db, jobId);
   if (!job) throw new Error("Make the résumé first.");
   if (job.state !== "ready") throw new Error("You already approved this application.");
@@ -44,11 +49,12 @@ export async function draftAnswer(native: Native, jobId: string, question: strin
     throw new Error("You answered that one while it was being drafted, so your words stay.");
 }
 
-/** Refused here, a private question never reaches Claude. */
-function checkedQuestion(question: string): string {
+/** Refused here, a question that is private, or may be, never reaches Claude. */
+function checkedQuestion(question: string, sure: boolean): string {
   if (isPrivate(question)) throw new Error(PRIVATE_QUESTION);
   if (!questionKey(question)) throw new Error("Write the question.");
   if (question.length > LONGEST_QUESTION) throw new Error("That is too long for one question.");
+  if (!sure && isUnsure(question)) throw new Error(UNSURE_QUESTION);
   return question.trim();
 }
 

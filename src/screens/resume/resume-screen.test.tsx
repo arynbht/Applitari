@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
-import { answersFor, approve, markSent } from "@/data/applications";
+import { answersFor, approve, markFilled, markSent } from "@/data/applications";
 import { insert } from "@/data/db";
-import { resumeFor } from "@/data/resumes";
+import { removeLine, resumeFor, rewordLine } from "@/data/resumes";
 import { addSentYourself } from "@/data/sheet";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
@@ -118,6 +118,51 @@ describe("reading the résumé", () => {
     await screen.findByText("Four of nine lines are proven.");
     expect(screen.queryByRole("button", { name: /timetable/ })).toBeNull();
     expect((await lines()).map((l) => l.factId)).not.toContain("timetable");
+  });
+});
+
+describe("putting a line back", () => {
+  const leftOut = () => within(screen.getByRole("region", { name: "Left out" }));
+
+  test("shows nothing about left out lines when there are none", async () => {
+    show();
+    await line(/timetable/);
+    expect(screen.queryByRole("heading", { name: "Left out" })).toBeNull();
+  });
+
+  test("lists what I left out, and puts it back with my words", async () => {
+    await rewordLine(native.db, "tidewell-resume-timetable", "Made timetables load 60% faster.");
+    const user = show();
+    await user.click(await line(/Made timetables load/));
+    await user.click(opened().getByRole("button", { name: "Leave it out" }));
+    await screen.findByRole("heading", { name: "Left out" });
+    expect(leftOut().getByText("Made timetables load 60% faster.")).toBeTruthy();
+
+    await user.click(leftOut().getByRole("button", { name: "Put it back" }));
+    expect(await line(/Made timetables load/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Left out" })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("article"));
+  });
+
+  test("is still offered when every line is left out", async () => {
+    const all = await lines();
+    for (const own of all) await removeLine(native.db, own.id);
+    const user = show();
+    await screen.findByText(/Every line is left out/);
+    const buttons = leftOut().getAllByRole("button", { name: "Put it back" });
+    expect(buttons).toHaveLength(all.length);
+    await user.click(buttons[0]!);
+    await screen.findByText(/Its one line is proven|No line is proven yet/);
+    expect(await lines()).toHaveLength(1);
+  });
+
+  test("says why when it can't be put back", async () => {
+    await removeLine(native.db, "tidewell-resume-timetable");
+    const user = show();
+    await line(/robot/i);
+    native.db.batch = () => Promise.reject(new Error("The disk is full."));
+    await user.click(leftOut().getByRole("button", { name: "Put it back" }));
+    expect((await leftOut().findByRole("alert")).textContent).toBe("The disk is full.");
   });
 });
 
@@ -308,11 +353,28 @@ describe("before there is one, and after my yes", () => {
     expect(screen.queryByRole("button", { name: "Make the résumé" })).toBeNull();
   });
 
-  test("changes nothing once I approved, and says to take the approval back first", async () => {
+  test.each(["approved", "filled"])("lets me take my yes back on the page once it is %s", async (state) => {
+    await approve(native, "tidewell");
+    if (state === "filled") await markFilled(native, "tidewell");
+    const user = show();
+    await user.click(await line(/timetable/));
+    expect(screen.queryByText(/on Today/)).toBeNull();
+    await user.click(button("Take the approval back"));
+    expect(await screen.findByRole("button", { name: "Leave it out" })).toBeTruthy();
+    expect(button("Change the words")).toBeTruthy();
+    expect(button("Start again from my facts")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Take the approval back" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("article"));
+  });
+
+  test("changes nothing once I approved", async () => {
+    await removeLine(native.db, "tidewell-resume-robot");
     await approve(native, "tidewell");
     const user = show();
     await user.click(await line(/timetable/));
-    expect(screen.getByText(/Take the approval back first/)).toBeTruthy();
+    expect(screen.getByText(/You approved this résumé, so it can’t be changed/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Left out" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Put it back" })).toBeNull();
     expect(opened().getByText(/Cut the time a sailing timetable/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Change the words" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Leave it out" })).toBeNull();

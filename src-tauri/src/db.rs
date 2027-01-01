@@ -53,18 +53,30 @@ fn write_copy(db: &Connection, part: &Path, copy: &Path) -> Result<(), Box<dyn E
     Ok(())
 }
 
-/// Deletes the copies made before updates. Each one holds everything the file held then.
+/// Deletes the copies made before updates, cut-off ones too. Each one holds words the file held
+/// then. Every copy is tried, whatever happens to the others.
 pub fn delete_copies(folder: &Path) -> Answer<()> {
+    delete_copies_with(folder, |path| std::fs::remove_file(path))
+}
+
+fn delete_copies_with(folder: &Path, remove: impl Fn(&Path) -> std::io::Result<()>) -> Answer<()> {
     let unread = |e: std::io::Error| format!("{} couldn't be read: {e}", folder.display());
+    let mut stuck = Vec::new();
     for entry in std::fs::read_dir(folder).map_err(unread)? {
         let path = entry.map_err(unread)?.path();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if name.contains("-before-update-") && name.ends_with(".db") && !path.is_dir() {
-            std::fs::remove_file(&path)
-                .map_err(|e| format!("{} couldn't be deleted: {e}", path.display()))?;
+        let whole = name.strip_suffix(".part").unwrap_or(&name);
+        if whole.contains("-before-update-") && whole.ends_with(".db") && !path.is_dir() {
+            if let Err(e) = remove(&path) {
+                stuck.push(format!("{} ({e})", path.display()));
+            }
         }
     }
-    Ok(())
+    if stuck.is_empty() {
+        return Ok(());
+    }
+    stuck.sort();
+    Err(format!("These couldn't be deleted: {}", stuck.join(", ")))
 }
 
 pub struct Db(Mutex<Connection>);
@@ -406,14 +418,15 @@ mod tests {
     fn deletes_every_copy_made_before_an_update_and_nothing_else() {
         let folder = tempfile::tempdir().unwrap();
         let kept = [
-            "applitari-before-update-1.db.part",
             "applitari.db",
             "applitari.db-wal",
             "before-update.db",
             "notes.txt",
+            "resume.part",
         ];
         let copies = [
             "applitari-before-update-1.db",
+            "applitari-before-update-1.db.part",
             "applitari-before-update-2.db",
             "vocatari-before-update-1.db",
         ];
@@ -431,6 +444,41 @@ mod tests {
         assert_eq!(files_in(&inside), [copies[0]]);
         delete_copies(folder.path()).unwrap();
         assert_eq!(files_in(folder.path()), left);
+    }
+
+    #[test]
+    fn tries_every_copy_and_names_all_that_could_not_be_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in [
+            "applitari-before-update-1.db",
+            "applitari-before-update-2.db",
+            "applitari-before-update-3.db",
+        ] {
+            std::fs::write(folder.path().join(name), "words").unwrap();
+        }
+        let error = delete_copies_with(folder.path(), |path| {
+            if path.ends_with("applitari-before-update-2.db") {
+                std::fs::remove_file(path)
+            } else {
+                Err(std::io::Error::other("in use"))
+            }
+        })
+        .unwrap_err();
+        let stuck = |n: u8| {
+            let name = format!("applitari-before-update-{n}.db");
+            format!("{} (in use)", folder.path().join(name).display())
+        };
+        assert_eq!(
+            error,
+            format!("These couldn't be deleted: {}, {}", stuck(1), stuck(3))
+        );
+        assert_eq!(
+            files_in(folder.path()),
+            [
+                "applitari-before-update-1.db",
+                "applitari-before-update-3.db"
+            ]
+        );
     }
 
     #[test]

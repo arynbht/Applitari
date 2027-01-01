@@ -7,7 +7,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { prepareAnswers } from "@/data/answers";
 import { answersFor, approve } from "@/data/applications";
 import { todaysJobs } from "@/data/today";
-import { PRIVATE_QUESTION, questionKey } from "@/domain/questions";
+import { PRIVATE_QUESTION, questionKey, UNSURE_QUESTION } from "@/domain/questions";
 import type { Native } from "@/native/native";
 import { fillSample } from "@/sample/fill";
 import { AppContext, useLoad } from "@/ui/app-context";
@@ -132,6 +132,35 @@ describe("changing them for this job", () => {
     expect((await dialog().findByRole("alert")).textContent).toBe(PRIVATE_QUESTION);
     expect(native.asked).toEqual([]);
     expect(await saved("What is your gender?")).toBeUndefined();
+  });
+
+  const UNSURE = "Wie lang ist deine Kündigungsfrist?";
+  const tick = () => dialog().getByRole("checkbox", { name: "It asks nothing private" });
+
+  test("saves my answer to a question Applitari can’t read only once I tick", async () => {
+    const user = await open();
+    await addQuestion(user, UNSURE);
+    await user.type(box("Your answer"), "Zwei Wochen.");
+    await user.click(dialog().getByRole("button", { name: "Save this answer" }));
+    expect((await dialog().findByRole("alert")).textContent).toBe(UNSURE_QUESTION);
+    expect(await saved(UNSURE)).toBeUndefined();
+    await user.click(tick());
+    await user.click(dialog().getByRole("button", { name: "Save this answer" }));
+    await dialog().findByText(UNSURE);
+    expect(row(UNSURE).getByText("Zwei Wochen.")).toBeTruthy();
+  });
+
+  test("sends a question Applitari can’t read to Claude only once I tick", async () => {
+    const user = await open();
+    native.answers.push({ answer: "I moved ticket sales off an old system.", facts: ["tickets"] });
+    await addQuestion(user, UNSURE);
+    await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
+    expect((await dialog().findByRole("alert")).textContent).toBe(UNSURE_QUESTION);
+    expect(native.asked).toEqual([]);
+    await user.click(tick());
+    await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
+    await dialog().findByText("I moved ticket sales off an old system.");
+    expect(native.asked).toHaveLength(1);
   });
 
   test("won't draft over words I typed", async () => {

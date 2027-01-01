@@ -44,6 +44,31 @@
   color: var(--wrong);
 }
 
+.sure {
+  display: grid;
+  justify-items: start;
+}
+
+.sure label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.sure input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--field);
+}
+
+.sure small {
+  font-size: 13px;
+  color: var(--sub);
+}
+
 @media (max-width: 760px) {
   .field input,
   .field select,

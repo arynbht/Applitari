@@ -1,7 +1,7 @@
-// What a form's plain fields ask for. Which questions are the same, and which are private, comes
-// from rules.js.
+// What a form's plain fields ask for. Which questions are the same, which are private and which
+// can't be told to be English comes from rules.js.
 globalThis.applitariQuestions = (() => {
-  const { questionKey: key, isPrivate } = globalThis.applitariRules;
+  const { questionKey: key, isPrivate, isUnsure } = globalThis.applitariRules;
 
   const DETAILS = [
     ["first", /^(legal |preferred )?first name$/],
@@ -32,6 +32,15 @@ globalThis.applitariQuestions = (() => {
     };
   }
 
-  const detail = (question) => DETAILS.find(([, words]) => words.test(key(question)))?.[0];
-  return { key, isPrivate, details, detail };
+  /** An unsure question asks for a detail only when the detail's name is the whole of it. */
+  function detail(question) {
+    const asked = key(question);
+    const unsure = isUnsure(question);
+    return DETAILS.find(([, words]) => {
+      const found = words.exec(asked)?.[0];
+      return unsure ? found === asked : found !== undefined;
+    })?.[0];
+  }
+
+  return { key, isPrivate, isUnsure, details, detail };
 })();

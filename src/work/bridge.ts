@@ -10,7 +10,12 @@ type MakePdf = (resume: Resume) => Promise<Uint8Array>;
 const jobId = z.string().min(1).max(100);
 const question = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("page"), url: z.url({ protocol: /^https$/ }).max(4000) }),
-  z.strictObject({ type: z.literal("learned"), question: z.string().max(2000), answer: z.string().max(10_000) }),
+  z.strictObject({
+    type: z.literal("learned"),
+    question: z.string().max(2000),
+    answer: z.string().max(10_000),
+    sure: z.literal(true).optional(),
+  }),
   z.strictObject({ type: z.literal("filled"), jobId }),
   z.strictObject({ type: z.literal("sent"), jobId }),
 ]);
@@ -123,7 +128,7 @@ export async function answerExtension(native: Native, makePdf: MakePdf, asked: u
   const said = read.data;
   if (said.type === "page") return replyToPage(native, makePdf, said.url);
   if (said.type === "learned") {
-    await saveAnswer(native, said.question, said.answer);
+    await saveAnswer(native, said.question, said.answer, { sure: said.sure });
     return { ok: true };
   }
   return record(native, said.type, said.jobId);
