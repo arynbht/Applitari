@@ -4,7 +4,7 @@ import { prepareApplication } from "@/data/prepare";
 import { resumeFor } from "@/data/resumes";
 import type { Job } from "@/data/today";
 import { isList, LISTS } from "@/domain/lists";
-import { list } from "@/domain/words";
+import { count, list } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useApp, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
@@ -39,9 +39,19 @@ function useToSend(jobId: string) {
 }
 
 function whatGoes(answers: Answer[]): string {
-  const drafts = answers.filter((a) => a.drafted).length;
-  const drafted = drafts === 1 ? "one answer drafted from your facts" : `${drafts} answers drafted from your facts`;
-  return list(["your résumé for this job", "your details", ...(drafts ? [drafted] : [])]);
+  const kinds = [
+    { there: answers.filter((a) => a.byYou), one: "answer you wrote", many: "answers you wrote" },
+    { there: answers.filter((a) => !a.byYou && !a.drafted), one: "saved answer", many: "saved answers" },
+    {
+      there: answers.filter((a) => a.drafted),
+      one: "answer drafted from your facts",
+      many: "answers drafted from your facts",
+    },
+  ];
+  const named = kinds
+    .filter(({ there }) => there.length > 0)
+    .map(({ there, one, many }) => `${count(there.length)} ${there.length === 1 ? one : many}`);
+  return list(["your résumé for this job", "your details", ...named]);
 }
 
 /** What would go to this employer, and the person's yes or no. Nothing moves without the yes. */
