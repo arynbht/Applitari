@@ -13,5 +13,16 @@
   { "text": "Halved the bill; saved half a day", "numbers": ["half"], "claims": ["half"] },
   { "text": "Answered in 40ms, 99.95% of the time", "numbers": ["40", "99.95%"], "claims": ["40", "99.95%"] },
   { "text": "A dozen schools and two hundred pupils", "numbers": ["12", "2", "100"], "claims": ["12", "100"] },
+  {
+    "text": "Ran a budget of CHF 95'000, then 1’250’000",
+    "numbers": ["95000", "1250000"],
+    "claims": ["95000", "1250000"]
+  },
+  { "text": "Served 1.200.000 visitors", "numbers": ["1200000"], "claims": ["1200000"] },
+  {
+    "text": "Saved ₹12 lakh, then 2.5 crore for 3,40,000 users",
+    "numbers": ["1200000", "25000000", "340000"],
+    "claims": ["1200000", "25000000", "340000"]
+  },
   { "text": "", "numbers": [], "claims": [] }
 ]
