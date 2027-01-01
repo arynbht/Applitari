@@ -296,6 +296,7 @@ test("does nothing on a site it wasn't made for, and says when the key is wrong"
 
   const [, other] = await open("https://boards.greenhouse.io/tidewell/jobs/1", "wrong");
   await expect(other.getByRole("heading", { level: 1 })).toHaveText("Connect to Applitari");
+  await expect(other.getByText("That isn't the key Applitari has now.")).toBeVisible();
 });
 
 test("the app itself answers the extension: nothing before the yes, then the approved résumé and answers", async () => {

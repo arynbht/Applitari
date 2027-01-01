@@ -37,7 +37,7 @@ async function ask(question) {
   } catch {
     throw new Error("Applitari isn't open on this computer. Start it, then look again.");
   }
-  if (answer.status === 403) throw new NoKey();
+  if (answer.status === 403) throw new NoKey("That isn't the key Applitari has now. Copy it again from its Settings.");
   if (!answer.ok) throw new Error("Applitari took too long to answer. Look again.");
   const reply = await answer.json();
   if (reply.problem) throw new Error(reply.problem);
@@ -58,7 +58,7 @@ async function onPage(message) {
   }
 }
 
-function askForKey() {
+function askForKey(why) {
   const input = make("input", { name: "key", autocomplete: "off", required: true });
   const form = make(
     "form",
@@ -73,7 +73,7 @@ function askForKey() {
   };
   show({
     title: "Connect to Applitari",
-    note: "Open Applitari, go to Settings, and copy the key for this browser.",
+    note: why || "Open Applitari, go to Settings, and copy the key for this browser.",
     main: [form],
   });
 }
@@ -112,7 +112,7 @@ async function safely(work) {
   try {
     await work();
   } catch (problem) {
-    if (problem instanceof NoKey) askForKey();
+    if (problem instanceof NoKey) askForKey(problem.message);
     else show({ title: "That didn't work", note: problem.message, button: again });
   }
 }

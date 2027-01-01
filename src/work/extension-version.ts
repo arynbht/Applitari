@@ -1,2 +1,2 @@
 // Made from the extension's files by "pnpm extension".
-export const EXTENSION_VERSION = "1074e69939e0";
+export const EXTENSION_VERSION = "9ad369b26439";
