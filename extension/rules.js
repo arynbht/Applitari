@@ -10,25 +10,22 @@ globalThis.applitariRules = (() => {
 
   /** English words that forms use. None is also a common word in the languages of `SHARED_WORDS`. */
   const ENGLISH_WORDS = new Set(
-    `about accept additional address agnostic agree analytics and any anyone anything applied apply are
-  around attached authorized available background based be before being benchmarks best biggest both
-  bring build building built business by call can cannot check choose citizen city commute company could
-  country cover current currently customer customers day days degree deployed descent describe
-  desired device diagnose did does dont driver drivers driving each earliest education eight
-  eligible email employed employee employer employment enjoy enterprise examples expectations expected
-  experience explain familiar favorite first five fix four from full give gradient graduation have hear
-  heard here highest hourly hours how if interest interested interests its join know known
-  language languages last latest learn least legally length letter level licence license like looking love
-  make manage managed many may mean medical month months more most much must my native need new next now
-  number offer one only other our out own people per period phone please preferred previous
-  previously probation problem profile pronunciation proud provide query range rate reason
-  referral referred references relevant relocate relocation request require required requirements right
-  role salary say school see seeking select served shift should show skills slow solved some something
-  speak sponsorship start state street strength strengths string supplier suppliers systems tell than
-  thank that the their them there these they thing things think this those three time title today trace
-  travel two united university url us use used using valid vet way weakness week weekend weekends weeks
-  were what whats when where whether which who whom whose why willing with within without work worked
-  working would write year years yes yet you your youre yourself youve zip`.split(/\s+/),
+    `about accept additional address agnostic agree and any anyone anything applied apply are around
+attached authorized available based be before being biggest both bring build building built by
+cannot choose citizen city commute company could country current currently customers day days degree
+deployed descent desired device did does drivers driving each earliest education eight eligible
+email employed employee employment enjoy enterprise examples expectations expected experience
+explain favorite first five from give have hear heard here highest hourly hours how if interest
+interested interests its join know known language languages latest learn least legally length
+license like looking love make manage managed many may mean medical month months more most much must
+my need new next now number offer one only other our out own people period phone please preferred
+previous previously probation profile pronunciation proud provide query reason referral referred
+references relocate relocation request require required requirements right salary say seeking select
+served shift should slow solved some something speak street strength strengths string supplier
+suppliers systems tell than thank that the their them there these they thing things think this those
+three title today travel two united university url us used using way weakness weeks were what whats
+when where whether which who whom whose why willing with within without work worked working would
+write year years yes yet you your youre yourself youve zip`.split(/\s+/),
   );
 
   /**
@@ -36,15 +33,21 @@ globalThis.applitariRules = (() => {
    * Portuguese, Italian or Dutch. They count as English only beside one of `ENGLISH_WORDS`.
    */
   const SHARED_WORDS = new Set(
-    `a all alter am an as at been bi cloud code come cv data date dates description do e en for genre
-  github had hard has he i in information interview is job link linkedin links location long mail man
-  manager me minimum mobile model name no notice of office on open or over page past personal place plan
-  portfolio position postal product production record resume résumé sex sexe source so team to tools
-  type upload want was we website will zone`.split(/\s+/),
+    `a all alter am an analytics as at background been benchmarks best bi business call can check cloud
+code come cover customer cv data date dates describe description diagnose do dont driver e employer
+en familiar fix for four full genre github gradient graduation had hard has he i in information
+interview is job last letter level licence link linkedin links location long mail man manager me
+minimum mobile model name native no notice of office on open or over page past per personal place
+plan portfolio position postal problem product production range rate record relevant resume résumé
+role school see sex sexe show skills so source sponsorship start state team time to tools trace type
+upload use valid vet want was we website week weekend weekends will zone`.split(/\s+/),
   );
 
   /** Matches any of these as whole words. Each may be a pattern. */
   const words = (...any) => new RegExp(String.raw`\b(?:${any.join("|")})\b`);
+
+  /** Labels made only of `SHARED_WORDS` that are English as a whole. */
+  const ENGLISH_PHRASES = words("cover letter", "full name", "last name", "start date");
 
   /** 13 to 99, in digits or in words. A smaller number is more often years of experience. */
   const AN_AGE =
@@ -282,10 +285,10 @@ globalThis.applitariRules = (() => {
   function isUnsure(text) {
     if (isPrivate(text)) return false;
     if (/(?!\p{Script=Latin})\p{L}/u.test(text.normalize("NFKC"))) return true;
-    const words = wordsOf(text);
-    const english = words.filter((word) => ENGLISH_WORDS.has(word)).length;
-    const shared = words.filter((word) => SHARED_WORDS.has(word)).length;
-    return english === 0 || (english + shared) * 2 < words.length;
+    const asked = wordsOf(text);
+    const english = asked.some((word) => ENGLISH_WORDS.has(word)) || ENGLISH_PHRASES.test(asked.join(" "));
+    const known = asked.filter((word) => ENGLISH_WORDS.has(word) || SHARED_WORDS.has(word)).length;
+    return !english || known * 2 < asked.length;
   }
 
   /** A question's words, numbers and signs aside. A form field's name has its words run together. */
