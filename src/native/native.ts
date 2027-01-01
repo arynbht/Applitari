@@ -2,7 +2,7 @@ import type { Db } from "@/data/db";
 import type { UsajobsAccess } from "@/data/usajobs";
 import type { ListKind } from "@/domain/lists";
 
-export type BoardKind = "greenhouse" | "lever" | "ashby";
+export type BoardKind = "greenhouse" | "lever" | "ashby" | "smartrecruiters";
 
 /** What a public list can be asked: jobs for some words, or whether one job is still open. */
 export type ListQuestion =
@@ -37,7 +37,10 @@ export interface Native {
   /** Whether that Claude Code is signed in, or null when it can't say. */
   claudeSignedIn: () => Promise<boolean | null>;
   askClaude: (question: Question) => Promise<unknown>;
-  readBoard: (kind: BoardKind, token: string) => Promise<string>;
+  /** A company's public list, from the job at `from` on where it comes in pages. */
+  readBoard: (kind: BoardKind, token: string, from?: number) => Promise<string>;
+  /** One job on a board whose list leaves out the words. The body is there only with a status of 200. */
+  readBoardJob: (kind: BoardKind, token: string, job: string) => Promise<{ status: number; body: string }>;
   /** What a public list answers. The body is there only with a status of 200. */
   readList: (list: ListKind, question: ListQuestion) => Promise<{ status: number; body: string }>;
   /** Whether a link opens, and the page's title. */

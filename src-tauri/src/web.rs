@@ -1,6 +1,6 @@
-//! The only places Applitari goes on the web by itself: three job boards' public lists, one public
-//! list of remote jobs, the US government's list for a person who asked it for a key, and a look at
-//! whether a link opens. No website is read through an account.
+//! The only places Applitari goes on the web by itself: four job boards' public lists, one public
+//! list of remote jobs, Sweden's public employment service, the US government's list for a person who
+//! asked it for a key, and a look at whether a link opens. No website is read through an account.
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, LOCATION, USER_AGENT};
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,7 @@ pub enum Board {
     Greenhouse,
     Lever,
     Ashby,
+    Smartrecruiters,
 }
 
 /// A public list any company can put a job on.
@@ -27,6 +28,7 @@ pub enum Board {
 pub enum List {
     Himalayas,
     Usajobs,
+    Platsbanken,
 }
 
 /// What USAJOBS lets a question in with. It has no Debug, so it can't end up in a message.
@@ -93,17 +95,25 @@ impl Board {
             Board::Greenhouse => "boards-api.greenhouse.io",
             Board::Lever => "api.lever.co",
             Board::Ashby => "api.ashbyhq.com",
+            Board::Smartrecruiters => "api.smartrecruiters.com",
         }
     }
 }
 
-fn board_url(board: Board, token: &str) -> Result<Url, String> {
-    if token.is_empty()
-        || token.len() > 80
-        || !token
+/// A company's name or a job's number on a board: one step of an address that leads nowhere else.
+fn is_plain(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 80
+        && name != "."
+        && name != ".."
+        && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
-    {
+}
+
+/// `from` counts the jobs to pass over on a board that lists them in pages. The others give them all.
+fn board_url(board: Board, token: &str, from: u32) -> Result<Url, String> {
+    if !is_plain(token) {
         return Err("That isn't a job board's name.".into());
     }
     let host = board.host();
@@ -113,8 +123,23 @@ fn board_url(board: Board, token: &str) -> Result<Url, String> {
         Board::Ashby => {
             format!("https://{host}/posting-api/job-board/{token}?includeCompensation=true")
         }
+        Board::Smartrecruiters => {
+            format!("https://{host}/v1/companies/{token}/postings?limit=100&offset={from}")
+        }
     };
     Url::parse(&address).map_err(|e| e.to_string())
+}
+
+/// One job, on a board whose list leaves out what the jobs say.
+fn board_job_url(board: Board, token: &str, job: &str) -> Result<Url, String> {
+    if !matches!(board, Board::Smartrecruiters) || !is_plain(token) || !is_plain(job) {
+        return Err("That isn't a job on a board.".into());
+    }
+    let host = board.host();
+    Url::parse(&format!(
+        "https://{host}/v1/companies/{token}/postings/{job}"
+    ))
+    .map_err(|e| e.to_string())
 }
 
 /// Reads a reply piece by piece, so a huge one can't fill the memory.
@@ -133,9 +158,9 @@ async fn read(mut reply: reqwest::Response, most: usize) -> Result<Vec<u8>, Stri
     Ok(body)
 }
 
-pub async fn board(board: Board, token: &str) -> Result<String, String> {
+pub async fn board(board: Board, token: &str, from: u32) -> Result<String, String> {
     let reply = client(move |url| is_on(board.host(), url))?
-        .get(board_url(board, token)?)
+        .get(board_url(board, token, from)?)
         .send()
         .await
         .map_err(|_| "Couldn't reach the job board. Check your connection.")?;
@@ -149,11 +174,29 @@ pub async fn board(board: Board, token: &str) -> Result<String, String> {
     }
 }
 
+/// What a board says about one job. Any answer comes back, so the caller can tell one that is gone.
+pub async fn board_job(board: Board, token: &str, job: &str) -> Result<ListAnswer, String> {
+    let reply = client(move |url| is_on(board.host(), url))?
+        .get(board_job_url(board, token, job)?)
+        .send()
+        .await
+        .map_err(|_| "Couldn't reach the job board. Check your connection.")?;
+    let status = reply.status().as_u16();
+    let body = if status == 200 {
+        String::from_utf8(read(reply, 5_000_000).await?)
+            .map_err(|_| "The job board sent something unreadable.")?
+    } else {
+        String::new()
+    };
+    Ok(ListAnswer { status, body })
+}
+
 impl List {
     fn name(self) -> &'static str {
         match self {
             List::Himalayas => "Himalayas",
             List::Usajobs => "USAJOBS",
+            List::Platsbanken => "Platsbanken",
         }
     }
 
@@ -161,14 +204,15 @@ impl List {
         match self {
             List::Himalayas => "himalayas.app",
             List::Usajobs => "data.usajobs.gov",
+            List::Platsbanken => "jobsearch.api.jobtechdev.se",
         }
     }
 
-    /// Himalayas answers with twenty jobs at most, and USAJOBS with a hundred long ones.
+    /// Himalayas answers with twenty jobs at most, and the others with a hundred long ones.
     fn most_bytes(self) -> usize {
         match self {
             List::Himalayas => 5_000_000,
-            List::Usajobs => MOST_BYTES,
+            List::Usajobs | List::Platsbanken => MOST_BYTES,
         }
     }
 }
@@ -225,7 +269,22 @@ fn list_url(list: List, question: &ListQuestion) -> Result<Url, String> {
                             .append_pair("RemoteIndicator", if *remote { "True" } else { "False" });
                     }
                 }
+                // It takes places among the words, and needs no key since version 1.25.
+                List::Platsbanken => {
+                    url.set_path("/search");
+                    let mut query = url.query_pairs_mut();
+                    query.append_pair("q", words).append_pair("limit", "100");
+                    if *remote == Some(true) {
+                        query.append_pair("remote", "true");
+                    }
+                }
             }
+        }
+        ListQuestion::Job { job, .. } if matches!(list, List::Platsbanken) => {
+            if job.is_empty() || job.len() > 30 || !job.chars().all(|c| c.is_ascii_digit()) {
+                return Err("That isn't a job on Platsbanken.".into());
+            }
+            url.set_path(&format!("/ad/{job}"));
         }
         ListQuestion::Job { company, job } => {
             if !matches!(list, List::Himalayas) || !is_one_step(company) || !is_one_step(job) {
@@ -486,13 +545,63 @@ mod tests {
     #[test]
     fn a_board_name_cannot_change_the_address() {
         assert!(
-            board_url(Board::Lever, "tidewell")
+            board_url(Board::Lever, "tidewell", 0)
                 .unwrap()
                 .as_str()
                 .starts_with("https://api.lever.co/v0/postings/tidewell")
         );
-        for bad in ["", "../v1", "a/b", "a?x=1", "a@evil.example", "a b"] {
-            assert!(board_url(Board::Greenhouse, bad).is_err(), "{bad}");
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../v1",
+            "a/b",
+            "a?x=1",
+            "a@evil.example",
+            "a b",
+        ] {
+            assert!(board_url(Board::Greenhouse, bad, 0).is_err(), "{bad}");
+            assert!(board_job_url(Board::Smartrecruiters, bad, "1").is_err());
+            assert!(board_job_url(Board::Smartrecruiters, "tidewell", bad).is_err());
+        }
+    }
+
+    #[test]
+    fn smartrecruiters_is_asked_page_by_page_and_job_by_job() {
+        let page = board_url(Board::Smartrecruiters, "TidewellEnergy", 100).unwrap();
+        assert_eq!(
+            page.as_str(),
+            "https://api.smartrecruiters.com/v1/companies/TidewellEnergy/postings?limit=100&offset=100"
+        );
+        let job = board_job_url(Board::Smartrecruiters, "TidewellEnergy", "744000012345678");
+        assert_eq!(
+            job.unwrap().as_str(),
+            "https://api.smartrecruiters.com/v1/companies/TidewellEnergy/postings/744000012345678"
+        );
+        assert!(board_job_url(Board::Lever, "tidewell", "1").is_err());
+    }
+
+    #[test]
+    fn platsbanken_is_asked_as_its_documentation_says() {
+        let ask = |words: &str, remote| {
+            list_url(List::Platsbanken, &usajobs(words, remote, None)).unwrap()
+        };
+        assert_eq!(
+            ask("sjuksköterska Umeå", None).as_str(),
+            "https://jobsearch.api.jobtechdev.se/search?q=sjuksk%C3%B6terska+Ume%C3%A5&limit=100"
+        );
+        assert!(ask("kock", Some(true)).as_str().ends_with("&remote=true"));
+        let job = |job: &str| {
+            let company = "annonser".into();
+            let job = job.into();
+            list_url(List::Platsbanken, &ListQuestion::Job { company, job })
+        };
+        assert_eq!(
+            job("30001234").unwrap().as_str(),
+            "https://jobsearch.api.jobtechdev.se/ad/30001234"
+        );
+        for bad in ["", "..", "1/logo", "1?x=1", "abc"] {
+            assert!(job(bad).is_err(), "{bad}");
         }
     }
 
@@ -552,8 +661,10 @@ mod tests {
             Board::Greenhouse.host(),
             Board::Lever.host(),
             Board::Ashby.host(),
+            Board::Smartrecruiters.host(),
             List::Himalayas.host(),
             List::Usajobs.host(),
+            List::Platsbanken.host(),
         ];
         for host in hosts {
             let may = |address: &str| is_on(host, &Url::parse(address).unwrap());

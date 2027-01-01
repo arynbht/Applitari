@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import type { DaysLook, LookedAt, LeftOutWhy } from "@/data/looks";
+import { personCountry } from "@/domain/country";
 import { dayInWords, localDay } from "@/domain/dates";
 import { isList, LISTS } from "@/domain/lists";
 import { count, list, plural } from "@/domain/words";
@@ -19,6 +20,8 @@ const WHY: [LeftOutWhy, string][] = [
   ["closed", "Closed since"],
 ];
 const MOST_TITLES = 3;
+const WITH_A_KEY = "With a key in Settings it asks USAJOBS too.";
+const IN_SWEDEN = "It asks Platsbanken, the public employment service’s own list, for them too.";
 
 function whenOf(day: string, latest: string, now: Date): string {
   if (day !== localDay(now)) {
@@ -82,7 +85,7 @@ export function WhereItLooked({ look }: { look: DaysLook | null }) {
       ) : (
         <p>
           Each morning it reads the careers pages of the companies you follow, and asks Himalayas, a public list of
-          remote jobs, for the job titles in your searches. With a key in Settings it asks USAJOBS too.
+          remote jobs, for the job titles in your searches. {personCountry() === "SE" ? IN_SWEDEN : WITH_A_KEY}
         </p>
       )}
       {native.sample ? null : (

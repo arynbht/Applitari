@@ -8,7 +8,7 @@ import { Button } from "@/ui/button";
 import { TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
 import { Problem } from "@/ui/notice";
-import { checkBoard, followBoard } from "@/work/boards";
+import { checkBoard, followBoard, type Checked } from "@/work/boards";
 import styles from "./jobs.module.css";
 import { ReadAll } from "./read-all";
 
@@ -24,7 +24,7 @@ export function Companies() {
       <h2 id="companies">Companies you follow</h2>
       <Follow />
       {boards?.length === 0 ? (
-        <p>Paste the link of a careers page on Greenhouse, Lever or Ashby. Most companies use one of them.</p>
+        <p>Paste the link of a careers page on Greenhouse, Lever, Ashby or SmartRecruiters. Many companies use one.</p>
       ) : null}
       <ul>
         {(all ? boards : boards?.slice(0, FIRST_SHOWN))?.map((board) => (
@@ -63,9 +63,14 @@ function Follow() {
   );
 }
 
-function found({ added, closed }: { added: number; closed: number }): string {
-  const jobs = added === 0 ? "No new jobs." : `${capital(count(added))} new ${added === 1 ? "job" : "jobs"}.`;
-  return closed === 0 ? jobs : `${jobs} ${capital(count(closed))} closed.`;
+function found({ added, closed, waiting }: Checked): string {
+  return [
+    added === 0 ? "No new jobs." : `${capital(count(added))} new ${added === 1 ? "job" : "jobs"}.`,
+    closed === 0 ? "" : `${capital(count(closed))} closed.`,
+    waiting === 0 ? "" : `${capital(count(waiting))} more ${waiting === 1 ? "fits" : "fit"}. Check again for them.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function Company({ board }: { board: FollowedBoard }) {

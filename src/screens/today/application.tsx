@@ -17,9 +17,15 @@ import { LetterNote, useLetter } from "./letter-note";
 
 const YOURS = "Gender, race, disability and veteran status are left to you.";
 
-function howItGoes({ publicList }: Job, pretended: boolean): string {
-  if (isList(publicList)) {
-    const { name } = LISTS[publicList];
+/** The site whose page the person applies on by themselves, as the extension doesn't know its forms. */
+function siteWithoutTheExtension({ publicList, url }: Job): string | null {
+  if (isList(publicList)) return LISTS[publicList].name;
+  return /^https:\/\/(?:jobs|careers)\.smartrecruiters\.com\//i.test(url) ? "SmartRecruiters" : null;
+}
+
+function howItGoes(job: Job, pretended: boolean): string {
+  const name = siteWithoutTheExtension(job);
+  if (name) {
     return `This job’s page on ${name} opens in your browser, and you apply from there. The extension doesn’t fill anything in on ${name}, so keep your résumé and answers at hand.`;
   }
   return pretended
@@ -122,7 +128,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
         </p>
         <div className={styles.buttons}>
           <Button look="main" onClick={openForm} disabled={busy}>
-            {isList(job.publicList) ? "Open their page" : "Open their form"}
+            {siteWithoutTheExtension(job) ? "Open their page" : "Open their form"}
           </Button>
           <Button onClick={() => void run((n) => markSent(n, job.id))} disabled={busy}>
             I sent it

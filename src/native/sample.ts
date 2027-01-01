@@ -31,6 +31,7 @@ export async function sampleNative(): Promise<Native> {
     saveExtension: onlyInstalled,
     askClaude: async (question) => writtenAlready(question) ?? suggestedAlready(question) ?? onlyInstalled(),
     readBoard: onlyInstalled,
+    readBoardJob: onlyInstalled,
     readList: onlyInstalled,
     look: async () => ({ opens: true, title: "" }),
     async saveFile(name, bytes) {

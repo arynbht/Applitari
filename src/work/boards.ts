@@ -2,6 +2,7 @@ import { z } from "zod";
 import { addBoard, type Board } from "@/data/boards";
 import { update } from "@/data/db";
 import { saveFound, type Found } from "@/data/found";
+import { newAndFitting } from "@/data/paged-boards";
 import { noted } from "@/data/looks";
 import { dateGiven } from "@/domain/dates";
 import { saysRemote, type Posting } from "@/domain/posting";
@@ -10,6 +11,7 @@ import { capital, pay } from "@/domain/words";
 import type { BoardKind, Native } from "@/native/native";
 import { BOARD_HOSTS, EUROPE, FOLLOWED_HOSTS } from "./board-hosts";
 import { decodeEntities, htmlText, tidyLines } from "./html-text";
+import { readSmartrecruiters, type BoardList } from "./smartrecruiters";
 
 const UNREADABLE = "The job board sent a list Applitari can’t read.";
 const WHICH_LINKS = `Paste a careers link from ${either(FOLLOWED_HOSTS)}.`;
@@ -133,13 +135,16 @@ const ashbyJob = z
 const jobList = z.object({ jobs: z.array(z.unknown()) }).transform((list) => list.jobs);
 const unlisted = z.object({ isListed: z.literal(false) });
 
+/** Those whose list has everything in one answer. */
+type WholeList = Exclude<BoardKind, "smartrecruiters">;
+
 const BOARDS = {
   greenhouse: { list: jobList, job: greenhouseJob },
   lever: { list: z.array(z.unknown()), job: leverJob },
   ashby: { list: jobList, job: ashbyJob },
 };
 
-function entries(kind: BoardKind, json: string): unknown[] {
+function entries(kind: WholeList, json: string): unknown[] {
   try {
     return BOARDS[kind].list.parse(JSON.parse(json));
   } catch (cause) {
@@ -152,7 +157,7 @@ function entries(kind: BoardKind, json: string): unknown[] {
  * out. When none can be read the list is in another shape, and saying so keeps jobs from closing.
  * A date that is missing or can't be true is left out.
  */
-export function readPostings(kind: BoardKind, json: string, now: Date): Posting[] {
+export function readPostings(kind: WholeList, json: string, now: Date): Posting[] {
   const listed = entries(kind, json).filter((entry) => !unlisted.safeParse(entry).success);
   const read = listed.flatMap((entry) => BOARDS[kind].job.safeParse(entry).data ?? []);
   if (listed.length > 0 && read.length === 0) throw new Error(UNREADABLE);
@@ -163,17 +168,37 @@ export function readPostings(kind: BoardKind, json: string, now: Date): Posting[
   }));
 }
 
+async function readList(native: Native, board: Board): Promise<BoardList> {
+  const { kind, token } = board;
+  if (kind === "smartrecruiters")
+    return readSmartrecruiters(native, board, (postings) => newAndFitting(native.db, board, postings));
+  return { postings: readPostings(kind, await native.readBoard(kind, token), native.now()) };
+}
+
+/** A company is named after its link until its board says how it writes itself. */
+async function named({ db }: Native, board: Board, company = board.company): Promise<Board> {
+  const [unchecked] = await db.all("select 1 from boards where id = ? and checked_at is null", [board.id]);
+  return unchecked ? { ...board, company } : board;
+}
+
+export interface Checked extends Found {
+  /** How many more jobs fit and come at the next look. */
+  waiting: number;
+}
+
 /**
  * Reads one board and saves what fits a search. What goes wrong is noted on the board and thrown,
  * and still counts as a company that was looked at.
  */
-export async function checkBoard(native: Native, board: Board): Promise<Found> {
-  const note = (row: { checked_at?: string; problem: string | null }) => update("boards", row, { id: board.id });
+export async function checkBoard(native: Native, board: Board): Promise<Checked> {
+  const note = (row: { checked_at?: string; problem: string | null; company?: string }) =>
+    update("boards", row, { id: board.id });
   try {
-    const postings = readPostings(board.kind, await native.readBoard(board.kind, board.token), native.now());
-    const found = await saveFound(native, board, postings);
-    await native.db.batch([note({ checked_at: native.now().toISOString(), problem: null })]);
-    return found;
+    const { postings, stillOpen, waiting = 0, company, problem = null } = await readList(native, board);
+    const own = await named(native, board, company);
+    const found = await saveFound(native, own, postings, stillOpen);
+    await native.db.batch([note({ checked_at: native.now().toISOString(), problem, company: own.company })]);
+    return { ...found, waiting };
   } catch (error) {
     await native.db.batch([
       note({ problem: error instanceof Error ? error.message : String(error) }),
