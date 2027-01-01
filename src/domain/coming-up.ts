@@ -73,15 +73,31 @@ export function whoAndWhen({ company, day, at }: KnownInterview, today: string):
   return `${company} ${onDay(day, today)}${at ? ` at ${clockTime(at)}` : ""}`;
 }
 
-/** A thank-you to start from. It claims nothing but that they talked. */
-export function plainThanks({ title, withWhom }: Pick<KnownInterview, "title" | "withWhom">, name: string): string {
-  const [first = ""] = withWhom.split(/[,(]/);
-  return [
-    `Hello${first.trim() ? ` ${first.trim()}` : ""},`,
-    `Thank you for your time, and for talking with me about the ${title} job. I’m still interested.`,
-    "If there is anything else you’d like to see from me, I’m glad to send it.",
-    name,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+/** What people write in place of a name, such as "the hiring manager" or "two engineers". */
+const NO_NAME = /^(?:the|an?|my|one|two|three|four|some\w*|hiring|recruit\w*|hr|team)\b/i;
+
+/** Who to greet: the first person the interview is with, without what they do. */
+function greeted(withWhom: string): string {
+  const first = withWhom.split(/[,;(]| [-–—] /)[0]!.trim();
+  return NO_NAME.test(first) ? "" : first;
 }
+
+const GREETING = /^(?:hello|hi|dear|good (?:morning|afternoon|evening))\b[^\n.]*\n+/i;
+const CLOSING =
+  /\n+(?:(?:best|kind|warm|many) (?:regards|wishes|thanks)|best|regards|sincerely|thank you|thanks),?\s*(?:\n[^\n.]*)?$/i;
+
+/** A thank-you with a greeting to the person they talked with and their own name under it, and no second one of either. */
+export function signedThanks({ withWhom }: Pick<KnownInterview, "withWhom">, name: string, words: string): string {
+  const who = greeted(withWhom);
+  const body = words.trim().replace(GREETING, "").replace(CLOSING, "");
+  return [`Hello${who ? ` ${who}` : ""},`, body, name.trim()].filter(Boolean).join("\n\n");
+}
+
+/** A thank-you to start from. It claims nothing but that they talked. */
+export const plainThanks = (interview: Pick<KnownInterview, "title" | "withWhom">, name: string): string =>
+  signedThanks(
+    interview,
+    name,
+    `Thank you for your time, and for talking with me about the ${interview.title} job. I’m still interested.\n\n` +
+      "If there is anything else you’d like to see from me, I’m glad to send it.",
+  );

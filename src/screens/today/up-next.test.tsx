@@ -81,10 +81,17 @@ test("shows what is coming up while something in the first start is still left t
 
 describe("a thank-you drafted for me", () => {
   const draft = { answer: "Thank you for your time. I built the stock app.", facts: ["stock"] };
+  const IN_A_LETTER = `Hello Dara Finch,\n\n${draft.answer}\n\nInes Calder`;
   const DRAFT_IT = "Have Claude draft it from a fact of yours";
 
   async function open() {
-    await addInterview(native, "fennick", { day: "2026-12-08", at: "10:00", minutes: 30, how: "phone" });
+    await addInterview(native, "fennick", {
+      day: "2026-12-08",
+      at: "10:00",
+      minutes: 30,
+      how: "phone",
+      withWhom: "Dara Finch",
+    });
     await native.db.batch([{ sql: "delete from interviews where job_id = 'fennick' and day = '2026-12-14'" }]);
     const user = show(native, <TodayScreen />);
     await user.click((await lines()).getByRole("button", { name: "Well" }));
@@ -98,7 +105,7 @@ describe("a thank-you drafted for me", () => {
     native.answers = [draft];
     const { box, press } = await open();
     await press(DRAFT_IT);
-    await waitFor(() => expect(box.value).toBe(draft.answer));
+    await waitFor(() => expect(box.value).toBe(IN_A_LETTER));
   });
 
   test("asks before it replaces words I wrote", async () => {
@@ -114,7 +121,7 @@ describe("a thank-you drafted for me", () => {
 
     await press(DRAFT_IT);
     await press("Draft a new one");
-    await waitFor(() => expect(box.value).toBe(draft.answer));
+    await waitFor(() => expect(box.value).toBe(IN_A_LETTER));
     expect(screen.queryByText("You wrote this one, and a new draft replaces your words.")).toBeNull();
   });
 
