@@ -1,7 +1,7 @@
 import { useCallback, useId, useState, type SubmitEvent } from "react";
 import { addAnswer, answersToRead, changeAnswer } from "@/data/answers";
 import type { Native } from "@/native/native";
-import { useAct, useLoad } from "@/ui/app-context";
+import { useAct, useApp, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { TextArea, TextField } from "@/ui/field";
@@ -12,6 +12,26 @@ import styles from "./answers-dialog.module.css";
 
 type ReadAnswer = Awaited<ReturnType<typeof answersToRead>>[number];
 
+interface Typed {
+  question?: string;
+  answer?: string;
+}
+
+/**
+ * What was typed and not saved, by form: an answer's key, or "" for one more question. The form
+ * typed in last comes last. Kept in memory per database and job, so it outlasts the window and a
+ * look at another job.
+ */
+const halfWritten = new WeakMap<Native, Map<string, Map<string, Typed>>>();
+
+function halfWrittenFor(native: Native, jobId: string): Map<string, Typed> {
+  const jobs = halfWritten.get(native) ?? new Map<string, Map<string, Typed>>();
+  halfWritten.set(native, jobs);
+  const forms = jobs.get(jobId) ?? new Map<string, Typed>();
+  jobs.set(jobId, forms);
+  return forms;
+}
+
 /**
  * One change to the answers at a time. It is held outside the window, so a draft still being
  * written is known after the window is closed and opened again.
@@ -19,13 +39,18 @@ type ReadAnswer = Awaited<ReturnType<typeof answersToRead>>[number];
 export function useAnswering() {
   const act = useAct();
   const [drafting, setDrafting] = useState(false);
+  /**
+   * The key of the form that is open, "" for one more question (a key is never empty), or null for
+   * none. Undefined until one is picked, which opens the one last typed in.
+   */
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const draft = async (jobId: string, question: string) => {
     setDrafting(true);
     const drafted = await act.run((n) => draftAnswer(n, jobId, question));
     setDrafting(false);
     return drafted;
   };
-  return { ...act, drafting, draft };
+  return { ...act, drafting, draft, picked, setPicked };
 }
 
 type Answering = ReturnType<typeof useAnswering>;
@@ -42,16 +67,34 @@ interface Props {
 export function AnswersDialog({ jobId, approved, answering, onClose }: Props) {
   const load = useCallback((n: Native) => answersToRead(n.db, jobId), [jobId]);
   const { data: answers, problem } = useLoad(load);
-  /** The key of the answer being changed, or "" for one more question. A key is never empty. */
-  const [open, setOpenOnly] = useState<string | null>(null);
-  const { forget } = answering;
+  const { native } = useApp();
+  const unsaved = halfWrittenFor(native, jobId);
+  const { forget, picked, setPicked } = answering;
+  const open = picked === undefined ? ([...unsaved.keys()].at(-1) ?? null) : picked;
   /** What went wrong belongs to the form it happened in, so it goes with that form. */
   const setOpen = (key: string | null) => {
     forget();
-    setOpenOnly(key);
+    setPicked(key);
+  };
+  const form: Form = {
+    typed: (key) => unsaved.get(key),
+    keep(key, typed) {
+      unsaved.delete(key);
+      if (typed) unsaved.set(key, typed);
+      setPicked(key);
+    },
+    /** A save can finish after its window closed, so this leaves any other form as it is. */
+    done(key) {
+      unsaved.delete(key);
+      setPicked((now) => (now === key || now === undefined ? null : now));
+    },
+  };
+  const close = () => {
+    setPicked(undefined);
+    onClose();
   };
   const add = approved ? null : open === "" ? (
-    <NewAnswer jobId={jobId} answering={answering} onDone={() => setOpen(null)} />
+    <NewAnswer jobId={jobId} answering={answering} form={form} onCancel={() => setOpen(null)} />
   ) : (
     <Button onClick={() => setOpen("")} disabled={answering.busy}>
       Add a question from their form
@@ -59,7 +102,7 @@ export function AnswersDialog({ jobId, approved, answering, onClose }: Props) {
   );
 
   return (
-    <Dialog title="Your answers" onClose={onClose}>
+    <Dialog title="Your answers" onClose={close}>
       <div className={styles.body}>
         {approved ? <p>Take the approval back first to change an answer.</p> : null}
         <Problem>{problem}</Problem>
@@ -74,9 +117,10 @@ export function AnswersDialog({ jobId, approved, answering, onClose }: Props) {
                   jobId={jobId}
                   answer={answer}
                   approved={approved}
-                  changing={open === answer.key}
+                  changing={!approved && open === answer.key}
                   setChanging={(changing) => setOpen(changing ? answer.key : null)}
                   answering={answering}
+                  form={form}
                 />
               ))}
             </ul>
@@ -89,6 +133,15 @@ export function AnswersDialog({ jobId, approved, answering, onClose }: Props) {
   );
 }
 
+/** What a form keeps while it is half-written. */
+interface Form {
+  typed: (key: string) => Typed | undefined;
+  /** Without `typed` there is nothing half-written to keep. */
+  keep: (key: string, typed?: Typed) => void;
+  /** Lets go of what was typed and closes its form. */
+  done: (key: string) => void;
+}
+
 interface RowProps {
   jobId: string;
   answer: ReadAnswer;
@@ -96,15 +149,16 @@ interface RowProps {
   changing: boolean;
   setChanging: (changing: boolean) => void;
   answering: Answering;
+  form: Form;
 }
 
-function Row({ jobId, answer, approved, changing, setChanging, answering }: RowProps) {
+function Row({ jobId, answer, approved, changing, setChanging, answering, form }: RowProps) {
   const id = useId();
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     const said = formText(event);
     const saved = await answering.run((n) => changeAnswer(n, jobId, answer.key, said("answer")));
-    if (saved) setChanging(false);
+    if (saved) form.done(answer.key);
   }
 
   return (
@@ -112,13 +166,23 @@ function Row({ jobId, answer, approved, changing, setChanging, answering }: RowP
       <h3 id={id}>{answer.question}</h3>
       {changing ? (
         <form className={styles.form} onSubmit={(e) => void save(e)}>
-          <TextArea label="Your answer" name="answer" defaultValue={answer.answer} rows={5} required autoFocus />
+          <TextArea
+            label="Your answer"
+            name="answer"
+            defaultValue={form.typed(answer.key)?.answer ?? answer.answer}
+            onChange={({ target: { value } }) =>
+              form.keep(answer.key, value === answer.answer ? undefined : { answer: value })
+            }
+            rows={5}
+            required
+            autoFocus
+          />
           <Problem>{answering.problem}</Problem>
           <div className={styles.buttons}>
             <Button look="main" type="submit" disabled={answering.busy}>
               Save this answer
             </Button>
-            <Button look="text" onClick={() => setChanging(false)}>
+            <Button look="text" onClick={() => form.done(answer.key)}>
               Keep it as it was
             </Button>
           </div>
@@ -153,7 +217,20 @@ function Row({ jobId, answer, approved, changing, setChanging, answering }: RowP
   );
 }
 
-function NewAnswer({ jobId, answering, onDone }: { jobId: string; answering: Answering; onDone: () => void }) {
+interface NewAnswerProps {
+  jobId: string;
+  answering: Answering;
+  form: Form;
+  onCancel: () => void;
+}
+
+function NewAnswer({ jobId, answering, form, onCancel }: NewAnswerProps) {
+  const typed = form.typed("");
+  const keep = (box: Typed) => {
+    const both = { ...form.typed(""), ...box };
+    form.keep("", both.question || both.answer ? both : undefined);
+  };
+
   async function save(event: SubmitEvent<HTMLFormElement>) {
     const drafting = event.nativeEvent.submitter?.getAttribute("value") === "draft";
     const said = formText(event);
@@ -165,15 +242,25 @@ function NewAnswer({ jobId, answering, onDone }: { jobId: string; answering: Ans
             if (drafting) throw new Error("Empty the answer box to have it drafted, or save your own words.");
             await addAnswer(n, jobId, question, answer);
           });
-    if (saved) onDone();
+    if (saved) form.done("");
   }
 
   return (
     <form className={styles.form} onSubmit={(e) => void save(e)}>
-      <TextField label="Their question" name="question" required autoFocus readOnly={answering.busy} />
+      <TextField
+        label="Their question"
+        name="question"
+        defaultValue={typed?.question}
+        onChange={(e) => keep({ question: e.target.value })}
+        required
+        autoFocus
+        readOnly={answering.busy}
+      />
       <TextArea
         label="Your answer"
         name="answer"
+        defaultValue={typed?.answer}
+        onChange={(e) => keep({ answer: e.target.value })}
         rows={4}
         hint="Leave it empty to have it drafted."
         readOnly={answering.busy}
@@ -186,7 +273,7 @@ function NewAnswer({ jobId, answering, onDone }: { jobId: string; answering: Ans
         <Button type="submit" value="draft" disabled={answering.busy}>
           Draft it from my facts
         </Button>
-        <Button look="text" onClick={onDone}>
+        <Button look="text" onClick={onCancel}>
           Cancel
         </Button>
       </div>
