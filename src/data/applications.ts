@@ -1,5 +1,6 @@
 import type { BoardKind, Native } from "@/native/native";
 import { update, type Db, type Statement } from "./db";
+import { letterToSend } from "./letters";
 import { resumeFor } from "./resumes";
 
 export interface Answer {
@@ -66,14 +67,19 @@ export function formJobs(db: Db): Promise<FormJob[]> {
   );
 }
 
-/** The person's yes to exactly what is there now. Only a button they press calls this. */
-export async function approve({ db, now }: Native, jobId: string): Promise<void> {
+/**
+ * The person's yes to exactly what is there now. Only a button they press calls this. `seen.letter` is
+ * the cover letter they were shown, or null for none: a yes never covers another one.
+ */
+export async function approve({ db, now }: Native, jobId: string, seen?: { letter: string | null }): Promise<void> {
   const [empty] = await db.all(
     `select 1 from applications a where a.job_id = ? and a.state = 'ready'
       and not exists (select 1 from resume_lines l where l.resume_id = a.resume_id)`,
     [jobId],
   );
   if (empty) throw new Error("Every line is left out of this résumé. Put a line back, or start again from your facts.");
+  if (seen && (await letterToSend(db, jobId)) !== seen.letter)
+    throw new Error("The cover letter changed since this page showed it. Read it, then approve.");
   await db.batch([
     update("applications", { state: "approved", approved_at: now().toISOString() }, { job_id: jobId, state: "ready" }),
   ]);
