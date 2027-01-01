@@ -2,6 +2,7 @@ import { z } from "zod";
 import { saveAnswer } from "@/data/answers";
 import { answersFor, formJobs, markFilled, markSent, type FormJob } from "@/data/applications";
 import { letterAsItGoes } from "@/data/letters";
+import { whyHeld } from "@/data/held-answers";
 import { resumeFor } from "@/data/resumes";
 import { uploadKind } from "@/data/settings";
 import type { Paper } from "@/domain/letter";
@@ -18,6 +19,7 @@ const question = z.discriminatedUnion("type", [
   z.strictObject({
     version,
     type: z.literal("learned"),
+    jobId: jobId.optional(),
     question: z.string().max(2000),
     answer: z.string().max(10_000),
     sure: z.literal(true).optional(),
@@ -91,7 +93,8 @@ function base64(bytes: Uint8Array): string {
 /** What the form is filled with: the résumé, cover letter and answers of the application the person approved. */
 async function approvedReply(native: Native, makePdf: MakePdf, { jobId, company, title }: FormJob) {
   const resume = (await resumeFor(native.db, jobId))!;
-  const answers = await answersFor(native, jobId);
+  const held = await whyHeld(native.db);
+  const answers = (await answersFor(native, jobId)).filter(({ question }) => held(question, company) === null);
   const going = await letterAsItGoes(native.db, jobId);
   const kind = await uploadKind(native.db);
   const { person } = resume;
@@ -162,7 +165,7 @@ export async function answerExtension(native: Native, makePdf: MakePdf, asked: u
   const said = read.data;
   if (said.type === "page") return replyToPage(native, makePdf, said.url);
   if (said.type === "learned") {
-    await saveAnswer(native, said.question, said.answer, { sure: said.sure });
+    await saveAnswer(native, said.question, said.answer, { sure: said.sure, jobId: said.jobId });
     return { ok: true };
   }
   return record(native, said.type, said.jobId);

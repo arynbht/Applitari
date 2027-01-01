@@ -1,18 +1,27 @@
 import { useId, useState, type SyntheticEvent } from "react";
 import { forgetAnswer, saveAnswer, savedAnswers } from "@/data/answers";
+import { whyHeld, whyHeldEverywhere, type HeldWhy } from "@/data/held-answers";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { TextArea, TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
+import { HeldBack } from "@/ui/held-back";
 import { Empty, Problem } from "@/ui/notice";
 import { SureQuestion } from "@/ui/sure-question";
 import styles from "./settings.module.css";
 
-const load = ({ db }: Native) => savedAnswers(db);
+async function load({ db }: Native) {
+  const [saved, held, everywhere] = [await savedAnswers(db), await whyHeld(db), await whyHeldEverywhere(db)];
+  return saved.map((a) => ({ ...a, held: everywhere(a.question), unsure: held(a.question) === "unsure" }));
+}
 
-type Saved = Awaited<ReturnType<typeof savedAnswers>>[number];
+type Saved = Awaited<ReturnType<typeof savedAnswers>>[number] & {
+  held: HeldWhy | null;
+  /** Whether the person still has to say that it asks nothing private before every form can have it. */
+  unsure: boolean;
+};
 
 /** The answers used on every form. */
 export function SavedAnswers() {
@@ -50,9 +59,11 @@ function Row({ saved }: { saved: Saved }) {
     <li className={styles.row}>
       <b className={styles.name}>{saved.question}</b>
       <span className={styles.choices}>
-        <Button look="text" aria-label={`Change the answer to “${saved.question}”`} onClick={() => setChanging(true)}>
-          Change
-        </Button>
+        {saved.held === "private" ? null : (
+          <Button look="text" aria-label={`Change the answer to “${saved.question}”`} onClick={() => setChanging(true)}>
+            Change
+          </Button>
+        )}
         <Button
           look="text"
           aria-label={`Forget the answer to “${saved.question}”`}
@@ -62,7 +73,10 @@ function Row({ saved }: { saved: Saved }) {
           Forget
         </Button>
       </span>
-      <span className={styles.words}>{saved.answer}</span>
+      <span className={styles.words}>
+        {saved.answer}
+        <HeldBack why={saved.held} />
+      </span>
       <Problem>{problem}</Problem>
       {changing ? <AnswerForm saved={saved} onClose={() => setChanging(false)} /> : null}
     </li>
@@ -98,6 +112,7 @@ function AnswerForm({ saved, onClose }: { saved?: Saved; onClose: () => void }) 
           </>
         )}
         <TextArea label="Your answer" name="answer" defaultValue={saved?.answer} />
+        {saved?.unsure ? <SureQuestion question={saved.question} /> : null}
         <Problem>{problem}</Problem>
         <div className={styles.buttons}>
           <Button look="main" type="submit" disabled={busy}>

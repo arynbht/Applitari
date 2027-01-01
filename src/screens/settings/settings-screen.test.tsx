@@ -176,6 +176,28 @@ describe("saved answers", () => {
     expect(await answerTo(unsure)).toBe("Zwei Wochen.");
   });
 
+  test("say which are held back, and let one go once I tick", async () => {
+    const unsure = "Wie lang ist deine Kündigungsfrist?";
+    for (const [key, question] of [
+      ["wie lang ist deine kündigungsfrist", unsure],
+      ["do you smoke", "Do you smoke?"],
+    ] as const)
+      await native.db.batch([insert("saved_answers", { key, question, answer: "Nein", updated_at: "now" })]);
+    const user = await open();
+    expect(row("Do you smoke?").getByText(/^Held back from every form/)).toBeTruthy();
+    expect(
+      row("Do you smoke?")
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Forget"]);
+    expect(row(VISA).queryByText(/^Held back/)).toBeNull();
+    await user.click(row(unsure).getByRole("button", { name: /^Change/ }));
+    await user.click(dialog().getByRole("checkbox", { name: "It asks nothing private" }));
+    await press(user, "Save this answer");
+    await waitFor(() => expect(row(unsure).queryByText(/^Held back/)).toBeNull());
+    expect(await answerTo(unsure)).toBe("Nein");
+  });
+
   test("say when a change or a forgotten answer reaches an application", async () => {
     await open();
     expect(

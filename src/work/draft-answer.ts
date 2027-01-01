@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { answeredByYou, draftingFor, factsToDraftFrom, knownSkills, saveDraft } from "@/data/answers";
+import { answeredByYou, companyOf, draftingFor, factsToDraftFrom, knownSkills, saveDraft } from "@/data/answers";
+import type { Statement } from "@/data/db";
+import { checkAsked } from "@/data/held-answers";
 import { addsClaims } from "@/domain/compose";
 import { numbersIn } from "@/domain/numbers";
-import { isPrivate, isUnsure, PRIVATE_QUESTION, questionKey, UNSURE_QUESTION } from "@/domain/questions";
+import { questionKey } from "@/domain/questions";
 import type { Native } from "@/native/native";
 import { ask, BadAnswer, fromAStranger } from "./ask";
 
@@ -26,7 +28,7 @@ export async function draftAnswer(
   question: string,
   { sure = false }: { sure?: boolean } = {},
 ): Promise<void> {
-  const asked = checkedQuestion(question, sure);
+  const { asked, said } = await checkedQuestion(native, jobId, question, sure);
   const job = await draftingFor(native.db, jobId);
   if (!job) throw new Error("Make the résumé first.");
   if (job.state !== "ready") throw new Error("You already approved this application.");
@@ -34,6 +36,7 @@ export async function draftAnswer(
     throw new Error("You already answered that one in your own words. Change your answer instead.");
   const facts = await factsToDraftFrom(native.db);
   if (facts.length === 0) throw new Error("Add a fact in My proof first.");
+  if (said.length > 0) await native.db.batch(said);
 
   const prompt = [
     "The posting:",
@@ -50,12 +53,16 @@ export async function draftAnswer(
 }
 
 /** Refused here, a question that is private, or may be, never reaches Claude. */
-function checkedQuestion(question: string, sure: boolean): string {
-  if (isPrivate(question)) throw new Error(PRIVATE_QUESTION);
+async function checkedQuestion(
+  { db }: Native,
+  jobId: string,
+  question: string,
+  sure: boolean,
+): Promise<{ asked: string; said: Statement[] }> {
   if (!questionKey(question)) throw new Error("Write the question.");
   if (question.length > LONGEST_QUESTION) throw new Error("That is too long for one question.");
-  if (!sure && isUnsure(question)) throw new Error(UNSURE_QUESTION);
-  return question.trim();
+  const said = await checkAsked(db, question, { sure, company: await companyOf(db, jobId) });
+  return { asked: question.trim(), said };
 }
 
 /** Asks, and asks once more when the draft says more than the facts it names. */

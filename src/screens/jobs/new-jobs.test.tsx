@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { followedBoards, stopFollowing } from "@/data/boards";
 import { update } from "@/data/db";
 import { everySearch, savedSearches } from "@/data/searches";
 import { fillSample, fillSent, SAMPLE_NOW } from "@/sample/fill";
@@ -206,6 +207,21 @@ describe("where it looked and what it left out", () => {
       "Were the same job in a second place9",
       "You had already seen or skipped6",
     ]);
+  });
+
+  test("doesn't count a company I stopped following today under those I follow", async () => {
+    const boards = await followedBoards(native.db);
+    await stopFollowing(native, boards[0]!.id);
+    show();
+    expect(
+      (await part(/^Where it looked/)).getByText("10 companies, their own pages, and one you no longer follow"),
+    ).toBeTruthy();
+    cleanup();
+    for (const { id } of boards) await stopFollowing(native, id);
+    show();
+    expect(
+      (await part(/^Where it looked/)).getByText("None now. It looked at eleven you no longer follow"),
+    ).toBeTruthy();
   });
 
   test("lists all 39 with where each was", async () => {

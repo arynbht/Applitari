@@ -148,9 +148,9 @@ const look = () =>
 
 const fill = (job) =>
   safely(async () => {
-    const { person, file, letter } = job;
+    const { person, company, file, letter } = job;
     const answers = { ...job.answers, ...justThisTime[job.jobId] };
-    const result = await onPage({ type: "fill", person, file, letter, answers });
+    const result = await onPage({ type: "fill", person, company, file, letter, answers });
     if (!result) throw new Error("The form went away while I was filling it in. Reload the page and look again.");
     if (result.problem) throw new Error(result.problem);
     if (open?.jobId !== job.jobId) await ask({ type: "filled", jobId: job.jobId });
@@ -158,7 +158,8 @@ const fill = (job) =>
     showResult(job, result);
   });
 
-const UNREADABLE = "Applitari can’t read this one. Answer only if it asks nothing private, or leave it for the page.";
+const UNREADABLE =
+  "Applitari doesn’t know every word here. Answer only if it asks nothing private, or leave it for the page.";
 
 function newQuestion(job, { question, options, unsure }) {
   const input = options ? make("select") : make("input", { autocomplete: "off" });
@@ -179,7 +180,13 @@ function newQuestion(job, { question, options, unsure }) {
     void safely(async () => {
       (justThisTime[job.jobId] ??= {})[globalThis.applitariQuestions.key(question)] = input.value;
       // Ticking the box for a question Applitari can't read says that it asks nothing private.
-      const learned = { type: "learned", question, answer: input.value, ...(unsure && { sure: true }) };
+      const learned = {
+        type: "learned",
+        jobId: job.jobId,
+        question,
+        answer: input.value,
+        ...(unsure && { sure: true }),
+      };
       if (keep.checked) await ask(learned);
       await fill(job);
     });

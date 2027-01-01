@@ -66,6 +66,19 @@ test("a company on SmartRecruiters can be followed by its careers link @phone", 
   await expect(companies.getByRole("listitem").filter({ hasText: "AbbotMills" })).toContainText("Not checked yet.");
 });
 
+test("a double click on Stop following stops only that one, and it can be followed again @phone", async ({ page }) => {
+  await page.goto("/#/jobs");
+  const companies = page.getByRole("region", { name: "Companies you follow" });
+  const stop = companies.getByRole("button", { name: /^Stop following/ });
+  await companies.getByRole("button", { name: /^Show all/ }).click();
+  const before = await stop.count();
+  await stop.nth(1).dblclick();
+  await expect(companies.getByText(/^You stopped following/)).toBeVisible();
+  await expect(stop).toHaveCount(before - 1);
+  await companies.getByRole("button", { name: /^Follow it again/ }).click();
+  await expect(stop).toHaveCount(before);
+});
+
 test("a pasted posting starts in the company box @phone", async ({ page }) => {
   await page.goto("/#/jobs");
   await page.getByRole("button", { name: "Paste a posting" }).press("Enter");

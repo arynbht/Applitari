@@ -124,6 +124,14 @@ test("asks before sending Claude a question it can't tell is English", async () 
   expect(await app.db.all("select 1 from claude_runs")).toEqual([]);
 });
 
+test.each(["What is your Konfession?", "What is your ra\u00adce?", "Do you smoke?"])(
+  "never sends %j to Claude as it is",
+  async (question) => {
+    await expect(draftAnswer(app, "tidewell", question)).rejects.toThrow();
+    expect(app.asked).toEqual([]);
+  },
+);
+
 test("drafts it once I say it asks nothing private", async () => {
   app.answers = [good];
   await draftAnswer(app, "tidewell", UNSURE, { sure: true });

@@ -145,12 +145,8 @@ test("fills what is known, asks the one new question, and never presses Submit",
     authorized: "Yes",
     shift: "Yes",
   });
-  expect(heard).toContainEqual({
-    type: "learned",
-    question: "Can you be on call one week in eight?",
-    answer: "Yes",
-    version,
-  });
+  const onCall = { question: "Can you be on call one week in eight?", answer: "Yes" };
+  expect(heard).toContainEqual({ type: "learned", jobId: "tidewell", ...onCall, version });
 
   await panel.getByRole("button", { name: "I sent it" }).click();
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Written down as sent");
@@ -215,11 +211,12 @@ const alsoAsk = (page: Page, labels: string[]) =>
     }
   }, labels);
 
-const UNREADABLE = "Applitari can’t read this one. Answer only if it asks nothing private, or leave it for the page.";
+const UNREADABLE =
+  "Applitari doesn’t know every word here. Answer only if it asks nothing private, or leave it for the page.";
 
 test("asks me about a question it can't read, and remembers the answer only if I tick the box", async () => {
   const [page, panel] = await open("https://jobs.lever.co/kestrel/1/apply");
-  await alsoAsk(page, ["Wohnort ✱", "Website de votre référent ✱", "Can you work weekends? ✱"]);
+  await alsoAsk(page, ["Wohnort ✱", "Website de votre référent ✱", "Why Tidewell Energy? ✱"]);
   await alsoAsk(page, ["Spitzname", "Portfolio de clientes", "Cover letter"]);
   await panel.getByRole("button", { name: "Fill it in" }).click();
 
@@ -229,8 +226,8 @@ test("asks me about a question it can't read, and remembers the answer only if I
   const keep = (question: string) => asked(question).getByLabel("Remember it for other forms");
   await expect(keep("Wohnort")).not.toBeChecked();
   await expect(keep("Website de votre référent")).not.toBeChecked();
-  await expect(keep("Can you work weekends?")).toBeChecked();
-  await expect(asked("Can you work weekends?")).not.toContainText(UNREADABLE);
+  await expect(keep("Why Tidewell Energy?")).toBeChecked();
+  await expect(asked("Why Tidewell Energy?")).not.toContainText(UNREADABLE);
   await expect(panel.getByText("Spitzname")).toHaveCount(0);
   await expect(page.getByLabel("Website de votre référent")).toHaveValue("");
   await expect(page.getByLabel("Portfolio de clientes")).toHaveValue("");
@@ -249,7 +246,7 @@ test("asks me about a question it can't read, and remembers the answer only if I
   await expect(page.getByLabel("Wohnort")).toHaveValue("Portland");
   await expect(page.getByLabel("Website de votre référent")).toHaveValue("https://referee.example");
   expect(heard.filter((q) => q.type === "learned")).toEqual([
-    { type: "learned", question: "Wohnort", answer: "Portland", sure: true, version },
+    { type: "learned", jobId: "tidewell", question: "Wohnort", answer: "Portland", sure: true, version },
   ]);
 });
 

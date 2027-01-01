@@ -1,6 +1,7 @@
-import { isPrivate, isUnsure, PRIVATE_QUESTION, questionKey, UNSURE_QUESTION } from "@/domain/questions";
+import { questionKey } from "@/domain/questions";
 import type { Native } from "@/native/native";
 import { update, type Db } from "./db";
+import { checkAsked, forgetSaid, whyHeld } from "./held-answers";
 
 interface SavedAnswer {
   key: string;
@@ -14,35 +15,42 @@ interface SavedAnswer {
  */
 const CHANGED_BY_YOU = JSON.stringify(["you"]);
 
-/** Refuses a private question, and a blank question or answer. */
+/** Refuses a blank question or answer. */
 function checkedKey(question: string, answer: string): string {
-  if (isPrivate(question)) throw new Error(PRIVATE_QUESTION);
   const key = questionKey(question);
   if (!key) throw new Error("Write the question.");
   if (!answer.trim()) throw new Error("Write an answer.");
   return key;
 }
 
-async function isSaved(db: Db, key: string): Promise<boolean> {
-  const rows = await db.all("select 1 from saved_answers where key = ?", [key]);
-  return rows.length > 0;
+export async function companyOf(db: Db, jobId: string): Promise<string | undefined> {
+  const [job] = await db.all<{ company: string }>("select company from jobs where id = ?", [jobId]);
+  return job?.company;
 }
 
 /**
  * Saves an answer for every form, replacing the one to the same question. Applications waiting for a
  * yes get it too, except where theirs is a draft or was changed for that job. `sure` is the person
- * saying that a new question asks nothing private.
+ * saying that the question asks nothing private, and `jobId` the job whose form asked it.
  */
 export async function saveAnswer(
   { db, now }: Native,
   question: string,
   answer: string,
-  { sure = false }: { sure?: boolean } = {},
+  { sure = false, jobId }: { sure?: boolean; jobId?: string } = {},
 ): Promise<void> {
   const key = checkedKey(question, answer);
-  if (!sure && isUnsure(question) && !(await isSaved(db, key))) throw new Error(UNSURE_QUESTION);
+  const company = jobId === undefined ? undefined : await companyOf(db, jobId);
+  const said = await checkAsked(db, question, { sure, company });
+  const held = await whyHeld(db);
+  const waiting = await db.all<{ id: string; company: string }>(
+    "select j.id, j.company from applications a join jobs j on j.id = a.job_id where a.state = 'ready'",
+  );
+  // A question that names one employer is an unknown word on another's form.
+  const fits = waiting.filter((job) => said.length > 0 || held(question, job.company) === null);
   const words = [key, question.trim(), answer.trim()];
   await db.batch([
+    ...said,
     {
       sql: `insert into saved_answers (key, question, answer, updated_at) values (?, ?, ?, ?)
         on conflict (key) do update set
@@ -52,10 +60,10 @@ export async function saveAnswer(
     {
       sql: `insert into application_answers (job_id, key, question, answer)
         select a.job_id, ?, ?, ? from applications a join jobs j on j.id = a.job_id
-        where a.state = 'ready' and j.skipped_at is null
+        where a.state = 'ready' and j.skipped_at is null and j.id in (select value from json_each(?))
         on conflict (job_id, key) do update set question = excluded.question, answer = excluded.answer
           where application_answers.drafted = 0 and application_answers.fact_ids = '[]'`,
-      params: words,
+      params: [...words, JSON.stringify(fits.map((job) => job.id))],
     },
   ]);
 }
@@ -82,14 +90,17 @@ export function forgetAnswer(db: Db, key: string): Promise<void> {
         where ${copies} and job_id in (select job_id from applications where state = 'ready')`,
       params: [key],
     },
+    forgetSaid(key),
   ]);
 }
 
 /**
  * Brings the saved answers into a job's application while it is waiting for a yes. Drafts and
- * answers changed for this job stay.
+ * answers changed for this job stay, and a saved answer that is held back isn't brought in.
  */
-export function prepareAnswers({ db }: Native, jobId: string): Promise<void> {
+export async function prepareAnswers({ db }: Native, jobId: string): Promise<void> {
+  const [held, company, saved] = [await whyHeld(db), await companyOf(db, jobId), await savedAnswers(db)];
+  const free = saved.filter(({ question }) => held(question, company) === null).map(({ key }) => key);
   const waiting = "exists (select 1 from applications where job_id = ? and state = 'ready')";
   return db.batch([
     {
@@ -98,9 +109,10 @@ export function prepareAnswers({ db }: Native, jobId: string): Promise<void> {
     },
     {
       sql: `insert into application_answers (job_id, key, question, answer)
-        select ?, key, question, answer from saved_answers where ${waiting}
+        select ?, key, question, answer from saved_answers
+        where key in (select value from json_each(?)) and ${waiting}
         on conflict (job_id, key) do nothing`,
-      params: [jobId, jobId],
+      params: [jobId, JSON.stringify(free), jobId],
     },
   ]);
 }
@@ -125,8 +137,8 @@ export async function addAnswer(
   { sure = false }: { sure?: boolean } = {},
 ): Promise<void> {
   const key = checkedKey(question, answer);
-  if (!sure && isUnsure(question)) throw new Error(UNSURE_QUESTION);
   await db.batch([
+    ...(await checkAsked(db, question, { sure, company: await companyOf(db, jobId) })),
     {
       sql: `insert into application_answers (job_id, key, question, answer, fact_ids) values (?, ?, ?, ?, ?)
         on conflict (job_id, key) do update set
@@ -137,11 +149,21 @@ export async function addAnswer(
 }
 
 /** Changes one answer for one job. The words are then the person's own, not a draft. */
-export async function changeAnswer({ db }: Native, jobId: string, key: string, answer: string): Promise<void> {
+export async function changeAnswer(
+  { db }: Native,
+  jobId: string,
+  key: string,
+  answer: string,
+  { sure = false }: { sure?: boolean } = {},
+): Promise<void> {
   if (!answer.trim()) throw new Error("Write an answer.");
-  const [there] = await db.all("select 1 from application_answers where job_id = ? and key = ?", [jobId, key]);
+  const [there] = await db.all<{ question: string }>(
+    "select question from application_answers where job_id = ? and key = ?",
+    [jobId, key],
+  );
   if (!there) throw new Error("That question isn’t on this application.");
   await db.batch([
+    ...(await checkAsked(db, there.question, { sure, company: await companyOf(db, jobId) })),
     update(
       "application_answers",
       { answer: answer.trim(), drafted: 0, fact_ids: CHANGED_BY_YOU },

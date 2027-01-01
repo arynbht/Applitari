@@ -1,5 +1,9 @@
 /** The questions a job form asks: which are the same one, and which Applitari won't touch. */
 
+import { ENGLISH_WORDS } from "./english-words";
+import { NAMES, ORDINARY, SHARED_WORDS } from "./known-words";
+import { PRIVATE_MONEY } from "./private-money";
+import { PRIVATE_ABROAD, PRIVATE_AT_HOME } from "./private-names";
 import { PRIVATE, words } from "./private-questions";
 
 export const PRIVATE_QUESTION =
@@ -8,51 +12,40 @@ export const PRIVATE_QUESTION =
 export const UNSURE_QUESTION =
   "Applitari can’t tell whether this asks something private, so say that it asks nothing private or answer it on the form.";
 
-/** English words that forms use. None is also a common word in the languages of `SHARED_WORDS`. */
-const ENGLISH_WORDS = new Set(
-  `about accept additional address agnostic agree and any anyone anything applied apply are around
-attached authorized available based be before being biggest both bring build building built by
-cannot choose citizen city commute company could country county ctc current currently customers day days degree
-deployed descent desired device did does drivers driving each earliest education eight eligible
-eircode email employed employee employment enjoy enterprise examples expectations expected experience
-explain family favorite first five forename forenames from give given have hear heard here highest hourly hours how if interest
-interested interests its join know known lakh lakhs language languages latest learn least legally length
-license like looking love make manage managed many may mean medical month months more most much must
-my need new next now number offer one only other our out own people period phone pincode please postcode preferred
-previous previously probation profile pronunciation proud provide query reason referral referred
-references relocate relocation request require required requirements right salary say seeking select
-served shift should slow solved some something speak street strength strengths string suburb supplier
-suppliers surname systems telephone tell than thank that the their them there these they thing things think this those
-three title today town travel two united university url us used using way weakness weeks were what whats
-when where whether which who whom whose why willing with within without work worked working would
-write year years yes yet you your youre yourself youve zip`.split(/\s+/),
-);
-
-/**
- * English words, and names used everywhere, that are also common in Spanish, French, German,
- * Portuguese, Italian or Dutch. They count as English only beside one of `ENGLISH_WORDS`.
- */
-const SHARED_WORDS = new Set(
-  `a all alter am an analytics as at background been benchmarks best bi business call can check cloud
-code come cover customer cv data date dates describe description diagnose do dont driver e employer
-en familiar fix for four full genre github gradient graduation had hard has he i in information
-interview is job last letter level licence link linkedin links location long mail man manager me
-minimum mobile model name native no notice of office on open or over page past per personal place
-plan portfolio position postal problem product production province range rate record relevant resume résumé
-role school see sex sexe show skills so source sponsorship start state team time to tools trace type
-upload use valid vet want was we website week weekend weekends will zone`.split(/\s+/),
-);
-
 /** Labels made only of `SHARED_WORDS` that are English as a whole. */
 const ENGLISH_PHRASES = words("cover letter", "full name", "last name", "start date", "^province$");
+const ORDINARY_ANYWHERE = new RegExp(ORDINARY, "g");
+
+/** Letters of other alphabets, and a few rare Latin ones, beside the plain letter each looks like. */
+const LOOK_ALIKES = new Map(
+  ["аa вb еe кk мm нh оo рp сc тt уy хx ѕs іi јj ԁd һh ԛq ԝw ӏl", "αa βb εe ηn ιi κk νv οo ρp τt υu χx γy", "ıi ɑa ɡg"]
+    .join(" ")
+    .split(" ")
+    .map(([letter, plain]) => [letter!, plain!]),
+);
+
+const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu;
+
+/** Without what can't be seen, such as a soft hyphen in the middle of a word. */
+function withoutInvisible(text: string): string {
+  return text.replace(INVISIBLE, "").normalize("NFKC");
+}
+
+/** "r a c e" and "r.a.c.e" as "race", and "U.S." as "US". */
+function joinLetters(text: string): string {
+  return text
+    .replace(/['’]/g, "")
+    .replace(/(?<![\p{L}\p{N}])\p{L}(?:([^\p{L}\p{N}]{1,3})\p{L}(?:\1\p{L})+|\.\p{L})(?![\p{L}\p{N}])/gu, (letters) =>
+      letters.replace(/[^\p{L}]/gu, ""),
+    );
+}
 
 /**
  * One key for a question however it is typed: case, punctuation, "*" and "(required)" aside. A "+" or
  * "#" that ends a word is part of its name, so C, C++ and C# stay three questions.
  */
 export function questionKey(text: string): string {
-  return text
-    .normalize("NFKC")
+  return withoutInvisible(text)
     .toLowerCase()
     .replace(/\((required|optional)\)/g, " ")
     .replace(/['’]/g, "")
@@ -64,37 +57,92 @@ export function questionKey(text: string): string {
 
 /** True for what is never saved, answered or sent to Claude. When unsure, a question is private. */
 export function isPrivate(text: string): boolean {
-  // "License#" asks for a number here, where in a key "#" is the end of a name such as C#.
-  const spelled = withoutAccents(text).replace(/\+/g, " plus ").replace(/#/g, " number ");
-  return [spelled, splitFieldName(spelled)].some((asked) => {
-    const key = questionKey(asked);
-    return PRIVATE.some((pattern) => pattern.test(key));
+  // What can't be seen may be inside a word, or all that stands between two.
+  return [text, text.replace(INVISIBLE, " ")].some((seen) => {
+    // "License#" asks for a number here, where in a key "#" is the end of a name such as C#.
+    const spelled = inPlainLetters(seen).replace(/\+/g, " plus ").replace(/#/g, " number ");
+    return [spelled, splitFieldName(spelled), joinLetters(spelled)].some((asked) => {
+      const key = questionKey(asked);
+      return [...PRIVATE, ...PRIVATE_MONEY].some((pattern) => pattern.test(key));
+    });
   });
 }
 
 /**
- * True for a question that isn't private but can't be told to be English, so `isPrivate` may have
- * missed what it asks: the person says whether it does.
+ * True for a question that isn't private but has a word Applitari doesn't know, or can't be told to be
+ * English. `isPrivate` may have missed what it asks, so the person says whether it does. The name of the
+ * `company` that asks is known, where it stands as a name.
  */
-export function isUnsure(text: string): boolean {
+export function isUnsure(text: string, company = ""): boolean {
   if (isPrivate(text)) return false;
-  if (/(?!\p{Script=Latin})\p{L}/u.test(text.normalize("NFKC"))) return true;
-  const asked = wordsOf(text);
-  const english = asked.some((word) => ENGLISH_WORDS.has(word)) || ENGLISH_PHRASES.test(asked.join(" "));
-  const known = asked.filter((word) => ENGLISH_WORDS.has(word) || SHARED_WORDS.has(word)).length;
-  return !english || known * 2 < asked.length;
+  if (/(?!\p{Script=Latin})\p{L}/u.test(withoutInvisible(text))) return true;
+  const asked = wordsOf(withoutEmployer(withoutInvisible(text), withoutInvisible(company).trim())).join(" ");
+  const left = asked.replace(ORDINARY_ANYWHERE, " ").split(" ").filter(Boolean);
+  const english = left.some(isEnglish) || ENGLISH_PHRASES.test(asked) || ORDINARY.test(asked);
+  return !english || !left.every(isKnown);
+}
+
+const isEnglish = (word: string) => [word, ...withoutEnding(word)].some((plain) => ENGLISH_WORDS.has(plain));
+
+/** After these a name would be what is asked about: "What is your Konfession?" */
+const ASKS_ABOUT = "(?:[Yy]ours?|[Yy]ou|[Mm]y|[Aa]n?|[Aa]ny|[Hh]ave)";
+const IN_A_NAME = new Set("your yours you my is are".split(" "));
+
+/** The question without the whole name of the employer that asks it. An employer chooses its own name. */
+function withoutEmployer(question: string, company: string): string {
+  if (!company || couldAsk(company)) return question;
+  const name = company.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const edge = String.raw`[\p{L}\p{M}\p{N}]`;
+  return question.replace(
+    new RegExp(String.raw`(?<!${edge})(?<!(?<!${edge})${ASKS_ABOUT}\P{L}+)${name}(?:['’]s)?(?!${edge})`, "gu"),
+    " ",
+  );
+}
+
+/** True for a name that could itself be what a question asks about, such as Konfession. */
+function couldAsk(company: string): boolean {
+  const asked = (text: string) => questionKey(joinLetters(inPlainLetters(text)));
+  const name = asked(company).split(" ");
+  const abroad = new Set(PRIVATE_ABROAD.map(asked));
+  return (
+    name.some((word) => abroad.has(word) || IN_A_NAME.has(word)) || name.every((word) => PRIVATE_AT_HOME.has(word))
+  );
+}
+
+/** "2nd", "9am" and "50k" are numbers. */
+const isKnown = (word: string) =>
+  isEnglish(word) ||
+  [word, ...withoutEnding(word)].some((plain) => SHARED_WORDS.has(plain)) ||
+  NAMES.has(word) ||
+  /^\d+(?:st|nd|rd|th|am|pm|k)$/.test(word);
+
+/** What "teams", "matches", "studies", "asked", "using" and "planned" may be forms of. */
+function withoutEnding(word: string): string[] {
+  return [
+    word.replace(/(?<=..[^s])s$/, ""),
+    word.replace(/(?<=.(?:[sxzo]|ch|sh))es$/, ""),
+    word.replace(/(?<=..)ie[sd]$/, "y"),
+    word.replace(/(?<=..)(?:ed|ing)$/, ""),
+    word.replace(/(?<=..)(?:ed|ing)$/, "e"),
+    word.replace(/(?<=.)(\p{L})\1(?:ed|ing)$/u, "$1"),
+  ];
 }
 
 /** A question's words, numbers and signs aside. A form field's name has its words run together. */
 function wordsOf(text: string): string[] {
-  const spaced = /\s/.test(text.trim()) ? text : splitFieldName(text);
-  return questionKey(spaced.replace(/[+#]/g, " "))
+  const seen = withoutInvisible(text);
+  const spaced = /\s/.test(seen.trim()) ? seen : splitFieldName(seen);
+  return questionKey(joinLetters(spaced).replace(/[+#]/g, " "))
     .split(" ")
     .filter((word) => /\p{L}/u.test(word));
 }
 
-function withoutAccents(text: string): string {
-  return text.normalize("NFKD").replace(/\p{M}/gu, "");
+function inPlainLetters(text: string): string {
+  const plain = withoutInvisible(text).normalize("NFKD").replace(/\p{M}/gu, "");
+  return plain.replace(/\p{L}/gu, (letter) => {
+    const alike = LOOK_ALIKES.get(letter.toLowerCase());
+    return alike === undefined ? letter : letter === letter.toLowerCase() ? alike : alike.toUpperCase();
+  });
 }
 
 /** "dateOfBirth" as "date Of Birth", "SSNLast4" as "SSN Last 4". */

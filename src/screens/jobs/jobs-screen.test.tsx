@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { approve } from "@/data/applications";
-import { addBoard } from "@/data/boards";
+import { addBoard, followedBoards } from "@/data/boards";
 import { insert, update } from "@/data/db";
 import { listJobs } from "@/data/jobs";
 import { writeFor } from "@/domain/country";
@@ -313,8 +313,30 @@ describe("companies I follow", () => {
     const user = show();
     const part = await companies();
     await user.click(await part.findByRole("button", { name: "Stop following Quillon" }));
-    await waitFor(() => expect(part.queryByRole("button", { name: /Quillon/ })).toBeNull());
+    await waitFor(() => expect(part.queryByRole("button", { name: "Stop following Quillon" })).toBeNull());
     expect(await rowOf("Quillon")).toBeTruthy();
+  });
+
+  test("keeps the place of one I stop following, so a second press doesn't reach the next, and takes it back", async () => {
+    for (const company of ["Quillon", "Osprey", "Zephyr"])
+      await addBoard(native, { kind: "lever", token: company.toLowerCase(), company });
+    const user = show();
+    const part = await companies();
+    await part.findByRole("button", { name: "Stop following Quillon" });
+    const names = () => part.getAllByRole("listitem").map((row) => row.textContent);
+    const before = names();
+    const at = before.findIndex((row) => row.startsWith("Quillon"));
+    await user.click(part.getByRole("button", { name: "Stop following Quillon" }));
+    const line = await part.findByText("You stopped following Quillon.");
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(names().map((row, i) => (i === at ? "" : row))).toEqual(before.map((row, i) => (i === at ? "" : row)));
+    expect(names()[at]).toContain("You stopped following Quillon.");
+    expect((await followedBoards(native.db)).map((b) => b.company)).not.toContain("Quillon");
+
+    await user.click(part.getByRole("button", { name: "Follow it again: Quillon" }));
+    expect(await part.findByRole("button", { name: "Stop following Quillon" })).toBeTruthy();
+    expect(names()).toEqual(before);
+    expect((await followedBoards(native.db)).map((b) => b.company)).toContain("Quillon");
   });
 });
 
