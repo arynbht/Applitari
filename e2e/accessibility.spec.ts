@@ -79,3 +79,13 @@ test("a link to another page reads out its headline, and names it in the browser
   await expect(headline).toBeFocused();
   await expect(page).toHaveTitle("Jobs, Applitari");
 });
+
+test("the keyboard goes on from where it was when a press takes its own button away", async ({ page }) => {
+  await open(page, "jobs");
+  await page.getByRole("button", { name: /^Show all \d+ companies$/ }).press("Enter");
+  await page
+    .getByRole("button", { name: /^Stop following/ })
+    .first()
+    .press("Enter");
+  await expect(page.getByRole("region", { name: "Companies you follow" }).locator(":focus")).toHaveCount(1);
+});

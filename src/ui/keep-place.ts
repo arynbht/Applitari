@@ -37,10 +37,12 @@ export function keepPlace(page: HTMLElement): () => void {
   };
   const goOn = () => {
     if (document.activeElement !== body || !last || last.target.isConnected) return;
-    const near = last.around.find(({ element }) => element.isConnected);
+    const left = last.around.filter(({ element }) => element.isConnected && element !== body);
     last = undefined;
     // With the whole page or a whole window gone, something else has the keyboard, or the next page begins.
-    if (near && near.element !== page && near.element !== body) nextTo(near)?.focus({ preventScroll: true });
+    if (left[0]?.element === page) return;
+    const next = left.map(nextTo).find((control) => control !== null);
+    next?.focus({ preventScroll: true });
   };
   const watch = new MutationObserver(() => {
     if (!last || last.target.isConnected) return;

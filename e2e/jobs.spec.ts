@@ -62,7 +62,7 @@ test("a company on SmartRecruiters can be followed by its careers link @phone", 
   await companies
     .getByLabel("Careers link")
     .fill("https://jobs.smartrecruiters.com/AbbotMills/744000012345678-engineer");
-  await companies.getByRole("button", { name: "Follow" }).press("Enter");
+  await companies.getByRole("button", { name: "Follow", exact: true }).press("Enter");
   await expect(companies.getByRole("listitem").filter({ hasText: "AbbotMills" })).toContainText("Not checked yet.");
 });
 
