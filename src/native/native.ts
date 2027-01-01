@@ -46,6 +46,8 @@ export interface Native {
   saveFile: (name: string, bytes: Uint8Array) => Promise<string>;
   /** Saves the browser extension into Documents, shows the folder, and says where it is. */
   saveExtension: () => Promise<string>;
+  /** Why the browser extension can't reach the app, in words, or null when it can. */
+  extensionProblem: () => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
   /** What erasing the database leaves: deletes the copies made before updates and replaces the extension's key. */
   afterErase: () => Promise<void>;

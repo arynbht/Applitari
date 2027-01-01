@@ -10,6 +10,7 @@ use axum::routing::post;
 use rand::distr::{Alphanumeric, SampleString};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -22,7 +23,10 @@ pub struct Bridge {
     key: Mutex<String>,
     send: Send,
     waiting: Mutex<HashMap<String, oneshot::Sender<Value>>>,
+    problem: Mutex<Option<String>>,
 }
+
+const TAKEN: &str = "The extension can't connect, because another program has its place on this computer. It may be Applitari, open under another person's account. Close it there, and the extension can connect.";
 
 pub fn random(length: usize) -> String {
     Alphanumeric.sample_string(&mut rand::rng(), length)
@@ -42,6 +46,7 @@ impl Bridge {
             key: Mutex::new(key),
             send,
             waiting: Mutex::default(),
+            problem: Mutex::default(),
         })
     }
 
@@ -88,9 +93,44 @@ impl Bridge {
             .with_state(self.clone())
     }
 
-    pub async fn serve(self: Arc<Self>) -> std::io::Result<()> {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await?;
-        axum::serve(listener, self.router()).await
+    /// Why the extension can't reach this app, or nothing when it can.
+    pub fn problem(&self) -> Option<String> {
+        self.problem
+            .lock()
+            .unwrap_or_else(|broken| broken.into_inner())
+            .clone()
+    }
+
+    fn note(&self, problem: Option<String>) {
+        *self
+            .problem
+            .lock()
+            .unwrap_or_else(|broken| broken.into_inner()) = problem;
+    }
+
+    /// Answers the extension for as long as the app runs. While the door can't be had it tries again.
+    pub async fn serve(self: Arc<Self>) {
+        self.serve_on(PORT, Duration::from_secs(15)).await;
+    }
+
+    async fn serve_on(self: Arc<Self>, port: u16, again: Duration) {
+        loop {
+            let ended = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+                Ok(listener) => {
+                    self.note(None);
+                    axum::serve(listener, self.router()).await
+                }
+                Err(error) => Err(error),
+            };
+            if let Err(error) = ended {
+                self.note(Some(if error.kind() == ErrorKind::AddrInUse {
+                    TAKEN.into()
+                } else {
+                    format!("The extension can't reach Applitari: {error}")
+                }));
+            }
+            tokio::time::sleep(again).await;
+        }
     }
 }
 
@@ -145,6 +185,30 @@ mod tests {
     #[tokio::test]
     async fn the_paired_extension_gets_the_apps_answer() {
         assert_eq!(status(|_| ()).await, Ok(r#"{"heard":"hello"}"#.into()));
+    }
+
+    #[tokio::test]
+    async fn a_door_another_program_holds_is_said_and_taken_once_it_is_free() {
+        let other = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = other.local_addr().unwrap().port();
+        let bridge = Bridge::new("key".into(), Box::new(|_| ()));
+        let serving = tokio::spawn(bridge.clone().serve_on(port, Duration::from_millis(20)));
+        let settled = async |taken: bool| {
+            while bridge.problem().is_some() != taken {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let soon = Duration::from_secs(5);
+        tokio::time::timeout(soon, settled(true)).await.unwrap();
+        assert_eq!(bridge.problem().as_deref(), Some(TAKEN));
+        drop(other);
+        tokio::time::timeout(soon, settled(false)).await.unwrap();
+        tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        serving.abort();
     }
 
     #[tokio::test]

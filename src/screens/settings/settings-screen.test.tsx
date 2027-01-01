@@ -295,6 +295,12 @@ describe("the extension", () => {
     expect(await extension().findByText("Saved in Documents/Applitari extension")).toBeTruthy();
   });
 
+  test("says why it can't connect, when another program is in its place", async () => {
+    native.extensionProblem = async () => "Another program has its place.";
+    await open();
+    expect(await extension().findByText("Another program has its place.")).toBeTruthy();
+  });
+
   test("shows the key and copies it", async () => {
     await native.db.batch([insert("settings", { key: "bridge_key", value: '"abc123"' })]);
     const user = await open();

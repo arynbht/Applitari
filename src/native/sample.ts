@@ -41,6 +41,7 @@ export async function sampleNative(): Promise<Native> {
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
       return name;
     },
+    extensionProblem: async () => null,
     openUrl: async () => undefined,
     afterErase: async () => undefined,
     onTick: () => () => undefined,

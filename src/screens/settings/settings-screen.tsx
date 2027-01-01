@@ -104,10 +104,12 @@ function DailyLimit({ limit }: { limit: number }) {
 }
 
 const loadKey = ({ db }: Native) => extensionKey(db);
+const findProblem = (native: Native) => native.extensionProblem();
 
 function Extension() {
   const id = useId();
   const { data: key, problem } = useLoad(loadKey);
+  const { data: closed, problem: unknown } = useLoad(findProblem);
   const save = useAct();
   const [folder, setFolder] = useState<string | null>(null);
 
@@ -115,6 +117,7 @@ function Extension() {
     <section className={styles.part} aria-labelledby={id}>
       <h2 id={id}>Browser extension</h2>
       <p>It fills in an application you approved, and stops before Submit.</p>
+      <Problem>{closed ?? unknown}</Problem>
       <OutOfDate />
       <div className={styles.buttons}>
         <Button onClick={() => void save.run(async (n) => setFolder(await n.saveExtension()))} disabled={save.busy}>

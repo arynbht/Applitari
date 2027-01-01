@@ -80,21 +80,52 @@ fn own_folder(
         .map_err(|_| format!("Your {usual} folder couldn't be found."))
 }
 
+/// What Windows keeps for itself, whatever comes after the first dot.
+fn is_reserved(stem: &str) -> bool {
+    let first = stem.split('.').next().unwrap_or_default().trim_end();
+    let first = first.to_ascii_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|port| {
+        first
+            .strip_prefix(port)
+            .is_some_and(|n| n.chars().count() == 1 && n.chars().all(char::is_numeric))
+    });
+    numbered || ["CON", "PRN", "AUX", "NUL"].contains(&first.as_str())
+}
+
+/// Well under what a disk allows, with room for a number after it.
+const LONGEST_NAME: usize = 180;
+
+/// A name any computer can keep, as what comes before the last dot and what comes after it.
+fn file_name(asked: &str) -> Option<(String, String)> {
+    let clean: String = asked
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " .,-_&'()+".contains(*c))
+        .collect();
+    let (stem, end) = clean.rsplit_once('.')?;
+    let mut short = String::new();
+    for c in stem.trim_start_matches([' ', '.']).chars() {
+        if short.len() + c.len_utf8() > LONGEST_NAME {
+            break;
+        }
+        short.push(c);
+    }
+    // Windows drops a dot or a space at the end of a name.
+    let stem = short.trim_end_matches([' ', '.']);
+    let named = !stem.is_empty() && !end.trim().is_empty();
+    let mark = if is_reserved(stem) { "_" } else { "" };
+    named.then(|| (format!("{mark}{stem}"), end.trim().to_owned()))
+}
+
 /// Saves a file the app made into Downloads, beside any older one, and returns where it went.
 #[tauri::command]
 fn file_save(app: AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
     let folder = own_folder(&app, app.path().download_dir(), "Downloads")?;
     std::fs::create_dir_all(&folder).map_err(|e| format!("The file didn't save: {e}"))?;
-    let clean: String = name
-        .chars()
-        .filter(|c| c.is_alphanumeric() || " .-_".contains(*c))
-        .collect();
-    let clean = clean.trim_start_matches('.');
-    let (stem, end) = clean.rsplit_once('.').ok_or("That file needs a name.")?;
+    let (stem, end) = file_name(&name).ok_or("That file needs a name.")?;
     let path = (1..1000)
         .map(|n| {
             if n == 1 {
-                clean.to_owned()
+                format!("{stem}.{end}")
             } else {
                 format!("{stem} {n}.{end}")
             }
@@ -117,8 +148,10 @@ fn extension_save(app: AppHandle) -> Result<String, String> {
         .join("extension");
     let folder =
         own_folder(&app, app.path().document_dir(), "Documents")?.join("Applitari extension");
+    // Read first, so that a broken install doesn't leave an empty folder to load.
+    let files = std::fs::read_dir(from).map_err(failed)?;
     std::fs::create_dir_all(&folder).map_err(failed)?;
-    for file in std::fs::read_dir(from).map_err(failed)? {
+    for file in files {
         let file = file.map_err(failed)?;
         std::fs::copy(file.path(), folder.join(file.file_name())).map_err(failed)?;
     }
@@ -129,6 +162,12 @@ fn extension_save(app: AppHandle) -> Result<String, String> {
 #[tauri::command]
 fn bridge_answer(bridge: State<'_, Arc<Bridge>>, id: String, answer: Value) {
     bridge.answer(&id, answer);
+}
+
+/// Why the extension can't reach this app, or nothing when it can.
+#[tauri::command]
+fn bridge_problem(app: AppHandle) -> Option<String> {
+    app.try_state::<Arc<Bridge>>()?.problem()
 }
 
 fn show(app: &AppHandle) {
@@ -244,17 +283,14 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     );
     app.manage(Data(Ok(db)));
     app.manage(bridge.clone());
-    tauri::async_runtime::spawn(async move {
-        if let Err(error) = bridge.serve().await {
-            eprintln!("The browser extension can't connect: {error}");
-        }
-    });
-    // The screens decide what is due. A sleeping computer catches up at the first tick.
+    tauri::async_runtime::spawn(bridge.serve());
+    // The screens decide what is due, and look once by themselves when they open: a tick sent now
+    // would come before they listen. A sleeping computer catches up at the next one.
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         loop {
-            let _ = handle.emit("tick", ());
             tokio::time::sleep(Duration::from_secs(300)).await;
+            let _ = handle.emit("tick", ());
         }
     });
     Ok(())
@@ -293,6 +329,7 @@ pub fn run() {
             file_save,
             extension_save,
             bridge_answer,
+            bridge_problem,
             data_erased
         ])
         .run(tauri::generate_context!());
@@ -316,6 +353,29 @@ mod tests {
         );
         headers.insert("x-applitari-key", key.parse().unwrap());
         bridge.allowed(&headers)
+    }
+
+    #[test]
+    fn a_saved_file_keeps_its_name_and_any_computer_can_keep_it() {
+        let named = |asked: &str| file_name(asked).map(|(stem, end)| format!("{stem}.{end}"));
+        let same = "Zoë Brånström-Núñez, O'Brien & Sons, cover letter.pdf";
+        assert_eq!(named(same).as_deref(), Some(same));
+        for (asked, kept) in [
+            ("CON.pdf", "_CON.pdf"),
+            ("nul.tar.pdf", "_nul.tar.pdf"),
+            ("Com1.docx", "_Com1.docx"),
+            ("Connor.pdf", "Connor.pdf"),
+            ("COM10.pdf", "COM10.pdf"),
+            ("../../Tidewell Inc. .pdf", "Tidewell Inc.pdf"),
+            ("a:b|c?.csv", "abc.csv"),
+        ] {
+            assert_eq!(named(asked).as_deref(), Some(kept), "{asked}");
+        }
+        for bad in ["", "pdf", ".pdf", " . .pdf", "name."] {
+            assert_eq!(named(bad), None, "{bad}");
+        }
+        let long = named(&format!("{}.pdf", "é".repeat(400))).unwrap();
+        assert!(long.len() < 190 && long.ends_with("é.pdf"), "{long}");
     }
 
     #[test]

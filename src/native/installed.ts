@@ -33,9 +33,20 @@ export const installed: Native = {
   look: (url) => call("link_look", { url }),
   saveFile: (name, bytes) => call("file_save", { name, bytes: [...bytes] }),
   saveExtension: () => call("extension_save"),
-  openUrl: (url) => openUrl(url),
+  extensionProblem: () => call("bridge_problem"),
+  openUrl: (url) =>
+    openUrl(url).catch(() => {
+      throw new Error(
+        url.startsWith("mailto:")
+          ? "No mail program opened. Copy the words and send them yourself."
+          : `Your browser didn’t open. The address is ${url}`,
+      );
+    }),
   afterErase: () => call("data_erased"),
-  onTick: (work) => hear("tick", work),
+  onTick: (work) => {
+    work();
+    return hear("tick", work);
+  },
   onBridge: (answer) =>
     hear<{ id: string; question: unknown }>("bridge", ({ id, question }) => {
       void answer(question)

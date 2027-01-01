@@ -25,6 +25,7 @@ export async function fakeNative(more: Partial<Native> = {}): Promise<FakeNative
     claudeVersion: async () => "test",
     claudeSignedIn: async () => true,
     saveExtension: async () => "Documents/Applitari extension",
+    extensionProblem: async () => null,
     afterErase: async () => undefined,
     async askClaude(question) {
       fake.asked.push(question);
