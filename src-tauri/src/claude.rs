@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -112,10 +113,16 @@ fn usual_places() -> Vec<PathBuf> {
     places
 }
 
+/// The folders on a PATH, without any that depends on where a program is started. Claude Code starts in
+/// the shared folder for temporary files, where anybody could have left one of its name.
+fn folders_on(path: &OsStr) -> Vec<PathBuf> {
+    std::env::split_paths(path)
+        .filter(|folder| folder.is_absolute())
+        .collect()
+}
+
 fn command() -> Command {
-    let on_path: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|all| std::env::split_paths(&all).collect())
-        .unwrap_or_default();
+    let on_path = folders_on(&std::env::var_os("PATH").unwrap_or_default());
     let folders = [on_path.clone(), usual_places()].concat();
     let program = program_in(&folders, cfg!(windows)).unwrap_or_else(|| Program {
         file: "claude".into(),
@@ -336,6 +343,13 @@ mod tests {
         std::fs::create_dir_all(places[0].join("claude")).unwrap();
         let found = program_in(&places, false).unwrap();
         assert_eq!(found.file, places[1].join("claude"));
+    }
+
+    #[test]
+    fn a_folder_that_depends_on_where_the_app_was_started_is_passed_over() {
+        let folder = std::env::temp_dir().join("bin");
+        let here = [Path::new(""), Path::new("."), Path::new("bin"), &folder];
+        assert_eq!(folders_on(&std::env::join_paths(here).unwrap()), [folder]);
     }
 
     #[test]

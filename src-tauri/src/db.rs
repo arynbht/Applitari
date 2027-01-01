@@ -367,6 +367,55 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_older_file_keeps_the_companies_it_followed_and_their_jobs() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("applitari.db");
+        let old = Connection::open(&path).unwrap();
+        add_functions(&old).unwrap();
+        old.pragma_update(None, "foreign_keys", true).unwrap();
+        for sql in &MIGRATIONS[..9] {
+            old.execute_batch(sql).unwrap();
+        }
+        old.execute_batch(
+            "pragma user_version = 9;
+            insert into boards (id, kind, token, company, created_at, checked_at, problem, unfollowed_at) values
+                ('b', 'lever', 'tidewell', 'Tidewell', 'then', 'later', null, null),
+                ('a', 'ashby', 'ashgrove', 'Ashgrove', 'then', null, 'Broken.', 'now');
+            insert into jobs (id, board_id, source_id, company, title, posting, found_at) values
+                ('j', 'b', '7', 'Tidewell', 'Engineer', '', 'now'),
+                ('k', 'a', '7', 'Ashgrove', 'Baker', '', 'now'),
+                ('p', null, null, 'Pasted', 'Sailor', '', 'now');
+            insert into applications (job_id, state) values ('j', 'ready');",
+        )
+        .unwrap();
+        let rows = |db: &Connection, sql: &str| {
+            let mut asked = db.prepare(sql).unwrap();
+            let wide = asked.column_count();
+            let read = asked.query_map([], |row| {
+                (0..wide)
+                    .map(|i| row.get(i))
+                    .collect::<rusqlite::Result<Vec<rusqlite::types::Value>>>()
+            });
+            read.unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap()
+        };
+        let all = ["boards", "jobs", "applications"]
+            .map(|table| format!("select rowid, * from {table} order by rowid"));
+        let before = all.each_ref().map(|sql| rows(&old, sql));
+        drop(old);
+
+        drop(Db::open(&path).unwrap());
+        let new = Connection::open(&path).unwrap();
+        add_functions(&new).unwrap();
+        assert_eq!(all.each_ref().map(|sql| rows(&new, sql)), before);
+        assert!(rows(&new, "pragma foreign_key_check").is_empty());
+        new.pragma_update(None, "foreign_keys", true).unwrap();
+        new.execute_batch("delete from boards where id = 'a'")
+            .unwrap();
+        let apart = "select 1 from jobs where id = 'k' and board_id is null";
+        assert_eq!(rows(&new, apart).len(), 1);
+    }
+
     /// A file as an older app left it, one step in, with a job in it.
     fn an_older_file(path: &Path) {
         let old = Connection::open(path).unwrap();
