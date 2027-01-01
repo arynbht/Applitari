@@ -6,8 +6,9 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { build, createServer as createVite } from "vite";
+import { createServer as createVite } from "vite";
 import { EXTENSION_VERSION as version } from "../src/work/extension-version";
+import { form } from "./forms/build";
 
 const EXTENSION = join(import.meta.dirname, "../extension");
 const KEY = "a-key-for-testing";
@@ -29,15 +30,6 @@ let door: Server;
 let heard: Question[];
 let reply: (question: Question) => Reply | Promise<Reply>;
 let answers: Record<string, string>;
-
-async function form(name: "greenhouse" | "ashby") {
-  const built = (await build({
-    configFile: false,
-    logLevel: "silent",
-    build: { write: false, rolldownOptions: { input: join(import.meta.dirname, `forms/${name}.tsx`) } },
-  })) as unknown as { output: [{ code: string }] };
-  return `<!doctype html><html lang="en"><title>${name}</title><body><script type="module">${built.output[0].code}</script></body></html>`;
-}
 
 test.describe.configure({ mode: "default", timeout: 90_000 });
 
@@ -194,14 +186,21 @@ test("leaves what the person typed, and their private questions, alone", async (
   });
 });
 
-test("an answer for this time only is not remembered", async () => {
-  const [, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
+test("an answer for this time only is not remembered, and never goes into another job's form", async () => {
+  const [page, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
   await panel.getByRole("button", { name: "Fill it in" }).click();
-  await panel.getByLabel("Can you be on call one week in eight?").fill("No");
+  await panel.getByLabel("Can you be on call one week in eight?").fill("Yes");
   await panel.getByLabel("Remember it for other forms").uncheck();
   await panel.getByRole("button", { name: "Fill it in" }).click();
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Over to you");
   expect(heard.some((q) => q.type === "learned")).toBe(false);
+
+  const first = reply;
+  reply = async (question) => ({ ...(await first(question)), jobId: "another" });
+  await page.goto("https://boards.greenhouse.io/ashgrove/jobs/2");
+  await page.bringToFront();
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("One new question");
 });
 
 /** Adds text boxes to a stand-in form, as a form in another language would have them. */

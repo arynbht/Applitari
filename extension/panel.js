@@ -2,7 +2,7 @@
 const DOOR = "http://127.0.0.1:47615/ask";
 const $ = (id) => document.getElementById(id);
 
-/** Answers given here and not kept. They last as long as the panel is open. */
+/** Answers given here, by job and question. They last as long as the panel is open. */
 const justThisTime = {};
 /** The job that was filled in and not yet marked as sent. */
 let open;
@@ -149,7 +149,7 @@ const look = () =>
 const fill = (job) =>
   safely(async () => {
     const { person, file, letter } = job;
-    const answers = { ...job.answers, ...justThisTime };
+    const answers = { ...job.answers, ...justThisTime[job.jobId] };
     const result = await onPage({ type: "fill", person, file, letter, answers });
     if (!result) throw new Error("The form went away while I was filling it in. Reload the page and look again.");
     if (result.problem) throw new Error(result.problem);
@@ -177,7 +177,7 @@ function newQuestion(job, { question, options, unsure }) {
   form.onsubmit = (event) => {
     event.preventDefault();
     void safely(async () => {
-      justThisTime[globalThis.applitariQuestions.key(question)] = input.value;
+      (justThisTime[job.jobId] ??= {})[globalThis.applitariQuestions.key(question)] = input.value;
       // Ticking the box for a question Applitari can't read says that it asks nothing private.
       const learned = { type: "learned", question, answer: input.value, ...(unsure && { sure: true }) };
       if (keep.checked) await ask(learned);
