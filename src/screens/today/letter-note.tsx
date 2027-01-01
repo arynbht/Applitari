@@ -1,10 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { letterFor } from "@/data/letters";
 import type { Native } from "@/native/native";
-import { LetterWindow } from "@/screens/resume/letter-window";
 import { useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
-import { Problem } from "@/ui/notice";
 import { linkTo } from "@/ui/route";
 import styles from "./letter-note.module.css";
 
@@ -19,40 +17,41 @@ export function useLetter(jobId: string) {
   };
 }
 
-type Kept = ReturnType<typeof useLetter>;
+interface Props {
+  jobId: string;
+  letter: ReturnType<typeof useLetter>;
+  approved: boolean;
+  onRead: () => void;
+}
 
-/** Before the yes, whether a cover letter goes along, and the way to it. After it, the letter to read. */
-export function LetterNote({ jobId, letter, approved }: { jobId: string; letter: Kept; approved: boolean }) {
-  const [reading, setReading] = useState(false);
+/** Before the yes, whether a cover letter goes along, and the way to it. After it, the letter to read. Part of a sentence. */
+export function LetterNote({ jobId, letter, approved, onRead }: Props) {
   const toLetter = `${linkTo("resume", jobId)}/letter`;
-  if (letter.problem) return <Problem>{letter.problem}</Problem>;
   if (!letter.known) return null;
   if (!letter.goes) return approved ? null : <NoneGoes toLetter={toLetter} changed={letter.changed} />;
   return (
-    <>
-      <p className={styles.note}>
-        <Button look="text" onClick={() => setReading(true)}>
-          Read the letter
-        </Button>
-        {approved ? null : (
-          <>
-            {" "}
-            or <a href={toLetter}>change it</a>.
-          </>
-        )}
-      </p>
-      {reading ? <LetterWindow jobId={jobId} onClose={() => setReading(false)} /> : null}
-    </>
+    <span className={styles.note}>
+      <Button look="text" onClick={onRead}>
+        Read the letter
+      </Button>
+      {approved ? null : (
+        <>
+          {" "}
+          or <a href={toLetter}>change it</a>
+        </>
+      )}
+      .
+    </span>
   );
 }
 
 function NoneGoes({ toLetter, changed }: { toLetter: string; changed: boolean }) {
   return (
-    <p className={styles.note}>
+    <span className={styles.note}>
       {changed
         ? "Your cover letter stays behind, because something it says about you has changed. "
         : "No cover letter goes along. "}
       <a href={toLetter}>{changed ? "Read it again" : "Add one"}</a>.
-    </p>
+    </span>
   );
 }

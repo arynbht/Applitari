@@ -6,6 +6,7 @@ import type { Job } from "@/data/today";
 import { isList, LISTS } from "@/domain/lists";
 import { count, list } from "@/domain/words";
 import type { Native } from "@/native/native";
+import { LetterWindow } from "@/screens/resume/letter-window";
 import { useAct, useApp, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Problem } from "@/ui/notice";
@@ -38,7 +39,13 @@ function useToSend(jobId: string) {
   const { data, problem } = useLoad(load);
   const letter = useLetter(jobId);
   const known = data !== undefined && letter.known;
-  return { answers: data?.answers ?? [], noLines: data?.noLines ?? false, letter, known, problem };
+  return {
+    answers: data?.answers ?? [],
+    noLines: data?.noLines ?? false,
+    letter,
+    known,
+    problem: problem ?? letter.problem,
+  };
 }
 
 function whatGoes(answers: Answer[], withLetter: boolean): string {
@@ -57,6 +64,22 @@ function whatGoes(answers: Answer[], withLetter: boolean): string {
   return list(["your résumé for this job", ...(withLetter ? ["your cover letter"] : []), "your details", ...named]);
 }
 
+type Read = "answers" | "letter" | null;
+
+interface ReadingProps {
+  what: Read;
+  job: Job;
+  answering: ReturnType<typeof useAnswering>;
+  onClose: () => void;
+}
+
+/** The window over Today with what the person asked to read. */
+function Reading({ what, job, answering, onClose }: ReadingProps) {
+  if (what === "letter") return <LetterWindow jobId={job.id} onClose={onClose} />;
+  if (what !== "answers") return null;
+  return <AnswersDialog jobId={job.id} approved={job.state !== "ready"} answering={answering} onClose={onClose} />;
+}
+
 /** What would go to this employer, and the person's yes or no. Nothing moves without the yes. */
 export function Application({ job, next }: { job: Job; next: () => void }) {
   const { native } = useApp();
@@ -64,7 +87,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
   const toSend = useToSend(job.id);
   const { letter } = toSend;
   const [opened, setOpened] = useState(false);
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState<Read>(null);
   const answering = useAnswering();
 
   const openForm = () => {
@@ -81,27 +104,21 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     if (made) window.location.hash = linkTo("resume", job.id);
   };
   const read = (
-    <Button look="text" onClick={() => setReading(true)}>
+    <Button look="text" onClick={() => setReading("answers")}>
       Read the answers
     </Button>
   );
-  const dialog = reading ? (
-    <AnswersDialog
-      jobId={job.id}
-      approved={job.state !== "ready"}
-      answering={answering}
-      onClose={() => setReading(false)}
-    />
-  ) : null;
+  const readLetter = () => setReading("letter");
+  const dialog = <Reading what={reading} job={job} answering={answering} onClose={() => setReading(null)} />;
 
   if (job.state === "approved" || job.state === "filled") {
     return (
       <section className={styles.part}>
         <h2>{job.state === "filled" ? "Their form is filled in" : "Approved"}</h2>
         <p>
-          {howItGoes(job, native.sample && opened)} {read}
+          {howItGoes(job, native.sample && opened)} {read}{" "}
+          <LetterNote jobId={job.id} letter={letter} approved onRead={readLetter} />
         </p>
-        <LetterNote jobId={job.id} letter={letter} approved />
         <div className={styles.buttons}>
           <Button look="main" onClick={openForm} disabled={busy}>
             {isList(job.publicList) ? "Open their page" : "Open their form"}
@@ -113,7 +130,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
             Take it back
           </Button>
         </div>
-        <Problem>{problem}</Problem>
+        <Problem>{problem ?? toSend.problem}</Problem>
         {dialog}
       </section>
     );
@@ -161,9 +178,9 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     <section className={styles.part}>
       <h2>Ready when you are</h2>
       <p>
-        It sends {whatGoes(toSend.answers, letter.goes !== null)}. {read}. {YOURS}
+        It sends {whatGoes(toSend.answers, letter.goes !== null)}. {read}.{" "}
+        <LetterNote jobId={job.id} letter={letter} approved={false} onRead={readLetter} /> {YOURS}
       </p>
-      <LetterNote jobId={job.id} letter={letter} approved={false} />
       <div className={styles.buttons}>
         <Button
           look="main"
@@ -179,7 +196,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
           Skip
         </Button>
       </div>
-      <Problem>{problem ?? toSend.problem ?? (reading ? null : answering.problem)}</Problem>
+      <Problem>{problem ?? toSend.problem ?? (reading === "answers" ? null : answering.problem)}</Problem>
       {dialog}
     </section>
   );
