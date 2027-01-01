@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { approve, markFilled } from "@/data/applications";
 import { insert, update } from "@/data/db";
 import { retireFact } from "@/data/facts";
 import { jobById } from "@/data/jobs";
@@ -231,5 +232,53 @@ describe("the job itself", () => {
     show();
     await rows();
     expect(fieldText()).toContain("This posting has closed.");
+  });
+});
+
+describe("a job I said yes to", () => {
+  const application = async () =>
+    (
+      await native.db.all<{ state: string; approvedAt: string | null; sentAt: string | null }>(
+        "select state, approved_at as approvedAt, sent_at as sentAt from applications where job_id = 'palmetto'",
+      )
+    )[0]!;
+  const button = (name: string) => screen.queryByRole("button", { name });
+
+  describe.each([
+    ["approved", "open", "You approved it."],
+    ["approved", "closed", "This posting has closed. You approved it."],
+    ["filled", "open", "Their form is filled in."],
+    ["filled", "closed", "This posting has closed. Their form is filled in."],
+  ])("%s, with the posting %s", (state, posting, said) => {
+    beforeEach(async () => {
+      await approve(native, "palmetto");
+      if (state === "filled") await markFilled(native, "palmetto");
+      if (posting === "closed") await native.db.batch([update("jobs", { closed_at: "now" }, { id: "palmetto" })]);
+    });
+
+    test("lets me take the yes back", async () => {
+      const user = show();
+      await rows();
+      expect(fieldText()).toContain(said);
+      await user.click(screen.getByRole("button", { name: "Take it back" }));
+      await waitFor(() => expect(button("Take it back")).toBeNull());
+      expect(button("I sent it")).toBeNull();
+      expect(await application()).toMatchObject({ state: "ready", approvedAt: null });
+    });
+
+    test("lets me say I sent it", async () => {
+      const user = show();
+      await user.click(await screen.findByRole("button", { name: "I sent it" }));
+      await waitFor(() => expect(button("I sent it")).toBeNull());
+      expect(button("Take it back")).toBeNull();
+      expect(await application()).toMatchObject({ state: "sent", sentAt: native.now().toISOString() });
+    });
+  });
+
+  test("has neither button before my yes", async () => {
+    show();
+    await rows();
+    expect(button("Take it back")).toBeNull();
+    expect(button("I sent it")).toBeNull();
   });
 });

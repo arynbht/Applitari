@@ -1,5 +1,5 @@
 import { useCallback, useId, useState, type CSSProperties } from "react";
-import { skip } from "@/data/applications";
+import { markSent, skip, takeBack } from "@/data/applications";
 import { allPlaces } from "@/data/facts";
 import { bringBack, chooseFact, jobById } from "@/data/jobs";
 import type { ApplicationState, Ask } from "@/data/today";
@@ -150,9 +150,12 @@ function summary(job: Job, now: Date): string {
   return [...facts, ...standings, stateOf(job)].join(" ");
 }
 
+/** The person's yes is on it and it hasn't gone out. */
+const hasYes = (state: Job["state"]): state is "approved" | "filled" => state === "approved" || state === "filled";
+
 function stateOf({ skipped, closed, read, state }: Job): string {
   if (skipped) return "You skipped this job.";
-  if (closed) return "This posting has closed.";
+  if (closed) return hasYes(state) ? `This posting has closed. ${STATE[state]}` : "This posting has closed.";
   if (state) return STATE[state];
   return read ? "No résumé yet." : "Not read yet.";
 }
@@ -164,6 +167,16 @@ function Actions({ job }: { job: Job }) {
       <a className={styles.resume} href={linkTo("resume", job.id)}>
         {job.state ? "See the résumé" : "Make the résumé"}
       </a>
+      {hasYes(job.state) ? (
+        <>
+          <Button onClick={() => void run((n) => markSent(n, job.id))} disabled={busy}>
+            I sent it
+          </Button>
+          <Button onClick={() => void run((n) => takeBack(n, job.id))} disabled={busy}>
+            Take it back
+          </Button>
+        </>
+      ) : null}
       {job.url ? (
         <Button onClick={() => void run((n) => n.openUrl(job.url))} disabled={busy}>
           {isList(job.publicList) ? `Open it on ${LISTS[job.publicList].name}` : "Open the posting"}

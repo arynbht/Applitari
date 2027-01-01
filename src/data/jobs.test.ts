@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
-import { approve, skip } from "./applications";
+import { approve, markFilled, markSent, skip } from "./applications";
 import { update } from "./db";
 import { addPasted, chooseFact, jobById, listJobs } from "./jobs";
 
@@ -97,6 +97,20 @@ describe("a pasted posting", () => {
 
 describe("what the list says about a job", () => {
   test("leaves out closed jobs", async () => {
+    await app.db.batch([update("jobs", { closed_at: "now" }, { id: "tidewell" })]);
+    expect((await listJobs(app.db)).map((j) => j.id)).not.toContain("tidewell");
+  });
+
+  test.each(["approved", "filled"])("keeps a job that closed after it was %s, and says it closed", async (state) => {
+    await approve(app, "tidewell");
+    if (state === "filled") await markFilled(app, "tidewell");
+    await app.db.batch([update("jobs", { closed_at: "now" }, { id: "tidewell" })]);
+    expect((await listJobs(app.db)).find((j) => j.id === "tidewell")).toMatchObject({ state, closed: 1 });
+  });
+
+  test("leaves out a closed job that was sent", async () => {
+    await approve(app, "tidewell");
+    await markSent(app, "tidewell");
     await app.db.batch([update("jobs", { closed_at: "now" }, { id: "tidewell" })]);
     expect((await listJobs(app.db)).map((j) => j.id)).not.toContain("tidewell");
   });
