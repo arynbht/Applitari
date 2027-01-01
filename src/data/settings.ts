@@ -102,7 +102,12 @@ export async function eraseAll(db: Db): Promise<void> {
     ...tables.map((name) => ({ sql: `delete from "${name}"` })),
     ...AS_NEW,
   ]);
-  // Deleted words stay in the file and its write-ahead log until both are rewritten.
+}
+
+/** Deleted words stay in the file and its write-ahead log until both are rewritten. */
+export async function clearDeleted(db: Db): Promise<void> {
   await db.all("vacuum");
-  await db.all("pragma wal_checkpoint(truncate)");
+  // A checkpoint that couldn't finish answers instead of failing.
+  const [checkpoint] = await db.all<{ busy: number }>("pragma wal_checkpoint(truncate)");
+  if (checkpoint!.busy) throw new Error("Something else is reading the app’s file.");
 }
