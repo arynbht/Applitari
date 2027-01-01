@@ -5,6 +5,7 @@ import { failedOn, givenUpOn, noteFailedReads } from "@/data/failed-reads";
 import { clearOut } from "@/data/found";
 import { prepareApplication } from "@/data/prepare";
 import { everySearch, savedSearches } from "@/data/searches";
+import { startNow } from "@/data/start";
 import { todaysJobs, type Job } from "@/data/today";
 import { fitsAny, isAvoided, skillsNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
@@ -109,19 +110,22 @@ interface UnreadJob {
   payMax: number | null;
   payCurrency: string;
   posting: string;
+  /** 1 when the person pasted it, so they want it whatever they search for. */
+  pasted: number;
 }
 
 /**
- * The unread jobs that fit a search, the likeliest first: those that never failed to be read, then
- * those that name the most of the person's own skills, then the newest. One that doesn't add up
- * waits for the person to look at it.
+ * The unread jobs that fit a search or that the person pasted, the likeliest first: those that
+ * never failed to be read, then those that name the most of the person's own skills, then the
+ * newest. One that doesn't add up waits for the person to look at it.
  */
 async function jobsToRead(db: Db): Promise<UnreadJob[]> {
   const unread = await db.all<UnreadJob>(
     `select id, company, title, place, remote, pay_min as payMin, pay_max as payMax,
-      pay_currency as payCurrency, posting
+      pay_currency as payCurrency, posting, source_id is null and posting <> '' as pasted
     from jobs j where read_at is null and closed_at is null and skipped_at is null
       and not exists (select 1 from doubts d where d.job_id = j.id)
+      and not exists (select 1 from applications a where a.job_id = j.id and a.sent_at is not null)
     order by found_at desc, id`,
   );
   const searches = await savedSearches(db);
@@ -134,7 +138,8 @@ async function jobsToRead(db: Db): Promise<UnreadJob[]> {
   const failed = await failedOn(db);
   return unread
     .filter((job) => !givenUp.has(job.id))
-    .filter((job) => fitsAny({ ...job, remote: job.remote === 1 }, searches) && !isAvoided(job.company, neverShow))
+    .filter((job) => job.pasted === 1 || fitsAny({ ...job, remote: job.remote === 1 }, searches))
+    .filter((job) => !isAvoided(job.company, neverShow))
     .map((job) => ({ job, named: skillsNamed(job.posting, own) }))
     .sort((a, b) => Number(failed.has(a.job.id)) - Number(failed.has(b.job.id)) || b.named - a.named)
     .map(({ job }) => job)
@@ -247,12 +252,13 @@ async function isDue({ db, now }: Native): Promise<boolean> {
 }
 
 /**
- * The once-a-day look, at the first call after six, and hourly while nothing can be
- * reached. It never approves or sends anything, and skips only what the person's own rules say.
- * Says whether it looked.
+ * The once-a-day look, at the first call after six, and hourly while nothing can be reached. It
+ * waits while someone new is still setting up, or the day's look would be over before there was
+ * anything to look for. It never approves or sends anything, and skips only what the person's own
+ * rules say. Says whether it looked.
  */
 export async function morning(native: Native, changed?: () => void): Promise<boolean> {
-  if (!(await isDue(native))) return false;
+  if (!(await isDue(native)) || (await startNow(native.db)).leading) return false;
   await lookNow(native, changed);
   return true;
 }

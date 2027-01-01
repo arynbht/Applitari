@@ -7,7 +7,7 @@ import { useAct, useApp } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Problem } from "@/ui/notice";
 import { linkTo } from "@/ui/route";
-import { lastMorning, lookNow } from "@/work/morning";
+import { lastMorning, lookNow, type Morning } from "@/work/morning";
 import type { PartProps } from "./start-screen";
 import styles from "./start.module.css";
 import { useTyped } from "./use-typed";
@@ -32,7 +32,7 @@ export function JobsPart({ start, open, typed, onDone }: PartProps) {
     void look.run(async (n) => {
       await lookNow(n, changed);
       const last = await lastMorning(n.db);
-      setFound(whatCame(last?.found ?? 0, last?.problems ?? []));
+      setFound(whatCame(last));
     });
   }
 
@@ -97,7 +97,10 @@ function WhatIsThere({ open, noClaude }: { open: number; noClaude: boolean }) {
   );
 }
 
-function whatCame(found: number, problems: string[]): string {
+function whatCame(last: Morning | null): string {
+  const { found = 0, problems = [], unreached = false } = last ?? {};
+  // Other job titles won't help someone with no connection.
+  if (unreached) return ["No job list could be looked at.", ...problems].join(" ");
   const jobs =
     found === 0
       ? "Nothing new was found. Try other job titles, or follow a company you like."

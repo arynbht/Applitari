@@ -124,6 +124,8 @@ function JobList() {
           onSaved={(id) => {
             close();
             setTyped({});
+            // It may not fit the search that is open, and would then be nowhere to be seen.
+            setChosen(ALL);
             reading.read(id);
           }}
         />

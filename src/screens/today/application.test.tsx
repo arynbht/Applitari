@@ -73,6 +73,18 @@ test("a job from a public list says it opens their page, and promises no filled-
   expect(screen.getByText(/The extension doesn’t fill anything in on Himalayas/)).toBeTruthy();
 });
 
+test("a job saved without a link offers my résumé and no form to open", async () => {
+  render(
+    <AppContext value={{ native, version: 0, changed: () => {} }}>
+      <Application job={{ ...tidewell, state: "approved" }} next={() => {}} />
+    </AppContext>,
+  );
+  expect(screen.getByText(/saved this job without a link/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Open their form" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Open the résumé" }).getAttribute("href")).toBe("#/resume/tidewell");
+  expect(screen.getByRole("button", { name: "I sent it" })).toBeTruthy();
+});
+
 test("an application with an empty résumé says so, leads to the résumé and can't be approved", async () => {
   await native.db.batch([{ sql: "delete from resume_lines where resume_id = 'tidewell-resume'" }]);
   render(

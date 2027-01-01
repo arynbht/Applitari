@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { App } from "@/app";
+import { update } from "@/data/db";
 import { allPlaces } from "@/data/facts";
 import { everySearch, savedSearches } from "@/data/searches";
 import { savedPerson, savePerson } from "@/data/settings";
@@ -237,6 +238,18 @@ describe("a first job", () => {
     await user.click(button("Look for jobs now"));
     expect(await screen.findByText(/Nothing new was found/)).toBeTruthy();
   });
+});
+
+test("a look with no connection says so, and doesn't send me to change my job titles", async () => {
+  const user = await at("jobs");
+  await native.db.batch([update("searches", { titles: '["baker"]' }, { id: "first" })]);
+  native.readList = async () => {
+    throw new Error("Couldn’t reach Himalayas. Check your connection.");
+  };
+  await headline("Find a first job.");
+  await user.click(button("Look for jobs now"));
+  expect(await screen.findByText(/^No job list could be looked at\. .*Check your connection\.$/)).toBeTruthy();
+  expect(screen.queryByText(/Try other job titles/)).toBeNull();
 });
 
 test("details I saved in Settings aren’t undone by what I once typed here", async () => {

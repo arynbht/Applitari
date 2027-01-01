@@ -59,7 +59,8 @@ export async function buildGuide(native: Native, skill: string): Promise<void> {
   if (!name) throw new Error("Say which skill the guide is for.");
   const offered = await askForGuide(native, name);
   const found = await lookUp(native, offered);
-  if (found.length === 0) throw new Error("Claude named no book or course that could be found, so try again.");
+  if (found.length === 0)
+    throw new Error("No book or course Claude named could be found. Check your connection, then try again.");
   const { writes, ids } = resourceWrites(native, name, found);
   const draft = draftFrom(offered, ids);
   if (draft.steps.length === 0) throw new Error("Claude gave no steps that could be used, so try again.");

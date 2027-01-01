@@ -166,7 +166,7 @@ describe("a guide that can’t be built, or is built again", () => {
     pages = {};
     app.answers = [offered];
     await expect(buildGuide(app, "Terraform")).rejects.toThrow(
-      "Claude named no book or course that could be found, so try again.",
+      "No book or course Claude named could be found. Check your connection, then try again.",
     );
     expect(await guideFor(app.db, "Terraform")).toEqual(before);
   });

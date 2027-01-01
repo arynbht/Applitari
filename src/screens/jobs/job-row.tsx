@@ -39,7 +39,7 @@ export function JobRow({ job, busy, reading, problem, onRead }: Props) {
   const where = [job.place, payOf(job), isList(job.publicList) ? `On ${LISTS[job.publicList].name}` : ""]
     .filter(Boolean)
     .join(". ");
-  const again = job.listed ? "Read it" : "Read it again";
+  const again = problem ? "Read it again" : "Read it";
   return (
     <li className={styles.row}>
       <a className={styles.job} href={linkTo("jobs", job.id)}>

@@ -17,7 +17,9 @@ import { LetterNote, useLetter } from "./letter-note";
 
 const YOURS = "Gender, race, disability and veteran status are left to you.";
 
-function howItGoes({ publicList }: Job, pretended: boolean): string {
+function howItGoes({ publicList, url }: Job, pretended: boolean): string {
+  if (!url)
+    return "You saved this job without a link, so send it the way their posting says. Your résumé and answers are ready for it.";
   if (isList(publicList)) {
     const { name } = LISTS[publicList];
     return `This job’s page on ${name} opens in your browser, and you apply from there. The extension doesn’t fill anything in on ${name}, so keep your résumé and answers at hand.`;
@@ -81,6 +83,21 @@ function Reading({ what, job, answering, onClose }: ReadingProps) {
   return <AnswersDialog jobId={job.id} approved={job.state !== "ready"} answering={answering} onClose={onClose} />;
 }
 
+/** Their form, or the résumé to send by hand when the job was saved without a link. */
+function WayToApply({ job, onOpen, busy }: { job: Job; onOpen: () => void; busy: boolean }) {
+  if (!job.url)
+    return (
+      <a className={styles.main} href={linkTo("resume", job.id)}>
+        Open the résumé
+      </a>
+    );
+  return (
+    <Button look="main" onClick={onOpen} disabled={busy}>
+      {isList(job.publicList) ? "Open their page" : "Open their form"}
+    </Button>
+  );
+}
+
 /** What would go to this employer, and the person's yes or no. Nothing moves without the yes. */
 export function Application({ job, next }: { job: Job; next: () => void }) {
   const { native } = useApp();
@@ -121,9 +138,7 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
           <LetterNote jobId={job.id} letter={letter} approved onRead={readLetter} />
         </p>
         <div className={styles.buttons}>
-          <Button look="main" onClick={openForm} disabled={busy}>
-            {isList(job.publicList) ? "Open their page" : "Open their form"}
-          </Button>
+          <WayToApply job={job} onOpen={openForm} busy={busy} />
           <Button onClick={() => void run((n) => markSent(n, job.id))} disabled={busy}>
             I sent it
           </Button>

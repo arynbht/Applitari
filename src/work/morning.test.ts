@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { followedBoards, stopFollowing } from "@/data/boards";
 import { insert, update } from "@/data/db";
+import { finishStart, openPart } from "@/data/start";
 import { followBoard } from "./boards";
 import { lastMorning, lookNow, morning } from "./morning";
 import { readPosting } from "./read-posting";
@@ -31,6 +32,7 @@ async function following(boards: Record<string, () => string> = {}) {
   return Object.assign(native, { setClock: (to: Date) => (clock = to) });
 }
 
+/** A job a list brought in. */
 async function addJob(native: FakeNative, id: string, more: Record<string, unknown> = {}) {
   await native.db.batch([
     insert("jobs", {
@@ -39,6 +41,8 @@ async function addJob(native: FakeNative, id: string, more: Record<string, unkno
       title: `Engineer ${id}`,
       posting,
       found_at: `2026-12-0${id.length}T00:00:00Z`,
+      public_list: "himalayas",
+      source_id: id,
       ...more,
     }),
   ]);
@@ -94,6 +98,16 @@ describe("when the morning runs", () => {
     expect(await lookedBy(at(9, 23))).toBe(1);
     expect(await lookedBy(at(10, 5))).toBe(1);
     expect(await lookedBy(at(10, 9))).toBe(2);
+  });
+
+  test("not while I am still setting up, then at the first look after", async () => {
+    const native = await fakeNative({ now: () => at(9, 7) });
+    await openPart(native.db, "work");
+    await native.db.batch([update("person", { name: "Ines Calder" }, { id: 1 })]);
+    expect(await morning(native)).toBe(false);
+    expect(await lastMorning(native.db)).toBeNull();
+    await finishStart(native.db);
+    expect(await morning(native)).toBe(true);
   });
 
   test("also after I asked it to look in the night", async () => {
@@ -207,6 +221,16 @@ describe("what the morning does", () => {
     await morning(native);
     expect(await readJobs(native)).toEqual(["j03", "j04", "j05", "j06", "j07", "j08", "j09", "j10", "j11", "j12"]);
     expect(native.asked).toHaveLength(10);
+  });
+
+  test("reads a posting I pasted even when it fits none of my searches", async () => {
+    const native = await following();
+    await searchFor(native, ["engineer"]);
+    await addJob(native, "pasted", { title: "Baker", public_list: null, source_id: null });
+    await addJob(native, "listed", { title: "Baker" });
+    native.answers.push(asks);
+    await morning(native);
+    expect(await readJobs(native)).toEqual(["pasted"]);
   });
 
   test("leaves pay in another currency to me, and holds only the same one against my least pay", async () => {

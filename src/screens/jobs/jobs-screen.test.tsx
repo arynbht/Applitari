@@ -176,6 +176,18 @@ describe("pasting a posting", () => {
     expect(saved).toMatchObject({ company: "Larkspur", url: "https://larkspur.example/jobs/1" });
   });
 
+  test("shows it even when the search I have open doesn't fit it", async () => {
+    await native.db.batch([update("searches", { places: '["Bath"]', remote: 0 }, { id: "first" })]);
+    const user = show();
+    await screen.findByRole("list", { name: "Open jobs" }).catch(() => null);
+    const tabs = screen.getAllByRole("tab");
+    await user.click(tabs[1]!);
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    native.answers.push(reading);
+    await paste(user);
+    expect((await rowOf("Larkspur")).textContent).toContain("Backend engineer");
+  });
+
   test("keeps the job when reading fails, and reads it again when asked", async () => {
     native.answers.push(new Error("Claude didn’t answer. Try again."));
     const user = show();
@@ -210,6 +222,12 @@ describe("pasting a posting", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Paste a posting" }));
     expect(company().value).toBe("Larkspur");
+  });
+
+  test("offers to read one nobody has tried to read, and doesn't say again", async () => {
+    await unread({});
+    show();
+    expect(await screen.findByRole("button", { name: "Read it: Quillon" })).toBeTruthy();
   });
 
   test("offers to read a job a company listed that nobody has read", async () => {
