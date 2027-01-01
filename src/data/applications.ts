@@ -7,11 +7,14 @@ export interface Answer {
   question: string;
   answer: string;
   drafted: number;
+  /** Written or changed by the person for this job. Neither this nor drafted is a saved answer. */
+  byYou: number;
 }
 
 export function answersFor({ db }: Native, jobId: string): Promise<Answer[]> {
   return db.all<Answer>(
-    "select key, question, answer, drafted from application_answers where job_id = ? order by drafted, key",
+    `select key, question, answer, drafted, drafted = 0 and fact_ids = '["you"]' as byYou
+    from application_answers where job_id = ? order by drafted, key`,
     [jobId],
   );
 }
