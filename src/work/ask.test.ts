@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { z } from "zod";
 import { fakeNative } from "@test/native";
 import { update } from "@/data/db";
-import { ask, fromAStranger } from "./ask";
+import { ask, BadAnswer, fromAStranger } from "./ask";
 
 const question = {
   purpose: "Test",
@@ -20,6 +20,15 @@ test("only an answer in the right shape gets through, and every try is written d
   await expect(ask(app, question)).rejects.toThrow(/isn't on this computer/);
   const runs = await app.db.all<{ problem: string | null }>("select problem from claude_runs order by rowid");
   expect(runs.map((r) => r.problem === null)).toEqual([true, false, false]);
+});
+
+test("only an answer in the wrong shape is a bad answer", async () => {
+  const app = await fakeNative();
+  app.answers = [{ asks: "Terraform" }, new Error("Claude Code took more than three minutes. Try again.")];
+  const wrong = await ask(app, question).catch((error: unknown) => error);
+  expect(wrong).toBeInstanceOf(BadAnswer);
+  expect(wrong).toMatchObject({ message: "Claude's answer was missing something. Try again." });
+  await expect(ask(app, question)).rejects.not.toBeInstanceOf(BadAnswer);
 });
 
 test("the daily limit stops the question before it is asked", async () => {

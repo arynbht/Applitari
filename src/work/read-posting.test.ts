@@ -3,6 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { update } from "@/data/db";
 import { retireFact, saveFact, savePlace } from "@/data/facts";
 import { addPasted, chooseFact, jobById } from "@/data/jobs";
+import { BadAnswer } from "./ask";
 import { readPosting } from "./read-posting";
 
 const POSTING = [
@@ -146,6 +147,13 @@ test.each([
   await expect(read(...asks)).rejects.toThrow("Claude couldn’t find what this posting asks for. Try again.");
   expect((await job()).asks).toEqual([]);
   expect(await readAt()).toBeNull();
+});
+
+test("too few asks is a bad answer, and Claude not answering isn't", async () => {
+  await expect(read(asked(GO))).rejects.toBeInstanceOf(BadAnswer);
+  app.answers = [new Error("Claude Code took more than three minutes. Try again.")];
+  await expect(readPosting(app, jobId)).rejects.not.toBeInstanceOf(BadAnswer);
+  await expect(readPosting(app, "no-such-job")).rejects.not.toBeInstanceOf(BadAnswer);
 });
 
 test("keeps the last reading when a new one is no good", async () => {

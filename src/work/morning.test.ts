@@ -347,7 +347,9 @@ describe("when something goes wrong", () => {
 });
 
 describe("a posting that can't be read", () => {
-  const unreadable = () => new Error("Claude couldn’t find what this posting asks for. Try again.");
+  /** An answer with too few asks, which is the posting's fault. */
+  const unreadable = () => ({ asks: [] });
+  const noAnswer = () => new Error("Claude Code took more than three minutes. Try again.");
 
   /** One morning, with what Claude answers to each posting in turn. Gives back how many were asked. */
   async function lookOn(native: Awaited<ReturnType<typeof following>>, day: number, ...answers: unknown[]) {
@@ -358,54 +360,78 @@ describe("a posting that can't be read", () => {
     return native.asked.length - before;
   }
 
-  /** "bad" is first in line, and each day brings a new job that reads fine behind it. */
-  async function threeBadDays(native: Awaited<ReturnType<typeof following>>, failure = unreadable) {
-    await addJob(native, "bad", { found_at: "2026-12-30T00:00:00Z" });
-    for (const day of [9, 10, 11]) {
-      await addJob(native, `good${day}`);
-      await lookOn(native, day, failure(), asks);
-    }
+  /** These jobs, first in line in the order given. */
+  async function addInLine(native: FakeNative, ...ids: string[]) {
+    for (const [i, id] of ids.entries()) await addJob(native, id, { found_at: `2026-12-08T0${9 - i}:00:00Z` });
   }
 
-  test("is left out after three days, and the next in line takes its place", async () => {
+  const blamed = async (native: FakeNative) => {
+    const [kept] = await column(native, "select value as x from settings where key = 'failed_reads'");
+    return Object.keys(JSON.parse(kept!) as object).sort();
+  };
+
+  async function twoBadDays(native: Awaited<ReturnType<typeof following>>) {
+    await addInLine(native, "bad");
+    await lookOn(native, 9, unreadable());
+    await lookOn(native, 10, unreadable());
+  }
+
+  test("is counted against it even on a morning when nothing was read", async () => {
     const native = await following();
-    await threeBadDays(native);
+    await addInLine(native, "a", "b");
+    await lookOn(native, 9, unreadable(), { asks: "Ropes" });
+    expect(await blamed(native)).toEqual(["a", "b"]);
+  });
+
+  test("is set aside after two days, and the next in line takes its place", async () => {
+    const native = await following();
+    await twoBadDays(native);
     for (let n = 0; n < 10; n++) await addJob(native, `next${n}`);
-    expect(await lookOn(native, 12, ...Array.from({ length: 11 }, () => asks))).toBe(10);
+    expect(await lookOn(native, 11, ...Array.from({ length: 11 }, () => asks))).toBe(10);
     expect(await column(native, "select id as x from jobs where read_at is null")).toEqual(["bad"]);
   });
 
-  test("is still tried on the third day", async () => {
+  test("is read after those that never failed, whatever its skills", async () => {
     const native = await following();
-    await addJob(native, "bad", { found_at: "2026-12-30T00:00:00Z" });
-    for (const day of [9, 10]) {
-      await addJob(native, `good${day}`);
-      await lookOn(native, day, unreadable(), asks);
-    }
-    expect(await lookOn(native, 11, unreadable())).toBe(1);
+    await addFact(native);
+    await native.db.batch([insert("fact_skills", { fact_id: "f", skill: "Splicing" })]);
+    await addJob(native, "a", { posting: `${posting} Splicing too.` });
+    await lookOn(native, 9, unreadable());
+    await addJob(native, "bb");
+    await limit(native, 1);
+    await lookOn(native, 10, asks);
+    expect(await readJobs(native)).toEqual(["bb"]);
+  });
+
+  test("gets no blame for an outage that starts after it", async () => {
+    const native = await following();
+    await addInLine(native, "a", "b", "c", "d", "e");
+    await lookOn(native, 9, asks, noAnswer(), asks, noAnswer(), noAnswer());
+    expect(await blamed(native)).toEqual(["b"]);
   });
 
   test("is never given up on for days when nothing could be read", async () => {
     const native = await following();
     await addJob(native, "a");
-    const missing = () => new Error("Claude Code isn't on this computer. Install it and sign in, then try again.");
-    for (const day of [9, 10, 11]) await lookOn(native, day, missing());
-    expect(await lookOn(native, 12, asks)).toBe(1);
+    for (const day of [9, 10]) await lookOn(native, day, noAnswer());
+    expect(await lookOn(native, 11, asks)).toBe(1);
   });
 
-  test("isn't blamed when Claude's own limit ran out part-way", async () => {
+  test("isn't blamed when Claude's own limit ran out, even if a later one was read", async () => {
     const native = await following();
-    await threeBadDays(native, () => new Error("Claude Code said: You've hit your limit · resets 3pm"));
-    expect(await lookOn(native, 12, asks)).toBe(1);
+    await addInLine(native, "a", "b");
+    await lookOn(native, 9, new Error("Claude Code said: You've hit your limit · resets 3pm"), asks);
+    expect(await blamed(native)).toEqual([]);
   });
 
-  test("can still be read by hand, and is then forgotten", async () => {
+  test("can still be read by hand once set aside, and is then forgotten", async () => {
     const native = await following();
-    await threeBadDays(native);
+    await twoBadDays(native);
+    expect(await lookOn(native, 11)).toBe(0);
     native.answers.push(asks);
     await readPosting(native, "bad");
-    expect(await readJobs(native)).toContain("bad");
+    expect(await readJobs(native)).toEqual(["bad"]);
     await lookOn(native, 12);
-    expect(await column(native, "select value as x from settings where key = 'failed_reads'")).toEqual(["{}"]);
+    expect(await blamed(native)).toEqual([]);
   });
 });
