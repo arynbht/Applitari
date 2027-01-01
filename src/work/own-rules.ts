@@ -34,14 +34,14 @@ const inTurn = (rules: OwnRule[]): OwnRule[] =>
 const needsClaude = (rule: OwnRule, job: RuleJob): boolean =>
   rule.deed === "answers" || (rule.deed !== "skip" && rule.deed !== "follow_up" && !job.read);
 
-/** Claude takes minutes, and the person may have skipped the job or turned the rule off meanwhile. */
-async function isStillWanted(native: Native, rule: OwnRule, jobId: string): Promise<boolean> {
+/**
+ * The job as it is now, while the rule still wants it. Claude takes minutes, and meanwhile the person may
+ * have skipped it, turned the rule off or made its résumé themselves.
+ */
+async function ifStillWanted(native: Native, rule: OwnRule, jobId: string): Promise<RuleJob | undefined> {
   const now = (await ownRules(native.db)).find((one) => one.id === rule.id);
-  return (
-    now?.on === true &&
-    now.deed === rule.deed &&
-    (await jobsToDo(native, now, jobId)).some((job) => job.jobId === jobId)
-  );
+  if (!now?.on || now.deed !== rule.deed) return undefined;
+  return (await jobsToDo(native, now, jobId)).find((job) => job.jobId === jobId);
 }
 
 /** Drafts what has no answer yet, and gives back the keys. What was drafted before a failure is noted. */
@@ -67,16 +67,20 @@ async function draftAnswers(native: Native, rule: OwnRule, jobId: string): Promi
 async function carryOut(native: Native, rule: OwnRule, job: RuleJob): Promise<boolean> {
   const { jobId } = job;
   const { deed } = rule;
+  let made = job.made;
   if (deed === "skip") {
     await skipForRule(native, rule, jobId);
     return true;
   }
   if (!job.read) {
     await readPosting(native, jobId);
-    // Meanwhile the person may have skipped it or turned the rule off.
-    if (deed !== "read" && !(await isStillWanted(native, rule, jobId))) return false;
+    if (deed !== "read") {
+      const now = await ifStillWanted(native, rule, jobId);
+      if (!now) return false;
+      made = now.made;
+    }
   }
-  if (deed === "resume" || (deed === "answers" && !job.made)) await prepareApplication(native, jobId);
+  if ((deed === "resume" || deed === "answers") && !made) await prepareApplication(native, jobId);
   const drafted = deed === "answers" ? await draftAnswers(native, rule, jobId) : [];
   await native.db.batch([acted(native, rule, jobId, { drafted })]);
   return true;
@@ -96,8 +100,9 @@ async function runAll(native: Native, share: Share, saved: () => Promise<void>):
   const mayAsk = async () => share.jobs > 0 && !(await limitReached(native));
   for (const rule of rules) {
     if (NEEDS_PROOF.has(rule.deed) && !proof) continue;
-    for (const job of await jobsToDo(native, rule)) {
-      if (share.failed.has(job.jobId) || !(await isStillWanted(native, rule, job.jobId))) continue;
+    for (const { jobId } of await jobsToDo(native, rule)) {
+      const job = share.failed.has(jobId) ? undefined : await ifStillWanted(native, rule, jobId);
+      if (!job) continue;
       if (needsClaude(rule, job)) {
         if (!(await mayAsk())) continue;
         share.jobs -= 1;

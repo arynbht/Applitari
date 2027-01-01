@@ -197,7 +197,7 @@ function Choices({ leftOut, busy, onSend, onChange, onStartAgain, onGoWithout }:
 
 function whereItStands({ leftOut, drafted }: SavedLetter): string {
   if (leftOut === "fact")
-    return "Something it says about you has changed in My proof, so it stays behind for now. Read it, then change it or send it along.";
+    return "Something it says about you has changed, so it stays behind for now. Read it, then change it or send it along.";
   if (leftOut === "you") return "You go without one. Its words are kept here.";
   return drafted ? "Drafted from your facts. Read it before you approve." : "In your own words.";
 }

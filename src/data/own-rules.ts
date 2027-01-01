@@ -187,11 +187,13 @@ export function acted(
   { drafted = [], problem = null }: { drafted?: string[]; problem?: string | null } = {},
 ): Statement {
   return {
-    sql: `insert into own_rule_acts (rule_id, job_id, did, at, drafted, problem) values (?, ?, ?, ?, ?, ?)
+    sql: `insert into own_rule_acts (rule_id, job_id, did, at, drafted, problem, made)
+      values (?, ?, ?, ?, ?, ?, (select contents from resume_contents where job_id = ? and ? = 'resume'))
       on conflict (rule_id, job_id, did) do update set
-        at = excluded.at, drafted = excluded.drafted, problem = excluded.problem, tries = tries + 1
+        at = excluded.at, drafted = excluded.drafted, problem = excluded.problem, made = excluded.made,
+        tries = tries + 1
         where own_rule_acts.problem is not null`,
-    params: [rule.id, jobId, rule.deed, now().toISOString(), JSON.stringify(drafted), problem],
+    params: [rule.id, jobId, rule.deed, now().toISOString(), JSON.stringify(drafted), problem, jobId, rule.deed],
   };
 }
 
@@ -199,17 +201,44 @@ export function acted(
 export const skipForRule = (native: Native, rule: OwnRule, jobId: string): Promise<void> =>
   native.db.batch([acted(native, rule, jobId), ...skipped(jobId, native.now(), { by: "rule", why: rule.reason })]);
 
+/** What is on a résumé, by fact. */
+interface Contents {
+  version: string | null;
+  lines: string[];
+  leftOut: string[];
+}
+
+/** Whether it is another résumé than the rule made. What went with its fact or its version isn't the person's work. */
+async function isMadeAnew(db: Db, jobId: string, made: string | null): Promise<boolean> {
+  const [now] = await db.all<{ contents: string }>("select contents from resume_contents where job_id = ?", [jobId]);
+  if (!made || !now) return true;
+  const there = await db.all<{ id: string }>(
+    "select id from facts where retired_at is null union all select id from resume_versions",
+  );
+  const still = new Set(there.map(({ id }) => id));
+  const { version, lines, leftOut } = JSON.parse(made) as Contents;
+  const asItWouldBe: Contents = {
+    version: version !== null && still.has(version) ? version : null,
+    lines: lines.filter((id) => still.has(id)),
+    leftOut: leftOut.filter((id) => still.has(id)),
+  };
+  return JSON.stringify(asItWouldBe) !== now.contents;
+}
+
 /** A résumé the person has touched is theirs, so a rule's undo leaves it. */
-async function removeMade(db: Db, jobId: string): Promise<Statement[]> {
+async function removeMade(db: Db, jobId: string, made: string | null): Promise<Statement[]> {
   const touched = await db.all(
     `select 1 from resumes r join resume_lines l on l.resume_id = r.id join facts f on f.id = l.fact_id
       where r.job_id = ? and l.text <> f.text
-    union all select 1 from resumes r join left_out_lines o on o.resume_id = r.id where r.job_id = ?
-    union all select 1 from application_answers where job_id = ? and (drafted = 1 or fact_ids = '["you"]')
+    union all select 1 from application_answers where job_id = ? and fact_ids = '["you"]'
+    union all select 1 from application_answers where job_id = ? and drafted = 1 and key not in (
+      select i.value from own_rule_acts t, json_each(t.drafted) i where t.job_id = ?
+    )
     union all select 1 from letters where job_id = ?`,
-    [jobId, jobId, jobId, jobId],
+    [jobId, jobId, jobId, jobId, jobId],
   );
-  if (touched.length > 0) throw new Error("You have worked on that résumé since, so it stays. Skip the job instead.");
+  if (touched.length > 0 || (await isMadeAnew(db, jobId, made)))
+    throw new Error("You have worked on that résumé since, so it stays. Skip the job instead.");
   return [
     { sql: "delete from applications where job_id = ? and state = 'ready'", params: [jobId] },
     { sql: "delete from resumes where job_id = ?", params: [jobId] },
@@ -225,8 +254,8 @@ const removeDrafts = (jobId: string, keys: string): Statement => ({
 
 /** Undoes one thing a rule did. The rule won't do it to that job again. */
 export async function takeBackAct({ db, now }: Native, ruleId: string, jobId: string, did: Deed): Promise<void> {
-  const [act] = await db.all<{ drafted: string; state: string | null }>(
-    `select t.drafted, a.state from own_rule_acts t left join applications a on a.job_id = t.job_id
+  const [act] = await db.all<{ drafted: string; made: string | null; state: string | null }>(
+    `select t.drafted, t.made, a.state from own_rule_acts t left join applications a on a.job_id = t.job_id
     where t.rule_id = ? and t.job_id = ? and t.did = ? and t.taken_back_at is null and t.problem is null`,
     [ruleId, jobId, did],
   );
@@ -243,7 +272,7 @@ export async function takeBackAct({ db, now }: Native, ruleId: string, jobId: st
           },
         ]
       : did === "resume"
-        ? await removeMade(db, jobId)
+        ? await removeMade(db, jobId, act.made)
         : did === "answers"
           ? [removeDrafts(jobId, act.drafted)]
           : [];

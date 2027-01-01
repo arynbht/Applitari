@@ -1,7 +1,10 @@
 import { expect, test } from "vitest";
+import { fakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { insert, update, type Db } from "./db";
 import { olderDb } from "./memory";
+import { takeBackAct } from "./own-rules";
+import { removeLine } from "./resumes";
 
 /** Version 1 as a person who used it left it: every state, answers, history and learning. */
 async function usedVersionOne() {
@@ -89,4 +92,23 @@ test("the promises still hold on an updated database", async () => {
     job_id: "corbin",
   });
   expect(await db.all("select state from applications where job_id = 'palmetto'")).toEqual([{ state: "sent" }]);
+});
+
+test("a résumé a rule made before the update can still be taken back, unless a line is left out of it", async () => {
+  const { db, upgrade } = await olderDb(8);
+  await fillSample(db);
+  const at = "2026-12-09T11:00:00Z";
+  await db.batch([
+    insert("own_rules", { id: "r", when_it: "nothing_missing", do_it: "resume", created_at: at }),
+    ...["palmetto", "ashgrove"].map((job_id) => insert("own_rule_acts", { rule_id: "r", job_id, did: "resume", at })),
+  ]);
+  const [line] = await db.all<{ id: string }>("select id from resume_lines where resume_id = 'ashgrove-resume'");
+  await removeLine(db, line!.id);
+  upgrade();
+  const undo = async (job: string) => takeBackAct({ ...(await fakeNative()), db }, "r", job, "resume");
+  await undo("palmetto");
+  await expect(undo("ashgrove")).rejects.toThrow("You have worked on that résumé since");
+  expect(await db.all("select job_id from resumes where job_id in ('palmetto', 'ashgrove')")).toEqual([
+    { job_id: "ashgrove" },
+  ]);
 });

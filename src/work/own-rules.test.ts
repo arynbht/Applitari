@@ -3,13 +3,19 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { approve } from "@/data/applications";
 import { changeAnswer } from "@/data/answers";
 import { insert, update } from "@/data/db";
+import { retireFact } from "@/data/facts";
 import { actsOf, ownRules, reminders, saveRule, stopReminding, takeBackAct, turnRule } from "@/data/own-rules";
+import { prepareApplication } from "@/data/prepare";
+import { putBack, removeLine, resumeFor, rewordLine } from "@/data/resumes";
 import { noteFollowUp, recordReply } from "@/data/sent";
 import { todaysJobs } from "@/data/today";
+import { addVersion, deleteVersion } from "@/data/versions";
 import type { RuleDraft } from "@/domain/own-rules";
 import { fillSample, fillSent } from "@/sample/fill";
 import { lastMorning, lookNow } from "./morning";
+import { draftAnswer } from "./draft-answer";
 import { runOwnRules } from "./own-rules";
+import { readPosting } from "./read-posting";
 
 let app: FakeNative;
 beforeEach(async () => {
@@ -46,6 +52,7 @@ const asks = (factId: string | null = "stock") => ({
 });
 const why = { answer: "I built the stock app that shop staff use.", facts: ["stock"] };
 const did = async (ruleId: string) => (await actsOf(app.db, ruleId)).map((act) => [act.jobId, act.did, act.problem]);
+const linesOf = async (jobId: string) => (await resumeFor(app.db, jobId))!.places.flatMap((place) => place.lines);
 const jobNow = async (id: string) =>
   (
     await app.db.all<{ skipped: number; read: number; state: string | null }>(
@@ -210,6 +217,23 @@ describe("when something goes wrong", () => {
   });
 });
 
+test("a résumé I made and reworded while another job was being drafted keeps my words", async () => {
+  await addJob("first", { found_at: "2026-12-09T13:00:00Z" });
+  await addJob("mine");
+  app.answers = [asks(), asks()];
+  for (const id of ["first", "mine"]) await readPosting(app, id);
+  await add({ deed: "answers" });
+  app.askClaude = async () => {
+    if ((await jobNow("mine"))?.state === null) {
+      await prepareApplication(app, "mine");
+      await rewordLine(app.db, (await linesOf("mine"))[0]!.id, "My own words.");
+    }
+    return why;
+  };
+  expect(await runOwnRules(app)).toEqual({ did: 2, problems: [] });
+  expect((await linesOf("mine"))[0]!.text).toBe("My own words.");
+});
+
 describe("taking it back", () => {
   test("removes a résumé I haven't touched, and the morning doesn't make it again", async () => {
     await addJob("a");
@@ -253,4 +277,67 @@ test("the morning runs them, and says how much they did", async () => {
   await lookNow(app, () => undefined);
   expect(await jobNow("a")).toMatchObject({ skipped: 1 });
   expect(await lastMorning(app.db)).toMatchObject({ byRules: 1 });
+});
+
+describe("taking back a résumé that started from a version", () => {
+  const withoutStock = async (name: string) => {
+    const id = await addVersion(app, name, "all");
+    await app.db.batch([
+      { sql: "delete from resume_version_facts where version_id = ? and fact_id = 'stock'", params: [id] },
+    ]);
+    return id;
+  };
+  let rule: Awaited<ReturnType<typeof add>>;
+  let usual: string;
+  beforeEach(async () => {
+    usual = await withoutStock("Support");
+    await addJob("a");
+    rule = await add({ deed: "resume" });
+    app.answers = [asks()];
+    await runOwnRules(app);
+  });
+  const undo = () => takeBackAct(app, rule.id, "a", "resume");
+  const kept = "You have worked on that résumé since";
+
+  test("removes it, though the version lacks a fact the job asks for", async () => {
+    expect(await app.db.all("select fact_id from left_out_lines")).toContainEqual({ fact_id: "stock" });
+    await undo();
+    expect(await jobNow("a")).toMatchObject({ state: null });
+  });
+
+  test("removes it after a fact of mine or the version itself went, and after I undid my own change", async () => {
+    const [first] = await linesOf("a");
+    await removeLine(app.db, first!.id);
+    await putBack(app.db, "a", first!.factId);
+    await retireFact(app, "robot");
+    await deleteVersion(app, usual);
+    await undo();
+    expect(await jobNow("a")).toMatchObject({ state: null });
+  });
+
+  test.each([
+    ["chose another version", async () => prepareApplication(app, "a", await withoutStock("Kitchen"))],
+    ["chose facts picked for the job", () => prepareApplication(app, "a", null)],
+    ["left a line out", async () => removeLine(app.db, (await linesOf("a"))[0]!.id)],
+    ["put a line back", () => putBack(app.db, "a", "stock")],
+    ["reworded a line", async () => rewordLine(app.db, (await linesOf("a"))[0]!.id, "My own words.")],
+  ])("leaves it once I %s", async (_what, work) => {
+    await work();
+    await expect(undo()).rejects.toThrow(kept);
+    expect(await jobNow("a")).toMatchObject({ state: "ready" });
+  });
+
+  test("removes it with an answer another rule drafted", async () => {
+    await add({ deed: "answers" });
+    app.answers = [why];
+    await runOwnRules(app);
+    await undo();
+    expect(await jobNow("a")).toMatchObject({ state: null });
+  });
+
+  test("leaves it with an answer I had drafted myself", async () => {
+    app.answers = [why];
+    await draftAnswer(app, "a", "What did you build?");
+    await expect(undo()).rejects.toThrow(kept);
+  });
 });
