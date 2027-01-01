@@ -1,7 +1,8 @@
 import { useId, useRef, useState, type SyntheticEvent } from "react";
-import { removeLine, rewordLine } from "@/data/resumes";
-import type { ResumeLine as Line } from "@/domain/resume";
+import { putBack, removeLine, rewordLine, type leftOutOf } from "@/data/resumes";
+import type { ResumeLine as Line, ResumePlace } from "@/domain/resume";
 import { STANDING_LABEL } from "@/domain/standing";
+import { span } from "@/domain/words";
 import { useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { TextArea } from "@/ui/field";
@@ -18,8 +19,24 @@ interface Props {
   onLeftOut: () => void;
 }
 
+/** A place on the page with its lines under it. */
+export function PlaceLines({ place, ...shared }: Omit<Props, "line"> & { place: ResumePlace }) {
+  const details = [place.role, place.town, span(place.started, place.ended)].filter(Boolean).join(". ");
+  return (
+    <div className={styles.place}>
+      <h3>{place.name}</h3>
+      {details ? <p>{details}</p> : null}
+      <ul>
+        {place.lines.map((own) => (
+          <ResumeLine key={own.id} line={own} {...shared} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** One line on the page. Opened, it shows the fact it came from. */
-export function ResumeLine({ line, locked, busy, onLeftOut }: Props) {
+function ResumeLine({ line, locked, busy, onLeftOut }: Props) {
   const [open, setOpen] = useState(false);
   const behind = useId();
 
@@ -43,6 +60,48 @@ export function ResumeLine({ line, locked, busy, onLeftOut }: Props) {
         </div>
       ) : null}
     </li>
+  );
+}
+
+interface LeftOutProps {
+  jobId: string;
+  lines: Awaited<ReturnType<typeof leftOutOf>>;
+  busy: boolean;
+  onPutBack: () => void;
+}
+
+/** Under the page, what was left out of it. */
+export function LeftOut({ jobId, lines, busy, onPutBack }: LeftOutProps) {
+  const act = useAct();
+  const id = useId();
+  if (lines.length === 0) return null;
+
+  async function bringBack(factId: string) {
+    if (await act.run(({ db }) => putBack(db, jobId, factId))) onPutBack();
+  }
+
+  return (
+    <section className={styles.leftOut} aria-labelledby={id}>
+      <h2 id={id}>Left out</h2>
+      <ul>
+        {lines.map((own) => (
+          <li key={own.factId}>
+            <div id={`${id}-${own.factId}`}>
+              <p>{own.text}</p>
+              <p className={styles.from}>{own.place}</p>
+            </div>
+            <Button
+              aria-describedby={`${id}-${own.factId}`}
+              onClick={() => void bringBack(own.factId)}
+              disabled={busy || act.busy}
+            >
+              Put it back
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <Problem>{act.problem}</Problem>
+    </section>
   );
 }
 
