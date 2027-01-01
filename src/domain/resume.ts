@@ -1,5 +1,5 @@
 import type { Standing } from "./standing";
-import { capital, count } from "./words";
+import { capital, count, span } from "./words";
 
 /** A résumé for one job, ready to read or print. Every line carries the fact it came from. */
 export interface Resume {
@@ -58,18 +58,41 @@ export function wordingResult({ changed, kept }: { changed: number; kept: number
   return `${lines} changed. ${capital(count(kept))} kept ${kept === 1 ? "its" : "their"} words.`;
 }
 
+/** The top of the page under the name. An address is clickable when it leads to a web page. */
+export function contactWords({ email, phone, place, links }: Resume["person"]): { text: string; url?: string }[] {
+  const items = [...[email, phone, place].filter(Boolean).map((text) => ({ text })), ...links.map((l) => link(l.url))];
+  return items.map((item, i) => (i < items.length - 1 ? { ...item, text: `${item.text},` } : item));
+}
+
+function link(url: string) {
+  const full = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  return { text: shortLink(url), url: URL.canParse(full) ? new URL(full).href : undefined };
+}
+
+/** "Software engineer. Portland, Maine. Jun 2023 to now". */
+export const placeDetails = ({ role, town, started, ended }: ResumePlace): string =>
+  [role, town, span(started, ended)].filter(Boolean).join(". ");
+
+/** What a résumé or letter is saved and uploaded as. */
+export type FileKind = "pdf" | "docx";
+
 /** "Ines Calder, Tidewell Energy.pdf", without what a computer refuses in a file name. */
-export function resumeFileName(person: string, company: string): string {
-  const safe = (part: string) => {
-    const allowed = part
-      .normalize("NFC")
-      .replace(/[\p{Cc}<>:"/\\|?*]/gu, " ")
-      .replace(/\s+/g, " ");
-    return [...allowed]
-      .slice(0, 39)
-      .join("")
-      .replace(/^[ .]+|[ .]+$/g, "");
-  };
-  const name = [safe(person), safe(company)].filter(Boolean).join(", ");
-  return `${name || "Résumé"}.pdf`;
+export function resumeFileName(person: string, company: string, kind: FileKind = "pdf"): string {
+  const name = [safeInName(person), safeInName(company)].filter(Boolean).join(", ");
+  return `${name || "Résumé"}.${kind}`;
+}
+
+/** "Ines Calder, Tidewell Energy, cover letter.pdf". */
+export const letterFileName = (person: string, company: string, kind: FileKind): string =>
+  `${[safeInName(person), safeInName(company), "cover letter"].filter(Boolean).join(", ")}.${kind}`;
+
+function safeInName(part: string): string {
+  const allowed = part
+    .normalize("NFC")
+    .replace(/[\p{Cc}<>:"/\\|?*]/gu, " ")
+    .replace(/\s+/g, " ");
+  return [...allowed]
+    .slice(0, 39)
+    .join("")
+    .replace(/^[ .]+|[ .]+$/g, "");
 }

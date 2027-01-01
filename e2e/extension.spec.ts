@@ -101,6 +101,7 @@ test.beforeEach(async () => {
       person: PERSON,
       answers,
       file: { name: "Ines Calder, Tidewell Energy.pdf", data: PDF.toString("base64") },
+      letter: { text: "Hello, this is my letter.", file: { name: "Letter.pdf", data: PDF.toString("base64") } },
     };
   };
 });
@@ -205,7 +206,8 @@ test("an answer for this time only is not remembered", async () => {
 const alsoAsk = (page: Page, labels: string[]) =>
   page.evaluate((added) => {
     for (const words of added) {
-      const input = Object.assign(document.createElement("input"), { required: words.endsWith("✱") });
+      const box = document.createElement(words === "Cover letter" ? "textarea" : "input");
+      const input = Object.assign(box, { required: words.endsWith("✱") });
       const label = document.createElement("label");
       label.append(words, input);
       document.querySelector("form")!.append(label);
@@ -217,7 +219,7 @@ const UNREADABLE = "Applitari can’t read this one. Answer only if it asks noth
 test("asks me about a question it can't read, and remembers the answer only if I tick the box", async () => {
   const [page, panel] = await open("https://jobs.lever.co/kestrel/1/apply");
   await alsoAsk(page, ["Wohnort ✱", "Website de votre référent ✱", "Can you work weekends? ✱"]);
-  await alsoAsk(page, ["Spitzname", "Portfolio de clientes"]);
+  await alsoAsk(page, ["Spitzname", "Portfolio de clientes", "Cover letter"]);
   await panel.getByRole("button", { name: "Fill it in" }).click();
 
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Three new questions");
@@ -231,6 +233,7 @@ test("asks me about a question it can't read, and remembers the answer only if I
   await expect(panel.getByText("Spitzname")).toHaveCount(0);
   await expect(page.getByLabel("Website de votre référent")).toHaveValue("");
   await expect(page.getByLabel("Portfolio de clientes")).toHaveValue("");
+  await expect(page.getByLabel("Cover letter")).toHaveValue("Hello, this is my letter.");
   if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-unread.png`, fullPage: true });
 
   await asked("Wohnort").getByRole("textbox").fill("Portland");

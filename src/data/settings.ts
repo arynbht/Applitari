@@ -1,4 +1,4 @@
-import type { Resume } from "@/domain/resume";
+import type { FileKind, Resume } from "@/domain/resume";
 import type { Native } from "@/native/native";
 import { insert, update, type Db, type Statement } from "./db";
 
@@ -52,6 +52,26 @@ export async function savePerson({ db }: Native, { links, ...person }: Person): 
 export async function saveDailyLimit(db: Db, limit: number): Promise<void> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error("Choose a daily limit from 1 to 200.");
   await db.batch([update("settings", { value: String(limit) }, { key: "daily_limit" })]);
+}
+
+const UPLOAD_KIND = "upload_kind";
+
+/** What the extension uploads to a form: a PDF until the person chooses Word. */
+export async function uploadKind(db: Db): Promise<FileKind> {
+  const [row] = await db.all("select 1 from settings where key = ? and value = ?", [
+    UPLOAD_KIND,
+    JSON.stringify("docx"),
+  ]);
+  return row ? "docx" : "pdf";
+}
+
+export function saveUploadKind(db: Db, kind: FileKind): Promise<void> {
+  return db.batch([
+    {
+      sql: "insert into settings (key, value) values (?, ?) on conflict (key) do update set value = excluded.value",
+      params: [UPLOAD_KIND, JSON.stringify(kind)],
+    },
+  ]);
 }
 
 /** How much Claude was asked today, out of how much it may be, and the latest questions. */

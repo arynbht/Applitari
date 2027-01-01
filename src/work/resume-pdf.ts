@@ -1,8 +1,8 @@
-/** The résumé as a file: what goes on the page, in the order it is read. */
+/** The résumé and the cover letter as files: what goes on the page, in the order it is read. */
 
-import { RESUME_SECTIONS, shortLink, type Resume, type ResumePlace } from "@/domain/resume";
-import { span } from "@/domain/words";
-import { writePages, type Paragraph, type Word } from "./pdf-page";
+import { letterParagraphs, type Letter } from "@/domain/letter";
+import { contactWords, placeDetails, RESUME_SECTIONS, type Resume, type ResumePlace } from "@/domain/resume";
+import { writePages, type Paragraph } from "./pdf-page";
 
 const BODY = 10.5;
 
@@ -14,36 +14,22 @@ const text = (words: string, more?: Partial<Paragraph>): Paragraph => ({
 
 const heading = (words: string) => text(words, { size: 12, bold: true, above: 12 });
 
-function link(url: string): Word {
-  const full = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-  return {
-    text: shortLink(url),
-    url: URL.canParse(full) ? new URL(full).href : undefined,
-  };
-}
-
-function contactLine({ email, phone, place, links }: Resume["person"]): Paragraph {
-  const items: Word[] = [
-    ...[email, phone, place].filter(Boolean).map((item) => ({ text: item })),
-    ...links.map((l) => link(l.url)),
-  ];
-  const words = items.map((item, i) => (i < items.length - 1 ? { ...item, text: `${item.text},` } : item));
-  return { words, size: BODY };
-}
-
 function top(person: Resume["person"]): Paragraph[] {
   return [
     text(person.name, { size: 20, bold: true }),
     ...(person.headline ? [text(person.headline, { size: 12 })] : []),
-    contactLine(person),
+    { words: contactWords(person), size: BODY },
   ];
 }
 
 /** A place's name and dates stay with its first line. */
 function placeGroups(place: ResumePlace): Paragraph[][] {
   const [first, ...rest] = place.lines.map((line) => text(line.text, { bullet: true, above: 2 }));
-  const details = [place.role, place.town, span(place.started, place.ended)].filter(Boolean).join(". ");
-  const opening = [text(place.name, { size: 11, bold: true, above: 7 }), text(details), ...(first ? [first] : [])];
+  const opening = [
+    text(place.name, { size: 11, bold: true, above: 7 }),
+    text(placeDetails(place)),
+    ...(first ? [first] : []),
+  ];
   return [opening, ...rest.map((line) => [line])];
 }
 
@@ -64,4 +50,13 @@ export function resumePdf(resume: Resume, font: Uint8Array, bold: Uint8Array): P
     ...(resume.skills.length > 0 ? [[heading("Skills"), text(resume.skills.join(", "), { above: 2 })]] : []),
   ];
   return writePages(resume.person.name, groups, { regular: font, bold });
+}
+
+/** The letter under the same name and contact line as the résumé. Its sign-off stays with what comes before. */
+export function letterPdf({ person, text: letter }: Letter, font: Uint8Array, bold: Uint8Array): Promise<Uint8Array> {
+  const written = letterParagraphs(letter).map((lines, p) =>
+    lines.map((line, i) => text(line, { above: i > 0 ? 0 : p === 0 ? 24 : 9 })),
+  );
+  const groups = [...written.slice(0, -2), written.slice(-2).flat()];
+  return writePages(`${person.name}, cover letter`, [top(person), ...groups], { regular: font, bold });
 }
