@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
@@ -32,38 +32,109 @@ pub struct Found {
     version: String,
 }
 
-/// A desktop app often starts without the person's PATH, so the usual places are tried too.
-fn program() -> PathBuf {
-    let name = if cfg!(windows) {
-        "claude.exe"
-    } else {
-        "claude"
+/// What to start. Claude Code is one file, or a script that Node.js runs.
+#[derive(Debug, PartialEq)]
+struct Program {
+    file: PathBuf,
+    script: Option<PathBuf>,
+}
+
+/// Where the launcher npm or pnpm writes on Windows leads. The launcher itself is a batch file, which
+/// can't be handed a question with quotes and line breaks in it, and would outlive the time limit.
+fn behind_launcher(launcher: &str, folder: &Path) -> Option<PathBuf> {
+    let inside = |quoted: &str| {
+        let path = ["%dp0%\\", "%~dp0\\"]
+            .iter()
+            .find_map(|here| quoted.strip_prefix(here))?;
+        let runs = [".js", ".cjs", ".mjs", ".exe"]
+            .iter()
+            .any(|end| path.ends_with(end));
+        (runs && !path.ends_with("node.exe")).then(|| {
+            path.split('\\')
+                .fold(folder.to_owned(), |at, step| at.join(step))
+        })
     };
+    launcher.split('"').filter_map(inside).next_back()
+}
+
+/// Claude Code in the first folder that has it. On Windows an npm install has only a launcher there.
+fn program_in(folders: &[PathBuf], windows: bool) -> Option<Program> {
+    let one_file = |file: PathBuf| file.is_file().then_some(Program { file, script: None });
+    if !windows {
+        return folders.iter().find_map(|f| one_file(f.join("claude")));
+    }
+    folders.iter().find_map(|folder| {
+        one_file(folder.join("claude.exe")).or_else(|| {
+            let launcher = std::fs::read_to_string(folder.join("claude.cmd")).ok()?;
+            let target = behind_launcher(&launcher, folder).filter(|file| file.is_file())?;
+            if target.extension().is_some_and(|end| end == "exe") {
+                return one_file(target);
+            }
+            let node = std::iter::once(folder)
+                .chain(folders)
+                .map(|f| f.join("node.exe"))
+                .find(|file| file.is_file())
+                .unwrap_or_else(|| "node.exe".into());
+            Some(Program {
+                file: node,
+                script: Some(target),
+            })
+        })
+    })
+}
+
+/// A desktop app often starts without the person's PATH, so the usual places are tried too.
+fn usual_places() -> Vec<PathBuf> {
     let home = std::env::home_dir().unwrap_or_default();
-    let on_path = std::env::var_os("PATH")
-        .map(|all| std::env::split_paths(&all).collect::<Vec<_>>())
-        .unwrap_or_default();
-    on_path
-        .into_iter()
-        .chain([
-            home.join(".local/bin"),
-            home.join(".claude/local"),
-            "/usr/local/bin".into(),
-            "/opt/homebrew/bin".into(),
-        ])
-        .map(|folder| folder.join(name))
-        .find(|file| file.is_file())
-        .unwrap_or_else(|| name.into())
+    if cfg!(windows) {
+        let inside = |variable: &str, rest: &str| {
+            std::env::var_os(variable).map(|folder| Path::new(&folder).join(rest))
+        };
+        let places = [
+            Some(home.join(".local").join("bin")),
+            inside("APPDATA", "npm"),
+            inside("LOCALAPPDATA", "pnpm"),
+            inside("ProgramFiles", "nodejs"),
+        ];
+        return places.into_iter().flatten().collect();
+    }
+    let mut places = vec![
+        home.join(".local/bin"),
+        home.join(".claude/local"),
+        home.join(".npm-global/bin"),
+        "/usr/local/bin".into(),
+        "/opt/homebrew/bin".into(),
+    ];
+    // Node's version manager keeps what npm installs beside each version.
+    if let Ok(versions) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+        places.extend(versions.flatten().map(|version| version.path().join("bin")));
+    }
+    places
 }
 
 fn command() -> Command {
-    let mut command = Command::new(program());
+    let on_path: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|all| std::env::split_paths(&all).collect())
+        .unwrap_or_default();
+    let folders = [on_path.clone(), usual_places()].concat();
+    let program = program_in(&folders, cfg!(windows)).unwrap_or_else(|| Program {
+        file: "claude".into(),
+        script: None,
+    });
+    let mut command = Command::new(&program.file);
     command
+        .args(&program.script)
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // One that npm installed looks for Node.js on the PATH, and it is in the same folder.
+    let own_folder = program.file.parent().map(Path::to_owned);
+    let own_folder = own_folder.filter(|folder| !folder.as_os_str().is_empty());
+    if let Ok(path) = std::env::join_paths(on_path.into_iter().chain(own_folder)) {
+        command.env("PATH", path);
+    }
     #[cfg(windows)]
     command.creation_flags(0x0800_0000); // No console window.
     command
@@ -71,12 +142,15 @@ fn command() -> Command {
 
 const MISSING: &str = "Claude Code isn't on this computer. Install it and sign in, then try again.";
 
+/// The first start after an update can be slow.
+const PATIENCE_FOR_VERSION: Duration = Duration::from_secs(60);
+
 pub async fn find() -> Result<Found, String> {
-    let out = command()
-        .arg("--version")
-        .output()
+    let version = command().arg("--version").output();
+    let out = tokio::time::timeout(PATIENCE_FOR_VERSION, version)
         .await
-        .map_err(|_| MISSING.to_owned())?;
+        .map_err(|_| "Claude Code didn't answer. Try again.")?
+        .map_err(|_| MISSING)?;
     let version = String::from_utf8_lossy(&out.stdout).trim().to_owned();
     if out.status.success() {
         Ok(Found { version })
@@ -149,6 +223,13 @@ fn read(stdout: &[u8]) -> Result<Value, String> {
     }
 }
 
+const TOO_OLD: &str = "This Claude Code is too old for Applitari. Open a terminal, run “claude update”, then try again.";
+
+/// Whether it didn't know something it was asked to do.
+fn is_too_old(stderr: &[u8]) -> bool {
+    String::from_utf8_lossy(stderr).contains("unknown option")
+}
+
 pub async fn ask(question: Question) -> Result<Value, String> {
     let mut child = command()
         .args(arguments(&question))
@@ -156,12 +237,14 @@ pub async fn ask(question: Question) -> Result<Value, String> {
         .map_err(|_| MISSING.to_owned())?;
     let mut stdin = child.stdin.take().ok_or(MISSING)?;
     let work = async {
-        // The prompt goes in this way, not as an argument, so other programs can't list it.
-        stdin.write_all(question.prompt.as_bytes()).await?;
+        // The prompt goes in this way, not as an argument, so other programs can't list it. One that
+        // stops before it has read all of it says why in what it answers.
+        let _ = stdin.write_all(question.prompt.as_bytes()).await;
         drop(stdin);
         child.wait_with_output().await
     };
     match tokio::time::timeout(PATIENCE, work).await {
+        Ok(Ok(out)) if is_too_old(&out.stderr) => Err(TOO_OLD.into()),
         Ok(Ok(out)) => read(&out.stdout),
         Ok(Err(error)) => Err(format!("Claude Code stopped: {error}")),
         Err(_) => Err("Claude Code took more than three minutes. Try again.".into()),
@@ -186,6 +269,79 @@ mod tests {
             }
         }))
         .unwrap()
+    }
+
+    fn write(file: &Path, words: &str) {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, words).unwrap();
+    }
+
+    #[test]
+    fn on_windows_an_npm_install_is_started_without_its_batch_file() {
+        let folder = tempfile::tempdir().unwrap();
+        // A person's folder can have a space and an accent in its name.
+        let npm = folder.path().join("Zoë Brånström").join("npm");
+        let nodejs = folder.path().join("nodejs");
+        let package = npm.join("node_modules/@anthropic-ai/claude-code");
+        let places = [npm.clone(), nodejs.clone()];
+        assert_eq!(program_in(&places, true), None);
+
+        // As npm writes it for a script.
+        write(
+            &npm.join("claude.cmd"),
+            "@ECHO off\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n)\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js\" %*\r\n",
+        );
+        assert_eq!(program_in(&places, true), None, "the script is gone");
+        write(&package.join("cli.js"), "");
+        write(&nodejs.join("node.exe"), "");
+        let script = Some(package.join("cli.js"));
+        assert_eq!(
+            program_in(&places, true),
+            Some(Program {
+                file: nodejs.join("node.exe"),
+                script: script.clone()
+            })
+        );
+        // One that isn't in a known place is left to the PATH.
+        let found = program_in(&places[..1], true);
+        assert_eq!(
+            found,
+            Some(Program {
+                file: "node.exe".into(),
+                script
+            })
+        );
+
+        // As npm writes it for a program.
+        write(
+            &npm.join("claude.cmd"),
+            "@ECHO off\r\n\"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe\"   %*\r\n",
+        );
+        write(&package.join("bin/claude.exe"), "");
+        let program = program_in(&places, true).unwrap();
+        assert_eq!(program.file, package.join("bin").join("claude.exe"));
+        assert_eq!(program.script, None);
+
+        write(&npm.join("claude.exe"), "");
+        let program = program_in(&places, true).unwrap();
+        assert_eq!(program.file, npm.join("claude.exe"));
+    }
+
+    #[test]
+    fn elsewhere_the_first_folder_that_has_claude_is_used() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = [folder.path().join("a"), folder.path().join("b")];
+        assert_eq!(program_in(&places, false), None);
+        write(&places[1].join("claude"), "");
+        std::fs::create_dir_all(places[0].join("claude")).unwrap();
+        let found = program_in(&places, false).unwrap();
+        assert_eq!(found.file, places[1].join("claude"));
+    }
+
+    #[test]
+    fn one_that_does_not_know_what_it_is_asked_is_too_old() {
+        assert!(is_too_old(b"error: unknown option '--json-schema'\n"));
+        assert!(!is_too_old(b"(node:1) Warning: something else"));
     }
 
     #[test]
