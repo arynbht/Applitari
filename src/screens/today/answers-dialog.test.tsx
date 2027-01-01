@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
@@ -31,17 +31,17 @@ afterEach(cleanup);
 
 const load = ({ db }: Native) => todaysJobs(db, 20);
 
-function Tidewell() {
-  const job = useLoad(load).data?.find((j) => j.id === "tidewell");
+function OneJob({ id }: { id: string }) {
+  const job = useLoad(load).data?.find((j) => j.id === id);
   return job ? <Application job={job} next={() => {}} /> : null;
 }
 
-function InApp() {
+function InApp({ id = "tidewell" }: { id?: string }) {
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
   return (
     <AppContext value={{ native, version, changed }}>
-      <Tidewell />
+      <OneJob id={id} />
     </AppContext>
   );
 }
@@ -174,6 +174,122 @@ describe("changing them for this job", () => {
     await waitFor(() => expect(fail).toBeDefined());
     fail!(new Error("Claude didn’t answer. Try again."));
     expect((await screen.findByRole("alert")).textContent).toBe("Claude didn’t answer. Try again.");
+  });
+});
+
+describe("closing the window half-way", () => {
+  type User = ReturnType<typeof userEvent.setup>;
+  const escape = () => fireEvent(screen.getByRole("dialog"), new Event("close"));
+  const again = async (user: User) => {
+    await user.click(screen.getByRole("button", { name: "Read the answers" }));
+    await dialog().findByText(WHY);
+  };
+  const press = (user: User, name: string) => user.click(dialog().getByRole("button", { name }));
+
+  test.each([
+    ["Escape", async () => void escape()],
+    ["Close", (user: User) => press(user, "Close")],
+    [
+      "Cancel",
+      async (user: User) => {
+        await press(user, "Cancel");
+        await press(user, "Close");
+      },
+    ],
+  ])("keeps a half-written question and answer after %s", async (_way, leave) => {
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    await user.type(box("Your answer"), "Two we");
+    await leave(user);
+    await again(user);
+    expect(box("Their question").value).toBe(NOTICE);
+    expect(box("Your answer").value).toBe("Two we");
+  });
+
+  test("shows a cancelled question again when I go to add one", async () => {
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    await press(user, "Cancel");
+    expect(dialog().queryByRole("textbox")).toBeNull();
+    await press(user, "Add a question from their form");
+    expect(box("Their question").value).toBe(NOTICE);
+  });
+
+  async function halfChange(user: User) {
+    await user.click(row(WHY).getByRole("button", { name: "Change the answer" }));
+    await user.clear(box("Your answer"));
+    await user.type(box("Your answer"), "I want to");
+    escape();
+    await again(user);
+  }
+
+  test("keeps a half-written change in its form", async () => {
+    const user = await open();
+    await halfChange(user);
+    expect(box("Your answer").value).toBe("I want to");
+    expect((await saved(WHY))?.drafted).toBe(1);
+  });
+
+  test("lets a change go when I keep the answer as it was", async () => {
+    const user = await open();
+    await halfChange(user);
+    await press(user, "Keep it as it was");
+    escape();
+    await again(user);
+    expect(dialog().queryByRole("textbox")).toBeNull();
+    await user.click(row(WHY).getByRole("button", { name: "Change the answer" }));
+    expect(box("Your answer").value).toMatch(/Your billing move/);
+  });
+
+  test("lets a change go once it is saved", async () => {
+    const user = await open();
+    await halfChange(user);
+    await press(user, "Save this answer");
+    await dialog().findByText("I want to");
+    escape();
+    await again(user);
+    expect(dialog().queryByRole("textbox")).toBeNull();
+  });
+
+  test("lets a new question go once it is saved", async () => {
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    await user.type(box("Your answer"), "Two weeks.");
+    await press(user, "Save this answer");
+    await dialog().findByText(NOTICE);
+    escape();
+    await again(user);
+    expect(dialog().queryByRole("textbox")).toBeNull();
+    await press(user, "Add a question from their form");
+    expect(box("Their question").value).toBe("");
+  });
+
+  test("closes the question's form when its draft arrives in a reopened window", async () => {
+    let finish: ((draft: unknown) => void) | undefined;
+    native.askClaude = () => new Promise((resolve) => (finish = resolve));
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    await press(user, "Draft it from my facts");
+    escape();
+    await again(user);
+    expect(box("Their question").value).toBe(NOTICE);
+    await waitFor(() => expect(finish).toBeDefined());
+    finish!({ answer: "I moved ticket sales off an old system.", facts: ["tickets"] });
+    await dialog().findByText("I moved ticket sales off an old system.");
+    await waitFor(() => expect(dialog().queryByRole("textbox")).toBeNull());
+  });
+
+  test("still has it after I looked at another job, and never shows it there", async () => {
+    const user = await open();
+    await addQuestion(user, NOTICE);
+    cleanup();
+    render(<InApp id="osprey" />);
+    await user.click(await screen.findByRole("button", { name: "Read the answers" }));
+    await dialog().findByRole("button", { name: "Add a question from their form" });
+    expect(dialog().queryByRole("textbox")).toBeNull();
+    cleanup();
+    await open();
+    expect(box("Their question").value).toBe(NOTICE);
   });
 });
 

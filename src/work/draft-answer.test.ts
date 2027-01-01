@@ -37,6 +37,17 @@ test("never writes over an answer in my own words", async () => {
   expect((await drafted())?.answer).toBe("The queues.");
 });
 
+test("keeps the words I wrote while Claude was writing, and says so", async () => {
+  app.askClaude = async () => {
+    await addAnswer(app, "tidewell", QUESTION, "The queues.");
+    return good;
+  };
+  await expect(draftAnswer(app, "tidewell", QUESTION)).rejects.toThrow(
+    "You answered that one while it was being drafted, so your words stay.",
+  );
+  expect(await drafted()).toMatchObject({ answer: "The queues.", drafted: 0 });
+});
+
 test("saves the draft with the facts it leans on", async () => {
   app.answers = [good];
   await draftAnswer(app, "tidewell", QUESTION);
