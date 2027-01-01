@@ -6,7 +6,8 @@ import { insert, update } from "@/data/db";
 import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import type { Resume } from "@/domain/resume";
 import { fillSample } from "@/sample/fill";
-import { answerExtension } from "./bridge";
+import { answerExtension, heardExtension } from "./bridge";
+import { EXTENSION_VERSION } from "./extension-version";
 
 let app: FakeNative;
 let printed: Resume[];
@@ -19,7 +20,8 @@ beforeEach(async () => {
 /** Longer than one call can take as separate arguments. */
 const PDF = Uint8Array.from({ length: 300_000 }, (_, i) => i % 256);
 
-const say = (question: unknown) =>
+/** Asks exactly this, with whatever mark it has or lacks. */
+const sayAsIs = (question: unknown) =>
   answerExtension(
     app,
     async (resume) => {
@@ -28,6 +30,8 @@ const say = (question: unknown) =>
     },
     question,
   );
+/** Asks as the extension saved from this app does. */
+const say = (question: object) => sayAsIs({ version: EXTENSION_VERSION, ...question });
 const page = (url: string) => say({ type: "page", url });
 const stateOf = async (jobId: string) =>
   (await app.db.all<{ state: string }>("select state from applications where job_id = ?", [jobId]))[0]?.state;
@@ -349,9 +353,46 @@ describe("what the extension reports", () => {
   });
 });
 
+const OUT_OF_DATE =
+  "Applitari was updated, so press “Save the extension” in its Settings, then the reload arrow on Applitari’s card in chrome://extensions.";
+
+describe("an extension saved before Applitari was updated", () => {
+  const asks = [
+    { type: "page", url: "https://jobs.example/tidewell" },
+    { type: "learned", question: "Can you be on call?", answer: "Yes" },
+    { type: "filled", jobId: "tidewell" },
+    { type: "sent", jobId: "tidewell" },
+  ];
+
+  test.each([...asks, ...asks.map((a) => ({ ...a, version: "an-old-mark" })), null, "page"])(
+    "is told how to save it again, and nothing is done for %j",
+    async (question) => {
+      await approve(app, "tidewell");
+      const before = await savedAnswers(app.db);
+      expect(await sayAsIs(question)).toEqual({ problem: OUT_OF_DATE });
+      expect(printed).toEqual([]);
+      expect(await stateOf("tidewell")).toBe("approved");
+      expect(await savedAnswers(app.db)).toEqual(before);
+    },
+  );
+
+  const changes = async () => (await app.db.all<{ n: number }>("select total_changes() as n"))[0]!.n;
+
+  test("the app keeps the mark it last heard, and writes it only when it changes", async () => {
+    expect(await heardExtension(app)).toBeNull();
+    await sayAsIs({ ...asks[0], version: "an-old-mark" });
+    expect(await heardExtension(app)).toBe("an-old-mark");
+    await sayAsIs(asks[0]);
+    expect(await heardExtension(app)).toBe("");
+    await page("https://jobs.example/unheard-of");
+    expect(await heardExtension(app)).toBe(EXTENSION_VERSION);
+    const written = await changes();
+    await page("https://jobs.example/unheard-of");
+    expect(await changes()).toBe(written);
+  });
+});
+
 test.each([
-  null,
-  "page",
   {},
   { type: "approve", jobId: "tidewell" },
   { type: "page" },

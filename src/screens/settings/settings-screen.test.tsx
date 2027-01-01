@@ -9,6 +9,8 @@ import { insert, update } from "@/data/db";
 import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
+import { answerExtension } from "@/work/bridge";
+import { EXTENSION_VERSION } from "@/work/extension-version";
 import { SettingsScreen } from "./settings-screen";
 
 beforeAll(() => {
@@ -238,6 +240,39 @@ describe("Claude", () => {
 
 describe("the extension", () => {
   const extension = () => part("Browser extension");
+  const OUT_OF_DATE =
+    "The extension in your browser is out of date. Press “Save the extension”, then the reload arrow on Applitari’s card in chrome://extensions.";
+  const asks = (version?: string) =>
+    answerExtension(native, async () => new Uint8Array(), {
+      type: "page",
+      url: "https://jobs.example/unheard-of",
+      version,
+    });
+
+  test("says nothing about an old one before any has asked", async () => {
+    const user = await open();
+    await press(user, "Save the extension");
+    await extension().findByText("Saved in Documents/Applitari extension");
+    expect(extension().queryByText(OUT_OF_DATE)).toBeNull();
+  });
+
+  test.each([undefined, "an-old-mark"])("says when the one that asked is out of date (mark %s)", async (mark) => {
+    await asks(mark);
+    await open();
+    expect(await extension().findByText(OUT_OF_DATE)).toBeTruthy();
+  });
+
+  test("stops saying it once a current one has asked", async () => {
+    await asks("an-old-mark");
+    await open();
+    await extension().findByText(OUT_OF_DATE);
+    cleanup();
+    await asks(EXTENSION_VERSION);
+    const user = await open();
+    await press(user, "Save the extension");
+    await extension().findByText("Saved in Documents/Applitari extension");
+    expect(extension().queryByText(OUT_OF_DATE)).toBeNull();
+  });
 
   test("is saved, and says in which folder, with three steps for Chrome", async () => {
     const user = await open();

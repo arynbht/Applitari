@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { answerExtension } from "@/work/bridge";
+import { EXTENSION_VERSION as version } from "@/work/extension-version";
 import { addAnswer, prepareAnswers } from "./answers";
 import { approve, markFilled, markSent, skip, takeBack } from "./applications";
 import { insert, update, type Db } from "./db";
@@ -96,12 +97,12 @@ describe("one I sent myself", () => {
     const id = await mine();
     const before = await rowOf(id);
     const makePdf = async () => new Uint8Array();
-    expect(await answerExtension(app, makePdf, { type: "page", url: URL_OF_MINE })).toEqual({
+    expect(await answerExtension(app, makePdf, { version, type: "page", url: URL_OF_MINE })).toEqual({
       state: "sent",
       company: "Vexley Tools",
     });
     for (const type of ["filled", "sent"]) {
-      await expect(answerExtension(app, makePdf, { type, jobId: id })).rejects.toThrow(/isn’t approved/);
+      await expect(answerExtension(app, makePdf, { version, type, jobId: id })).rejects.toThrow(/isn’t approved/);
     }
     expect(await rowOf(id)).toEqual(before);
   });

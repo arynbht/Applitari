@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { build, createServer as createVite } from "vite";
+import { EXTENSION_VERSION as version } from "../src/work/extension-version";
 
 const EXTENSION = join(import.meta.dirname, "../extension");
 const KEY = "a-key-for-testing";
@@ -155,11 +156,12 @@ test("fills what is known, asks the one new question, and never presses Submit",
     type: "learned",
     question: "Can you be on call one week in eight?",
     answer: "Yes",
+    version,
   });
 
   await panel.getByRole("button", { name: "I sent it" }).click();
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Written down as sent");
-  expect(heard.at(-1)).toEqual({ type: "sent", jobId: "tidewell" });
+  expect(heard.at(-1)).toEqual({ type: "sent", jobId: "tidewell", version });
   expect(heard.filter((q) => q.type === "filled")).toHaveLength(1);
 });
 
@@ -245,7 +247,7 @@ test("asks me about a question it can't read, and remembers the answer only if I
   await expect(page.getByLabel("Wohnort")).toHaveValue("Portland");
   await expect(page.getByLabel("Website de votre référent")).toHaveValue("https://referee.example");
   expect(heard.filter((q) => q.type === "learned")).toEqual([
-    { type: "learned", question: "Wohnort", answer: "Portland", sure: true },
+    { type: "learned", question: "Wohnort", answer: "Portland", sure: true, version },
   ]);
 });
 
