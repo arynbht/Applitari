@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
-import { extensionRules } from "../scripts/extension-rules";
+import { extensionRules, markOf, versionFiles } from "../scripts/extension-rules";
 import "./rules.js";
 import "./questions.js";
 
@@ -28,6 +28,17 @@ const person = {
 
 test("the extension has the app's own rules for questions", async () => {
   expect(await readFile("extension/rules.js", "utf8"), 'Run "pnpm extension"').toBe(await extensionRules());
+});
+
+test("the extension and the app hold the mark of the extension's files as they are now", async () => {
+  for (const [path, text] of Object.entries(await versionFiles()))
+    expect(await readFile(path, "utf8"), 'Run "pnpm extension"').toBe(text);
+});
+
+test("the mark changes with a file, and not with the line endings of the checkout", () => {
+  const mark = (text: string) => markOf([["panel.js", Buffer.from(text)]]);
+  expect(mark("one\r\ntwo\r\n")).toBe(mark("one\ntwo\n"));
+  expect(mark("one\nTwo\n")).not.toBe(mark("one\ntwo\n"));
 });
 
 test("a form's own fields come from the person's details", () => {

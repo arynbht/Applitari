@@ -7,6 +7,8 @@ import { TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
 import { Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
+import { heardExtension } from "@/work/bridge";
+import { EXTENSION_VERSION } from "@/work/extension-version";
 import { PersonForm } from "./person-form";
 import { SavedAnswers } from "./saved-answers";
 import styles from "./settings.module.css";
@@ -105,6 +107,7 @@ function Extension() {
     <section className={styles.part} aria-labelledby={id}>
       <h2 id={id}>Browser extension</h2>
       <p>It fills in an application you approved, and stops before Submit.</p>
+      <OutOfDate />
       <div className={styles.buttons}>
         <Button onClick={() => void save.run(async (n) => setFolder(await n.saveExtension()))} disabled={save.busy}>
           Save the extension
@@ -123,6 +126,23 @@ function Extension() {
       {key === null ? <p>The installed app makes the key when it starts.</p> : null}
       <Problem>{problem}</Problem>
     </section>
+  );
+}
+
+/** The extension in the browser stays as it was saved until the person saves and reloads it. */
+function OutOfDate() {
+  const { data: heard, problem } = useLoad(heardExtension);
+  const old = typeof heard === "string" && heard !== EXTENSION_VERSION;
+
+  return (
+    <>
+      <p role="status" className={styles.status}>
+        {old
+          ? "The extension in your browser is out of date. Press “Save the extension”, then the reload arrow on Applitari’s card in chrome://extensions."
+          : null}
+      </p>
+      <Problem>{problem}</Problem>
+    </>
   );
 }
 

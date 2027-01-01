@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { fakeNative } from "@test/native";
 import { startBackground } from "./background";
 import { followBoard } from "./boards";
+import { EXTENSION_VERSION as version } from "./extension-version";
 import { lastMorning } from "./morning";
 
 const makePdf = async () => new Uint8Array();
@@ -63,13 +64,13 @@ describe("what runs by itself", () => {
 
   test("answers the extension and then says things changed", async () => {
     const { heard, changed } = await started();
-    expect(await heard.bridge!({ type: "page", url: "https://jobs.lever.co/a/b" })).toEqual({ state: "none" });
+    expect(await heard.bridge!({ version, type: "page", url: "https://jobs.lever.co/a/b" })).toEqual({ state: "none" });
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
   test("passes on a refusal to the extension and still says things changed", async () => {
     const { heard, changed } = await started();
-    await expect(heard.bridge!({ type: "sent", jobId: "none" })).rejects.toThrow("isn’t approved");
+    await expect(heard.bridge!({ version, type: "sent", jobId: "none" })).rejects.toThrow("isn’t approved");
     expect(changed).toHaveBeenCalledTimes(1);
   });
 

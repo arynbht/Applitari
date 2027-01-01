@@ -32,7 +32,7 @@ async function ask(question) {
     answer = await fetch(DOOR, {
       method: "POST",
       headers: { "x-applitari-key": key },
-      body: JSON.stringify(question),
+      body: JSON.stringify({ ...question, version: globalThis.applitariVersion }),
     });
   } catch {
     throw new Error("Applitari isn't open on this computer. Start it, then look again.");

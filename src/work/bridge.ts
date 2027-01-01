@@ -4,21 +4,33 @@ import { answersFor, formJobs, markFilled, markSent, type FormJob } from "@/data
 import { resumeFor } from "@/data/resumes";
 import { resumeFileName, type Resume } from "@/domain/resume";
 import type { BoardKind, Native } from "@/native/native";
+import { EXTENSION_VERSION } from "./extension-version";
 
 type MakePdf = (resume: Resume) => Promise<Uint8Array>;
 
 const jobId = z.string().min(1).max(100);
+const version = z.literal(EXTENSION_VERSION);
 const question = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("page"), url: z.url({ protocol: /^https$/ }).max(4000) }),
+  z.strictObject({ version, type: z.literal("page"), url: z.url({ protocol: /^https$/ }).max(4000) }),
   z.strictObject({
+    version,
     type: z.literal("learned"),
     question: z.string().max(2000),
     answer: z.string().max(10_000),
     sure: z.literal(true).optional(),
   }),
-  z.strictObject({ type: z.literal("filled"), jobId }),
-  z.strictObject({ type: z.literal("sent"), jobId }),
+  z.strictObject({ version, type: z.literal("filled"), jobId }),
+  z.strictObject({ version, type: z.literal("sent"), jobId }),
 ]);
+
+/** An extension from before the marks sends none, which is kept as an empty one. */
+const markSentWith = z
+  .looseObject({ version: z.string().max(100) })
+  .transform((asked) => asked.version)
+  .catch("");
+
+const OUT_OF_DATE =
+  "Applitari was updated, so press “Save the extension” in its Settings, then the reload arrow on Applitari’s card in chrome://extensions.";
 
 /** Greenhouse keeps its European boards apart, so one name there is another company here. */
 const EUROPE = "greenhouse in Europe";
@@ -103,9 +115,7 @@ async function replyToPage(native: Native, makePdf: MakePdf, url: string) {
   const addresses = addressesOfPage(url);
   const job = (await formJobs(native.db)).find((known) => isAt(known, addresses));
   if (!job) return { state: "none" };
-  const reply = hasYes(job)
-    ? await approvedReply(native, makePdf, job)
-    : { state: job.state, company: job.company };
+  const reply = hasYes(job) ? await approvedReply(native, makePdf, job) : { state: job.state, company: job.company };
   return job.closed ? { ...reply, closed: true } : reply;
 }
 
@@ -118,11 +128,30 @@ async function record(native: Native, what: "filled" | "sent", jobId: string) {
   return { ok: true };
 }
 
+async function keepHeardMark({ db }: Native, mark: string) {
+  await db.batch([
+    {
+      sql: `insert into settings (key, value) values ('extension_version', ?)
+        on conflict (key) do update set value = excluded.value where value <> excluded.value`,
+      params: [JSON.stringify(mark)],
+    },
+  ]);
+}
+
+/** The mark of the extension that asked last, or null when none has asked. */
+export async function heardExtension({ db }: Native): Promise<string | null> {
+  const [row] = await db.all<{ value: string }>("select value from settings where key = 'extension_version'");
+  return row ? (JSON.parse(row.value) as string) : null;
+}
+
 /**
  * Answers one question from the browser extension, which decides nothing itself. A refusal is
  * thrown as a sentence for the person, and `onBridge` passes it on.
  */
 export async function answerExtension(native: Native, makePdf: MakePdf, asked: unknown): Promise<unknown> {
+  const mark = markSentWith.parse(asked);
+  await keepHeardMark(native, mark);
+  if (mark !== EXTENSION_VERSION) return { problem: OUT_OF_DATE };
   const read = question.safeParse(asked);
   if (!read.success) return { problem: "Applitari didn’t understand the extension. Save it again from Settings." };
   const said = read.data;
