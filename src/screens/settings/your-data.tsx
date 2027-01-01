@@ -1,5 +1,5 @@
 import { useId, useState, type SyntheticEvent } from "react";
-import { eraseAll, exportAll } from "@/data/settings";
+import { clearDeleted, eraseAll, exportAll } from "@/data/settings";
 import type { Native } from "@/native/native";
 import { sentence, useAct } from "@/ui/app-context";
 import { Button } from "@/ui/button";
@@ -13,13 +13,35 @@ async function saveExport({ db, now, saveFile }: Native): Promise<string> {
   return saveFile(`applitari-${now().toISOString().slice(0, 10)}.json`, new TextEncoder().encode(text));
 }
 
-async function eraseEverything({ db, afterErase }: Native): Promise<void> {
-  await eraseAll(db);
-  await afterErase().catch((error: unknown) => {
-    throw new Error(
-      `Your words are erased, but the older copies couldn’t be. Press “Erase everything” to try again. ${sentence(error)}`,
-    );
+/** Why a step failed, as a full sentence, or null when it worked. */
+const whyFailed = (step: Promise<void>): Promise<string | null> =>
+  step.then(
+    () => null,
+    (error: unknown) => sentence(error).replace(/(?<![.!?])$/, "."),
+  );
+
+async function eraseRows({ db }: Native): Promise<void> {
+  await eraseAll(db).catch((error: unknown) => {
+    throw new Error(`Nothing was erased. ${sentence(error)}`);
   });
+}
+
+/** Once the rows are gone, each step is tried whatever happens to the other. */
+async function eraseTheRest({ db, afterErase }: Native): Promise<void> {
+  const file = await whyFailed(clearDeleted(db));
+  const copies = await whyFailed(afterErase());
+  const left = [
+    file && "traces of them are still in the app’s file",
+    copies && "older copies may still be on this computer",
+  ].filter(Boolean);
+  if (!left.length) return;
+  const why = [file, copies].filter(Boolean).join(" ");
+  throw new Error(`Your words are erased, but ${left.join(", and ")}. Press “Erase everything” to try again. ${why}`);
+}
+
+async function eraseEverything(native: Native): Promise<void> {
+  await eraseRows(native);
+  await eraseTheRest(native);
 }
 
 /** The way out: everything in one file, or everything gone. */

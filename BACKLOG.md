@@ -72,3 +72,4 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2027-01-01 "Start again from my facts" drops the words kept for left-out lines. It only asks first when a line still on the page is worded differently from its fact. · seen on T-0030
 - 2027-01-01 `src/work/bridge.ts`: `prettier --check` fails on this file, which this card doesn't touch, so `pnpm check` would stop at its format step. · seen on T-0038
 - 2027-01-01 extension/panel.js (`showResult`): "I sent it" is hidden while any asked question is unanswered, so someone who leaves an unreadable one for the page only gets it after the form is gone and the panel looks again. · seen on T-0039
+- 2027-01-01 src-tauri/src/lib.rs (`replace_key_and_delete_copies`): if saving the new extension key fails, no older copy is tried, and by reading, the bridge keeps accepting the old key until the app is quit. Read from the code, not run. · seen on T-0032

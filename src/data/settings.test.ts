@@ -3,7 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { approve, markFilled, markSent } from "./applications";
 import { insert, type Db } from "./db";
-import { claudeUse, eraseAll, exportAll, savedPerson, savePerson, saveDailyLimit } from "./settings";
+import { claudeUse, clearDeleted, eraseAll, exportAll, savedPerson, savePerson, saveDailyLimit } from "./settings";
 
 let app: FakeNative;
 let db: Db;
@@ -89,6 +89,22 @@ describe("erasing everything", () => {
     await fillSample(db);
     await approve(app, "tidewell");
     await expect(db.batch([{ sql: "delete from resume_lines" }])).rejects.toThrow(/approved/);
+  });
+});
+
+describe("clearing what was erased from the file", () => {
+  test("works when nothing else is reading it", async () => {
+    await eraseAll(db);
+    await expect(clearDeleted(db)).resolves.toBeUndefined();
+  });
+
+  test("fails, and says why, when something else is still reading it", async () => {
+    const busy: Db = {
+      ...db,
+      all: async <T>(sql: string) =>
+        sql.includes("wal_checkpoint") ? ([{ busy: 1, log: 3, checkpointed: 0 }] as T[]) : db.all<T>(sql),
+    };
+    await expect(clearDeleted(busy)).rejects.toThrow("Something else is reading the app’s file.");
   });
 });
 
