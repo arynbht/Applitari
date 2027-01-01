@@ -128,6 +128,11 @@ label :is(input:not([type="checkbox"]), select) {
   font-weight: 500;
 }
 
+.unreadable {
+  color: var(--sub);
+  font-size: 14px;
+}
+
 .keep {
   display: flex;
   align-items: center;
