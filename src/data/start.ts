@@ -87,10 +87,17 @@ export const finishStart = (db: Db): Promise<void> => change(db, () => ({ over: 
 
 export const hideStart = (db: Db): Promise<void> => change(db, () => ({ hidden: true }));
 
+export async function openJobs(db: Db): Promise<number> {
+  const [row] = await db.all<{ open: number }>(
+    "select count(*) as open from jobs where closed_at is null and skipped_at is null",
+  );
+  return row!.open;
+}
+
 /** What was typed and not saved, by box. */
 export type Typed = Partial<Record<string, string>>;
 /** A part's form, or the old résumé pasted beside one. */
-type Form = Part | "resume";
+export type Form = Part | "resume";
 
 export async function typedBefore(db: Db): Promise<Partial<Record<Form, Typed>>> {
   const [row] = await db.all<{ value: string }>("select value from settings where key = ?", [TYPED]);

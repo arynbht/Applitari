@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { takeBack } from "@/data/applications";
 import { prepareApplication } from "@/data/prepare";
-import { leftOutOf, makeResume, resumeFor, resumeJob } from "@/data/resumes";
+import { leftOutOf, makeResume, resumeFor, resumeJob, startedFrom } from "@/data/resumes";
+import { versionsForJob, type VersionForJob } from "@/data/versions";
 import {
   RESUME_SECTIONS,
   resumeFileName,
@@ -14,13 +15,14 @@ import { capital, count } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
 import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
 import { linkTo } from "@/ui/route";
 import { wordForJob } from "@/work/word-resume";
+import { KeepMine, StartAgain } from "./before-replacing";
 import { LeftOut, PlaceLines } from "./resume-line";
 import styles from "./resume.module.css";
+import { StartFrom } from "./start-from";
 
 type Job = NonNullable<Awaited<ReturnType<typeof resumeJob>>>;
 
@@ -30,7 +32,8 @@ export function ResumeScreen({ jobId }: { jobId: string | null }) {
     async ({ db }: Native) => {
       const id = jobId ?? "";
       const [job, resume, leftOut] = await Promise.all([resumeJob(db, id), resumeFor(db, id), leftOutOf(db, id)]);
-      return { job, resume, leftOut };
+      const [versions, from] = await Promise.all([versionsForJob(db, id), startedFrom(db, id)]);
+      return { job, resume, leftOut, versions, from };
     },
     [jobId],
   );
@@ -39,10 +42,10 @@ export function ResumeScreen({ jobId }: { jobId: string | null }) {
   if (!data) return <PageTop here="proof" title={problem ? "The résumé didn’t load." : ""} more={problem} />;
   if (!data.job || !jobId) return <NoJob />;
   if (data.job.outside) return <SentOutside jobId={jobId} company={data.job.company} />;
-  if (!data.resume) return <NoResume jobId={jobId} company={data.job.company} />;
+  if (!data.resume) return <NoResume jobId={jobId} company={data.job.company} versions={data.versions} />;
   return (
     <>
-      <Written jobId={jobId} job={data.job} resume={data.resume} leftOut={data.leftOut} />
+      <Written {...data} jobId={jobId} job={data.job} resume={data.resume} />
       <Problem>{problem}</Problem>
     </>
   );
@@ -86,20 +89,34 @@ function SentOutside({ jobId, company }: { jobId: string; company: string }) {
   );
 }
 
-function NoResume({ jobId, company }: { jobId: string; company: string }) {
+interface NoResumeProps {
+  jobId: string;
+  company: string;
+  versions: VersionForJob[];
+}
+
+function NoResume({ jobId, company, versions }: NoResumeProps) {
   const { run, busy, problem } = useAct();
+  const usual = versions.find((v) => v.usual && v.facts > 0);
+  const make = (from?: string | null) => void run((n) => prepareApplication(n, jobId, from));
   return (
     <>
       <PageTop here="proof" title={`No résumé for ${company} yet.`} />
       <div className="band">
         <Empty
           action={
-            <Button look="main" onClick={() => void run((n) => prepareApplication(n, jobId))} disabled={busy}>
-              Make the résumé
-            </Button>
+            <div className={styles.buttons}>
+              <Button look="main" onClick={() => make()} disabled={busy}>
+                Make the résumé
+              </Button>
+              {versions.length > 0 ? (
+                <StartFrom jobId={jobId} versions={versions} from={null} reworded={false} busy={busy} onStart={make} />
+              ) : null}
+            </div>
           }
         >
-          It starts from your facts, in your own words. You read it before anything goes out.
+          It starts from {usual ? `your usual version, “${usual.name}”` : "your facts"}, in your own words. You read it
+          before anything goes out.
         </Empty>
         <Problem>{problem}</Problem>
       </div>
@@ -124,9 +141,11 @@ interface WrittenProps {
   job: Job;
   resume: Resume;
   leftOut: Awaited<ReturnType<typeof leftOutOf>>;
+  versions: VersionForJob[];
+  from: Awaited<ReturnType<typeof startedFrom>>;
 }
 
-function Written({ jobId, job, resume, leftOut }: WrittenProps) {
+function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) {
   const { run, busy, problem } = useAct();
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState<"start again" | "word" | null>(null);
@@ -155,10 +174,10 @@ function Written({ jobId, job, resume, leftOut }: WrittenProps) {
     setNote(said);
   }
 
-  function startAgain() {
+  function startAgain(version: string | null = null) {
     setAsking(null);
     setNote(null);
-    void run((n) => makeResume(n, jobId));
+    void run((n) => makeResume(n, jobId, version));
   }
 
   const reworded = lines.some((l) => l.text !== l.fact);
@@ -169,10 +188,10 @@ function Written({ jobId, job, resume, leftOut }: WrittenProps) {
         here="proof"
         title={`Your résumé for ${job.company}.`}
         good={good}
-        more={[`${job.title}.`, none].filter(Boolean).join(" ")}
+        more={[`${job.title}.`, from && `Started from “${from.name}”.`, none].filter(Boolean).join(" ")}
       >
         <div className={styles.buttons}>
-          <Button look="main" onClick={() => void download()} disabled={busy}>
+          <Button look="main" onClick={() => void download()} disabled={busy || lines.length === 0}>
             Download the PDF
           </Button>
           {locked ? null : (
@@ -183,9 +202,20 @@ function Written({ jobId, job, resume, leftOut }: WrittenProps) {
               >
                 Word it for this job
               </Button>
-              <Button onClick={() => (reworded ? setAsking("start again") : startAgain())} disabled={busy}>
-                Start again from my facts
-              </Button>
+              {versions.length > 0 ? (
+                <StartFrom
+                  jobId={jobId}
+                  versions={versions}
+                  from={from?.id ?? null}
+                  reworded={reworded}
+                  busy={busy}
+                  onStart={startAgain}
+                />
+              ) : (
+                <Button onClick={() => (reworded ? setAsking("start again") : startAgain())} disabled={busy}>
+                  Start again from my facts
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -218,7 +248,7 @@ function Written({ jobId, job, resume, leftOut }: WrittenProps) {
         </article>
         {locked ? null : <LeftOut jobId={jobId} lines={leftOut} busy={busy} onPutBack={toPage} />}
       </div>
-      {asking === "start again" ? <StartAgain onKeep={() => setAsking(null)} onStart={startAgain} /> : null}
+      {asking === "start again" ? <StartAgain onKeep={() => setAsking(null)} onStart={() => startAgain()} /> : null}
       {asking === "word" ? (
         <KeepMine
           others={lines.some((l) => !l.yours)}
@@ -260,44 +290,5 @@ function Person({ person }: { person: Resume["person"] }) {
       {person.headline ? <p className={styles.headline}>{person.headline}</p> : null}
       <p>{contact}</p>
     </header>
-  );
-}
-
-interface KeepMineProps {
-  /** Some line isn't the person's own. */
-  others: boolean;
-  onClose: () => void;
-  onWord: (mineToo: boolean) => void;
-}
-
-function KeepMine({ others, onClose, onWord }: KeepMineProps) {
-  return (
-    <Dialog title="Keep the lines you wrote?" onClose={onClose}>
-      <p>Wording a line you wrote replaces your words.</p>
-      <div className={`${styles.buttons} ${styles.asked}`}>
-        {others ? (
-          <Button look="main" autoFocus onClick={() => onWord(false)}>
-            Word the other lines
-          </Button>
-        ) : null}
-        <Button onClick={() => onWord(true)}>Word every line</Button>
-      </div>
-    </Dialog>
-  );
-}
-
-function StartAgain({ onKeep, onStart }: { onKeep: () => void; onStart: () => void }) {
-  return (
-    <Dialog title="Start again from your facts?" onClose={onKeep}>
-      <p>Your facts’ own words replace every changed line. Lines you left out can come back.</p>
-      <div className={`${styles.buttons} ${styles.asked}`}>
-        <Button look="main" onClick={onStart}>
-          Start again
-        </Button>
-        <Button autoFocus onClick={onKeep}>
-          Keep these words
-        </Button>
-      </div>
-    </Dialog>
   );
 }

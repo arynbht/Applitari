@@ -9,22 +9,22 @@ import { formText, linesOf } from "@/ui/form";
 import { Problem } from "@/ui/notice";
 import styles from "./jobs.module.css";
 
-type Where = "anywhere" | "remote" | "both" | "places";
+export type Where = "anywhere" | "remote" | "both" | "places";
 
-function whereOf(search: Search | null): Where {
+export function whereOf(search: Search | null): Where {
   if (!search) return "remote";
   if (search.places.length === 0) return search.remote ? "remote" : "anywhere";
   return search.remote ? "both" : "places";
 }
 
-function yearly(typed: string): number | null {
+export function yearly(typed: string): number | null {
   const bare = typed.replace(/[$,\s]/g, "");
   if (!bare) return null;
   if (!/^\d+$/.test(bare)) throw new Error("Write the least pay as a yearly amount, such as 120,000.");
   return Number(bare);
 }
 
-function placesFor(where: Where, typed: string): string[] {
+export function placesFor(where: Where, typed: string): string[] {
   if (where === "anywhere" || where === "remote") return [];
   const places = linesOf(typed);
   if (places.length === 0) throw new Error("Write at least one place, or choose another answer under Where.");

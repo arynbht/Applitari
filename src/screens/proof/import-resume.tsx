@@ -1,41 +1,71 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
+import { allPlaces } from "@/data/facts";
 import { capital, count, month, span } from "@/domain/words";
+import type { Native } from "@/native/native";
 import { pdfText } from "@/work/pdf-text";
-import { readResume, saveImport, type FoundResume, type ImportPerson, type ImportPlace } from "@/work/read-resume";
-import { useAct } from "@/ui/app-context";
+import {
+  alreadyThere,
+  readResume,
+  saveImport,
+  type FoundResume,
+  type ImportPerson,
+  type ImportPlace,
+} from "@/work/read-resume";
+import { useAct, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { TextArea, TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
 import { Empty, Problem } from "@/ui/notice";
 import styles from "./import-resume.module.css";
+import { MONTH } from "./place-form";
 
-/** Some webviews show a month box as plain text, so it says and checks the shape itself. */
-const MONTH = { type: "month", pattern: "[0-9]{4}-(0[1-9]|1[0-2])", placeholder: "2024-03" };
+interface Props {
+  /** What was pasted before and not read yet. */
+  typed?: string;
+  onType?: (text: string) => void;
+}
 
 /** Reads an old résumé into places and facts, and saves the ones the person ticks. */
-export function ImportResume() {
+export function ImportResume({ typed = "", onType }: Props) {
   const [open, setOpen] = useState(false);
+  // Kept out here, so that closing the window doesn't lose it.
+  const [text, setText] = useState(typed);
+  const type = (words: string) => {
+    setText(words);
+    onType?.(words);
+  };
   return (
     <>
       <Button onClick={() => setOpen(true)}>Read my résumé</Button>
       {/* Outside the blue field, whose button colours would reach into the window. */}
-      {open ? createPortal(<ImportDialog onClose={() => setOpen(false)} />, document.body) : null}
+      {open
+        ? createPortal(<ImportDialog text={text} onText={type} onClose={() => setOpen(false)} />, document.body)
+        : null}
     </>
   );
 }
 
-function ImportDialog({ onClose }: { onClose: () => void }) {
-  const [text, setText] = useState("");
+interface DialogProps {
+  text: string;
+  onText: (text: string) => void;
+  onClose: () => void;
+}
+
+function ImportDialog({ text, onText, onClose }: DialogProps) {
   const [found, setFound] = useState<FoundResume | null>(null);
+  const saved = () => {
+    onText("");
+    onClose();
+  };
 
   return (
     <Dialog title={found ? "What was found" : "Read my résumé"} onClose={onClose}>
       {found ? (
-        <Found found={found} onSaved={onClose} onAgain={() => setFound(null)} />
+        <Found found={found} onSaved={saved} onAgain={() => setFound(null)} />
       ) : (
-        <Paste text={text} onText={setText} onFound={setFound} />
+        <Paste text={text} onText={onText} onFound={setFound} />
       )}
     </Dialog>
   );
@@ -87,6 +117,8 @@ function Paste({ text, onText, onFound }: PasteProps) {
   );
 }
 
+const load = ({ db }: Native) => allPlaces(db);
+
 interface FoundProps {
   found: FoundResume;
   onSaved: () => void;
@@ -95,6 +127,7 @@ interface FoundProps {
 
 function Found({ found: { person, places, dropped }, onSaved, onAgain }: FoundProps) {
   const { run, busy, problem } = useAct();
+  const { data: mine } = useLoad(load);
   const form = useRef<HTMLFormElement>(null);
   // The button that was pressed is gone, so a keyboard starts again at the top of the list.
   useEffect(() => form.current?.querySelector("input")?.focus(), []);
@@ -114,6 +147,7 @@ function Found({ found: { person, places, dropped }, onSaved, onAgain }: FoundPr
   }
 
   const leftOut = whyLeftOut(dropped);
+  const known = alreadyThere(mine ?? [], places);
   const noneNamed = places.length === 0 && dropped.places > 0;
   const again = <Button onClick={onAgain}>Paste it again</Button>;
 
@@ -129,6 +163,11 @@ function Found({ found: { person, places, dropped }, onSaved, onAgain }: FoundPr
       {leftOut.map((sentence) => (
         <p key={sentence}>{sentence}</p>
       ))}
+      {known > 0 ? (
+        <p>
+          {capital(count(known))} of these {known === 1 ? "is" : "are"} in your proof already, and won’t be added again.
+        </p>
+      ) : null}
       <Details person={person} />
       {places.map((place, i) => (
         <PlaceFound key={i} place={place} at={i} />

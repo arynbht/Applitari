@@ -6,6 +6,7 @@ import { useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
+import { linkTo } from "@/ui/route";
 import { FactForm } from "./fact-form";
 import { FactRow } from "./fact-row";
 import { PlaceForm } from "./place-form";
@@ -26,6 +27,11 @@ export function ProofScreen({ importer }: { importer?: ReactNode }) {
         Add a place
       </Button>
       {importer}
+      {places.length > 0 ? (
+        <a className={styles.versions} href={linkTo("versions")}>
+          Your résumé versions
+        </a>
+      ) : null}
     </div>
   );
 

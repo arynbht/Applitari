@@ -1,0 +1,44 @@
+.left {
+  grid-column: 1 / -1;
+}
+
+.left header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+}
+
+.left li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 18px;
+  min-height: 62px;
+  margin-bottom: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.left li div {
+  flex: 1 1 240px;
+}
+
+.left b {
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.left p {
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.left a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 680;
+}

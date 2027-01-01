@@ -10,8 +10,11 @@ import { ProofScreen } from "./screens/proof/proof-screen";
 import { makePdf } from "./screens/resume/download";
 import { ResumeScreen } from "./screens/resume/resume-screen";
 import { SettingsScreen } from "./screens/settings/settings-screen";
+import { FirstStart } from "./screens/start/first-start";
+import { StartScreen } from "./screens/start/start-screen";
 import { LastRun } from "./screens/today/last-run";
 import { TodayScreen } from "./screens/today/today-screen";
+import { VersionsScreen } from "./screens/versions/versions-screen";
 import { AppContext, sentence } from "./ui/app-context";
 import { Problem } from "./ui/notice";
 import { useRoute, type Route } from "./ui/route";
@@ -19,11 +22,12 @@ import { startBackground } from "./work/background";
 
 const SCREENS: Record<string, (route: Route) => ReactNode> = {
   today: () => (
-    <>
+    <FirstStart>
       <TodayScreen />
       <LastRun />
-    </>
+    </FirstStart>
   ),
+  start: ({ id }) => <StartScreen key={id} part={id} />,
   jobs: ({ id }) => <JobsScreen key={id} id={id} />,
   applied: () => <AppliedScreen />,
   sheet: () => <SheetScreen />,
@@ -31,6 +35,7 @@ const SCREENS: Record<string, (route: Route) => ReactNode> = {
   learn: ({ id }) => <LearnScreen key={id} id={id} />,
   proof: () => <ProofScreen importer={<ImportResume />} />,
   resume: ({ id }) => <ResumeScreen key={id} jobId={id} />,
+  versions: ({ id }) => <VersionsScreen key={id} id={id} />,
   settings: () => <SettingsScreen />,
 };
 
