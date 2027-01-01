@@ -7,6 +7,7 @@ import { TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
 import { Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
+import { linkTo } from "@/ui/route";
 import { heardExtension } from "@/work/bridge";
 import { EXTENSION_VERSION } from "@/work/extension-version";
 import { PersonForm } from "./person-form";
@@ -51,6 +52,9 @@ function Claude() {
       <h2 id={id}>Claude</h2>
       {version.data ? <p>Found on this computer: {version.data}</p> : null}
       <Problem>{version.problem}</Problem>
+      <p>
+        <a href={linkTo("start", "claude")}>Check that it is signed in, or set it up</a>
+      </p>
       {use ? (
         <>
           <p>

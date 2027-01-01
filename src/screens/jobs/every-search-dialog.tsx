@@ -15,7 +15,7 @@ const load = ({ db }: Native) => everySearch(db);
 const NOT_A_COUNTRY = new Set(["EU", "EZ", "QO", "UN", "XA", "XB", "ZZ"]);
 
 /** Every country by name, from the platform's own list. An old code gives way to today's. */
-function countries(): [code: string, name: string][] {
+export function countries(): [code: string, name: string][] {
   const names = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
   const letters = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
   return letters

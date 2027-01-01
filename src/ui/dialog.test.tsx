@@ -45,8 +45,29 @@ describe("a window that opens", () => {
     expect(document.activeElement).toBe(screen.getByRole(role, { name: "Wanted" }));
   });
 
-  test("stays where the browser put it when nothing asks", () => {
-    open(<TextField label="Name" />);
+  test("starts in its first field when nothing asks, and not on Close", () => {
+    open(
+      <>
+        <Button>Before it</Button>
+        <TextField label="Name" />
+      </>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name" }));
+  });
+
+  test("starts in its first field when that comes a moment later", () => {
+    const window = (children: ReactNode) => (
+      <Dialog title="A window" onClose={() => undefined}>
+        {children}
+      </Dialog>
+    );
+    const { rerender } = render(window(null));
+    rerender(window(<TextField label="Name" />));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name" }));
+  });
+
+  test("stays where the browser put it when it has no field", () => {
+    open(<p>Nothing to fill in.</p>);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
   });
 });

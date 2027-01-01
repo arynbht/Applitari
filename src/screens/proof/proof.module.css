@@ -4,6 +4,13 @@
   gap: 10px;
 }
 
+.versions {
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  font-weight: 680;
+}
+
 .places {
   display: grid;
   align-content: start;

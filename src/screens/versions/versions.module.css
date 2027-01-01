@@ -1,0 +1,136 @@
+.version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 18px;
+  min-height: 62px;
+  margin-bottom: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.version > [role="alert"] {
+  flex-basis: 100%;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 680;
+}
+
+.quiet {
+  max-width: 75ch;
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-left: auto;
+}
+
+.choices button,
+.moves button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 680;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.note {
+  margin-top: 10px;
+  color: var(--pale);
+  overflow-wrap: anywhere;
+}
+
+.note:empty {
+  margin-top: 0;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.places {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  margin-bottom: 10px;
+}
+
+.head p {
+  color: var(--sub);
+}
+
+.fact {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  min-height: 62px;
+  margin-bottom: 6px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.out {
+  background: none;
+  color: var(--sub);
+}
+
+.tick {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.tick input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--field);
+}
+
+.moves {
+  display: flex;
+  gap: 6px;
+}
+
+.moves [aria-disabled="true"] {
+  color: var(--sub);
+  text-decoration: none;
+  opacity: 0.55;
+  cursor: default;
+}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { allPlaces } from "@/data/facts";
-import { readResume, saveImport, type ImportPlace } from "./read-resume";
+import { alreadyThere, readResume, saveImport, type ImportPlace } from "./read-resume";
 
 const RESUME = `Robin Vale
 robin.vale@example.com   555 0199   code.example/robin
@@ -261,6 +261,34 @@ describe("saving what I chose", () => {
     await saveImport(native, [place([fact("Ran the café's stock‑take.")], { name: "O'Brien-Smith" })]);
     const places = await allPlaces(native.db);
     expect(places.map((p) => [p.name, p.facts.length])).toEqual([["O’Brien–Smith", 1]]);
+  });
+
+  test("knows a place again when its start is read differently the second time", async () => {
+    const baked = fact("Kept allergen records with Excel.");
+    await saveImport(native, [place([baked])]);
+    await saveImport(native, [place([baked], { started: "2021-01" })]);
+    await saveImport(native, [place([fact("Baked bread.")], { started: null })]);
+    const places = await allPlaces(native.db);
+    expect(places.map((p) => [p.started, p.facts.length])).toEqual([["2021-03", 2]]);
+  });
+
+  test("adds once what the résumé says twice, and keeps two roles at one employer apart", async () => {
+    const baked = fact("Baked bread.");
+    await saveImport(native, [
+      place([baked, baked]),
+      place([fact("Ran the shop.")], { role: "Manager", started: "2022-01" }),
+    ]);
+    const places = await allPlaces(native.db);
+    expect(places.map((p) => [p.role, p.facts.length])).toEqual([
+      ["Manager", 1],
+      ["Baker", 1],
+    ]);
+  });
+
+  test("counts what I already have", async () => {
+    const read = [place([fact("Kept allergen records with Excel."), fact("Baked bread.")])];
+    await saveImport(native, [place([fact("Baked  bread.")])]);
+    expect(alreadyThere(await allPlaces(native.db), read)).toBe(1);
   });
 
   test("saves a place whose end couldn’t be read", async () => {

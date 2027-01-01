@@ -1,8 +1,11 @@
 import { useCallback, useState } from "react";
+import { startNow, type Part } from "@/data/start";
 import { gaps, guideStarts, hasProof, todaysJobs } from "@/data/today";
 import { tally } from "@/domain/standing";
 import { capital, count, payOf } from "@/domain/words";
 import type { Native } from "@/native/native";
+import { PART_WORDS } from "@/screens/start/parts";
+import { StillToDo } from "@/screens/start/still-to-do";
 import { useLoad } from "@/ui/app-context";
 import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
@@ -14,13 +17,14 @@ import { NextSkill } from "./next-skill";
 import styles from "./today.module.css";
 
 async function load({ db }: Native, open: string | null) {
-  const [jobs, wanted, starts, started] = await Promise.all([
+  const [jobs, wanted, starts, started, setUp] = await Promise.all([
     todaysJobs(db, 5, open),
     gaps(db),
     guideStarts(db),
     hasProof(db),
+    startNow(db),
   ]);
-  return { jobs, wanted, starts, started };
+  return { jobs, wanted, starts, started, undone: setUp.shown ? setUp.left[0] : undefined };
 }
 
 /** Today's hour: the jobs worth applying to, how each requirement stands, and what to learn next. */
@@ -36,7 +40,7 @@ export function TodayScreen() {
   if (!data) return <PageTop here="today" title={problem ? "Today didn’t load." : ""} more={problem} />;
 
   const job = data.jobs.find((j) => j.id === chosen) ?? data.jobs[0];
-  if (!job) return <NothingToday started={data.started} />;
+  if (!job) return <NothingToday started={data.started} undone={data.undone} />;
   // Adding proof can change which job is the best fit. The person stays on the one they had.
   if (job.id !== chosen) setChosen(job.id);
 
@@ -68,13 +72,31 @@ export function TodayScreen() {
           choose={setSkill}
         />
         <Application key={job.id} job={job} next={next} />
+        <StillToDo />
       </div>
       <Problem>{problem}</Problem>
     </>
   );
 }
 
-function NothingToday({ started }: { started: boolean }) {
+/** No job to decide on yet, and something in the first start was left for later. */
+function StillSettingUp({ next }: { next: Part }) {
+  return (
+    <>
+      <PageTop
+        here="today"
+        title={PART_WORDS[next].next}
+        more="Jobs that fit come here, with what they ask for beside what you can show."
+      />
+      <div className="band">
+        <StillToDo />
+      </div>
+    </>
+  );
+}
+
+function NothingToday({ started, undone }: { started: boolean; undone: Part | undefined }) {
+  if (undone) return <StillSettingUp next={undone} />;
   return (
     <>
       <PageTop here="today" title={started ? "Nothing to decide today." : "Start with what you have done."} />

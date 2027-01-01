@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { useCallback, useState, type ReactNode } from "react";
@@ -64,6 +64,19 @@ describe("with what I have done", () => {
     expect(proven.queryByRole("button", { name: "Add proof" })).toBeNull();
     await user.click(proven.getByRole("link", { name: "The shop’s own write-up" }));
     expect(native.opened).toEqual(["https://tallis-rowe.example/stock-app"]);
+  });
+
+  test("takes a place out with its facts, after asking once", async () => {
+    const user = show();
+    await user.click(await screen.findByRole("button", { name: "Change Halden Ferries" }));
+    await user.click(dialog().getByRole("button", { name: "Take it out" }));
+    expect(dialog().getByText(/leaves your proof with its three facts/)).toBeTruthy();
+    await user.click(dialog().getByRole("button", { name: "Keep it" }));
+    expect(dialog().getByRole<HTMLInputElement>("textbox", { name: "Name" }).value).toBe("Halden Ferries");
+    await user.click(dialog().getByRole("button", { name: "Take it out" }));
+    await user.click(dialog().getByRole("button", { name: "Take it out" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Halden Ferries" })).toBeNull());
+    expect(headline()).toMatch(/^You have seven facts/);
   });
 
   test("asks for proof under a fact on my word, and takes it", async () => {

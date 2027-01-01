@@ -24,6 +24,8 @@ export interface Native {
   now: () => Date;
   /** The version of the Claude Code on this computer. Throws, in words, when there is none. */
   claudeVersion: () => Promise<string>;
+  /** Whether that Claude Code is signed in, or null when it can't say. */
+  claudeSignedIn: () => Promise<boolean | null>;
   askClaude: (question: Question) => Promise<unknown>;
   readBoard: (kind: BoardKind, token: string) => Promise<string>;
   /** What a public list answers. The body is there only with a status of 200. */

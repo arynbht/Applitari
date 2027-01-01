@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { insert, newId, type Statement } from "@/data/db";
-import { allPlaces } from "@/data/facts";
+import { allPlaces, type Place } from "@/data/facts";
 import { addsClaims } from "@/domain/compose";
 import { numbersIn } from "@/domain/numbers";
 import type { Native } from "@/native/native";
@@ -176,24 +176,54 @@ function detailsIn(resume: string, { name, email, phone, links }: ImportPerson):
   };
 }
 
+type PlaceAsRead = Pick<Place, "kind" | "name" | "role" | "started"> & { facts: { text: string }[] };
+
+const sameFact = (a: { text: string }, b: { text: string }) => plain(a.text) === plain(b.text);
+
+/**
+ * Whether a place on the résumé is one already saved. Claude can read a date differently the next time,
+ * so without the same start, a missing one and the same role will do, or a fact in the same words.
+ */
+function isSamePlace(saved: PlaceAsRead, read: PlaceAsRead): boolean {
+  if (saved.kind !== read.kind || plain(saved.name) !== plain(read.name)) return false;
+  const bothSay = saved.started && read.started;
+  return (
+    (bothSay ? saved.started === read.started : plain(saved.role) === plain(read.role)) ||
+    read.facts.some((fact) => saved.facts.some((own) => sameFact(own, fact)))
+  );
+}
+
+/** How many of the facts on a résumé are in the person's proof already. */
+export const alreadyThere = (saved: PlaceAsRead[], places: PlaceAsRead[]): number =>
+  places.flatMap((place) => {
+    const own = saved.find((p) => isSamePlace(p, place))?.facts ?? [];
+    return place.facts.filter((fact) => own.some((f) => sameFact(f, fact)));
+  }).length;
+
 /**
  * Saves what the person chose, all of it or none of it. Details they already wrote stay as they are,
- * and a place or a fact that is already there isn't added twice.
+ * and a place or a fact that is already there isn't added twice, nor one the résumé has twice.
  */
 export async function saveImport({ db, now }: Native, places: ImportPlace[], person?: ImportPerson): Promise<void> {
   const at = now().toISOString();
-  const saved = await allPlaces(db);
-  const added = places.flatMap(({ facts, ...place }) => {
-    const there = saved.find(
-      (p) => p.kind === place.kind && plain(p.name) === plain(place.name) && p.started === place.started,
-    );
-    const placeId = there?.id ?? newId();
-    const isNew = (fact: ImportFact) => !there?.facts.some((f) => plain(f.text) === plain(fact.text));
-    return [
-      ...(there ? [] : [insert("places", { ...place, endUnread: undefined, id: placeId, created_at: at })]),
-      ...facts.filter(isNew).flatMap(factRows(placeId, at)),
-    ];
-  });
+  const there: (PlaceAsRead & { id: string })[] = (await allPlaces(db)).map((place) => ({
+    ...place,
+    facts: [...place.facts],
+  }));
+  const added: Statement[] = [];
+  for (const { facts, ...place } of places) {
+    let own = there.find((p) => isSamePlace(p, { ...place, facts }));
+    if (!own) {
+      own = { ...place, id: newId(), facts: [] };
+      there.push(own);
+      added.push(insert("places", { ...place, endUnread: undefined, id: own.id, created_at: at }));
+    }
+    for (const fact of facts) {
+      if (own.facts.some((f) => sameFact(f, fact))) continue;
+      own.facts.push(fact);
+      added.push(...factRows(own.id, at)(fact));
+    }
+  }
   await db.batch(person ? [...added, fillEmptyDetails(person)] : added);
 }
 

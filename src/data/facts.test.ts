@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
-import { approve } from "./applications";
+import { approve, markSent } from "./applications";
 import { insert } from "./db";
-import { allPlaces, retireFact, saveFact, savePlace } from "./facts";
+import { addLink, allPlaces, removePlace, retireFact, saveFact, savePlace } from "./facts";
+import { resumeFor } from "./resumes";
 
 let app: FakeNative;
 beforeEach(async () => {
@@ -102,4 +103,56 @@ describe("changing what I can claim", () => {
     await expect(saveFact(app, tooLong)).rejects.toThrow();
     expect((await fact("robot"))?.skills).toContain("Go");
   });
+});
+
+describe("taking a place out", () => {
+  const lines = async () => (await resumeFor(app.db, "tidewell"))!.places.flatMap((p) => p.lines).map((l) => l.factId);
+
+  test("takes its facts out of my proof and of every résumé that hasn't gone out, and my yes back", async () => {
+    await approve(app, "tidewell");
+    expect(await lines()).toContain("timetable");
+    await removePlace(app, "halden");
+    expect((await allPlaces(app.db)).map((p) => p.id)).not.toContain("halden");
+    expect(await fact("timetable")).toBeUndefined();
+    expect(await lines()).not.toContain("timetable");
+    expect(await state()).toBe("ready");
+  });
+
+  test("leaves what I sent as I sent it", async () => {
+    await approve(app, "tidewell");
+    await markSent(app, "tidewell");
+    const before = await resumeFor(app.db, "tidewell");
+    await removePlace(app, "halden");
+    expect(await resumeFor(app.db, "tidewell")).toEqual(before);
+    expect(await state()).toBe("sent");
+  });
+});
+
+test("a fact I take out leaves a résumé I approved, and takes that yes back", async () => {
+  await approve(app, "tidewell");
+  await retireFact(app, "timetable");
+  expect(await state()).toBe("ready");
+  expect(await app.db.all("select 1 from resume_lines where fact_id = 'timetable'")).toEqual([]);
+});
+
+describe("a link as proof", () => {
+  const url = async () => (await fact("timetable"))?.proofs.map((p) => p.url);
+
+  test("typed with http is kept as https when it opens that way", async () => {
+    await addLink(app, "timetable", "http://code.example/timetable", "");
+    expect(await url()).toEqual(["https://code.example/timetable"]);
+  });
+
+  test("that only opens with http is refused with a sentence", async () => {
+    app.look = async () => ({ opens: false, title: "" });
+    await expect(addLink(app, "timetable", "http://code.example/old", "")).rejects.toThrow(/only an https link/);
+    expect(await url()).toEqual([]);
+  });
+
+  test.each(["ftp://code.example/a", "not a link", "", "https://"])(
+    "that is no web address is refused: %j",
+    async (typed) => {
+      await expect(addLink(app, "timetable", typed, "")).rejects.toThrow("That isn’t a web address.");
+    },
+  );
 });
