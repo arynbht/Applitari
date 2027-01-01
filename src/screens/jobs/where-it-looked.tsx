@@ -34,7 +34,10 @@ function whenOf(day: string, latest: string, now: Date): string {
 type Source = DaysLook["sources"][number];
 
 function noteOf({ source, asked }: Source): string {
-  if (!isList(source)) return `${plural(asked.length, "company", "companies")}, their own pages`;
+  if (!isList(source))
+    return asked.length === 0
+      ? "None now. It only looked whether jobs you found before are still open"
+      : `${plural(asked.length, "company", "companies")}, their own pages`;
   const { what } = LISTS[source];
   if (asked.length === 0) return what;
   const more = asked.length - MOST_TITLES;

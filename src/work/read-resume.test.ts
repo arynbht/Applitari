@@ -75,6 +75,11 @@ describe("reading a résumé", () => {
     },
   );
 
+  test("asks for an end that comes before the start, as one of them was read wrong", async () => {
+    const found = await read([place([], { ended: "2021-01" })]);
+    expect(found.places[0]).toMatchObject({ started: "2021-03", ended: null, endUnread: true });
+  });
+
   test.each([
     ["Baker", "Larkspur Bakery"],
     ["Art", "Bartholomew"],

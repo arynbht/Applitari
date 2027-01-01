@@ -12,7 +12,7 @@ import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
 import { Companies } from "./companies";
 import found from "./found.module.css";
-import { newHeadline, openHeadline, readyLine } from "./headline";
+import { newHeadline, openHeadline, readyLine, stillOpen } from "./headline";
 import { JobPage } from "./job-page";
 import { JobRow } from "./job-row";
 import styles from "./jobs.module.css";
@@ -162,14 +162,7 @@ function OtherJobs({ jobs, folded, counted, reading, onPaste }: OtherProps) {
   return (
     <>
       <div className={found.older}>
-        {counted ? (
-          <p>
-            <b>
-              {capital(count(jobs.length))} other open {jobs.length === 1 ? "job" : "jobs"}.
-            </b>{" "}
-            {readyLine(jobs)}
-          </p>
-        ) : null}
+        {counted ? <OtherCount jobs={jobs} /> : null}
         {folded ? (
           <Button aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
             {unfolded ? "Put them away" : "Show them"}
@@ -195,5 +188,18 @@ function OtherJobs({ jobs, folded, counted, reading, onPaste }: OtherProps) {
         <Button onClick={() => setAll(true)}>Show all {jobs.length} jobs</Button>
       )}
     </>
+  );
+}
+
+function OtherCount({ jobs }: { jobs: ListedJob[] }) {
+  const open = stillOpen(jobs);
+  const many = open.length === 0 ? "No" : capital(count(open.length));
+  return (
+    <p>
+      <b>
+        {many} other open {open.length === 1 ? "job" : "jobs"}.
+      </b>{" "}
+      {readyLine(open)}
+    </p>
   );
 }

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { followedBoards, stopFollowing } from "@/data/boards";
+import { isGivenUp } from "@/data/failed-reads";
+import { latestLook } from "@/data/looks";
 import { insert, update } from "@/data/db";
 import { followBoard } from "./boards";
 import { lastMorning, lookNow, morning } from "./morning";
@@ -388,6 +390,27 @@ describe("a company I no longer follow", () => {
     expect(await openJobs(native)).toEqual(["Engineer", "Rigger"]);
   });
 
+  test("is looked at for a week more when its last job drops off the page, in case that was a mistake", async () => {
+    const { native, page, nextMorning } = await unfollowed("Engineer");
+    page.list = listing("Rigger");
+    expect(await nextMorning()).toMatchObject({ closed: 1 });
+    page.list = listing("Engineer");
+    await nextMorning();
+    expect(await openJobs(native)).toEqual(["Engineer"]);
+
+    page.list = listing("Rigger");
+    for (let mornings = 0; mornings < 8; mornings += 1) await nextMorning();
+    const { reads } = page;
+    await nextMorning();
+    expect(page.reads).toBe(reads);
+  });
+
+  test("isn't counted among the companies I follow where it looked", async () => {
+    const { native, nextMorning } = await unfollowed("Engineer");
+    await nextMorning();
+    expect((await latestLook(native.db))!.sources).toMatchObject([{ source: "boards", asked: [] }]);
+  });
+
   test.each([
     ["has closed", { closed_at: "2026-12-09T12:00:00Z" }],
     ["was skipped", { skipped_at: "2026-12-09T12:00:00Z" }],
@@ -498,6 +521,15 @@ describe("a posting that can't be read", () => {
     await addInLine(native, "a", "b", "c", "d", "e");
     await lookOn(native, 9, asks, noAnswer(), asks, noAnswer(), noAnswer());
     expect(await blamed(native)).toEqual(["b"]);
+  });
+
+  test("is set aside after two days of no answer at all, while the others are read", async () => {
+    const native = await following();
+    await addInLine(native, "slow", "b");
+    await lookOn(native, 9, noAnswer(), asks);
+    await addJob(native, "c");
+    await lookOn(native, 10, asks, noAnswer());
+    expect(await isGivenUp(native.db, "slow")).toBe(true);
   });
 
   test("is never given up on for days when nothing could be read", async () => {

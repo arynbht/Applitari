@@ -79,7 +79,7 @@ async function checkBoards(native: Native, done: Morning, saved: () => Promise<v
 
 /** So their jobs still close. Nobody follows them, so one that fails isn't the person's problem. */
 async function checkUnfollowedBoards(native: Native, done: Morning, saved: () => Promise<void>) {
-  for (const board of await unfollowedBoardsWithOpenJobs(native.db)) {
+  for (const board of await unfollowedBoardsWithOpenJobs(native)) {
     // `checkBoard` notes what went wrong on the board itself.
     const checked = await checkBoard(native, board).catch(() => null);
     done.closed += checked?.closed ?? 0;
@@ -167,6 +167,9 @@ async function readNewJobs(native: Native, done: Morning, saved: () => Promise<v
     }
     await saved();
   }
+  // One that fails alone behind others that were read, and did so before, is the posting's fault too.
+  const before = await failedOn(native.db);
+  if (done.read > 0 && unsure.length === 1) blamed.push(...unsure.filter((id) => before.has(id)));
   await noteFailedReads(native, blamed);
 }
 

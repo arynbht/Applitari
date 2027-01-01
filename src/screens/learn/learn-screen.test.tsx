@@ -112,12 +112,14 @@ describe("following a guide", () => {
     expect(box(/first two chapters/).checked).toBe(true);
     const state = box(/how to manage state/);
     expect(state.checked).toBe(false);
+    // The box shows the tick before it is saved, so what was saved is waited for.
+    const saved = async () => (await guideFor(native.db, "Terraform"))!.steps[2]!.done;
     await user.click(state);
+    await waitFor(async () => expect(await saved()).toBe(true));
     await waitFor(() => expect(box(/how to manage state/).checked).toBe(true));
-    expect((await guideFor(native.db, "Terraform"))!.steps[2]!.done).toBe(true);
     await user.click(box(/how to manage state/));
+    await waitFor(async () => expect(await saved()).toBe(false));
     await waitFor(() => expect(box(/how to manage state/).checked).toBe(false));
-    expect((await guideFor(native.db, "Terraform"))!.steps[2]!.done).toBe(false);
   });
 
   test("folds a week to one line once it is done", async () => {

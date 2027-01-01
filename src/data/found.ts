@@ -5,7 +5,7 @@ import type { ListedPosting, Posting, Search } from "@/domain/posting";
 import { fitsAny, isAvoided } from "@/domain/rules";
 import { sameJobKey, samePlace } from "@/domain/same-job";
 import type { Native } from "@/native/native";
-import { isFollowed, type Board } from "./boards";
+import { isFollowed, lookedAt, type Board } from "./boards";
 import { insert, newId, update, type Db, type Statement } from "./db";
 import { doubtRows } from "./doubts";
 import { asked } from "./list-questions";
@@ -251,7 +251,7 @@ export async function saveFound(
   await db.batch([
     ...gone.map((job) => update("jobs", closing, { id: job.id })),
     ...statements,
-    ...(await noted(native, { source: "boards", asked: [board.company] }, looked)),
+    ...(await noted(native, { source: "boards", asked: await lookedAt(db, board) }, looked)),
   ]);
   return { added, closed: gone.length };
 }

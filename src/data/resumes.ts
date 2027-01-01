@@ -134,10 +134,11 @@ export async function startedFrom(db: Db, jobId: string): Promise<Pick<Version, 
   return version ?? null;
 }
 
-/** Who a job's résumé is for, and how far its application is. */
+/** Who a job's résumé is for, how far its application is, and whether the résumé is kept as it went out. */
 export async function resumeJob(db: Db, jobId: string) {
-  const [job] = await db.all<{ company: string; title: string; state: string; outside: number }>(
-    `select j.company, j.title, coalesce(a.state, 'ready') as state, coalesce(a.outside, 0) as outside
+  const [job] = await db.all<{ company: string; title: string; state: string; outside: number; kept: number }>(
+    `select j.company, j.title, coalesce(a.state, 'ready') as state, coalesce(a.outside, 0) as outside,
+      exists (select 1 from resumes r where r.job_id = j.id and r.sent is not null) as kept
     from jobs j left join applications a on a.job_id = j.id where j.id = ?`,
     [jobId],
   );
@@ -151,12 +152,12 @@ export async function rewordLine(db: Db, lineId: string, text: string): Promise<
   await db.batch([update("resume_lines", { text: words, worded: 0 }, { id: lineId })]);
 }
 
-/** Takes a line off the page and keeps its words and position, so it can be put back. */
+/** Takes a line off the page and keeps its words, whose they are and its position, so it can be put back. */
 export function removeLine(db: Db, lineId: string): Promise<void> {
   return db.batch([
     {
-      sql: `insert into left_out_lines (resume_id, fact_id, position, text)
-        select resume_id, fact_id, position, text from resume_lines where id = ?`,
+      sql: `insert into left_out_lines (resume_id, fact_id, position, text, worded)
+        select resume_id, fact_id, position, text, worded from resume_lines where id = ?`,
       params: [lineId],
     },
     { sql: "delete from resume_lines where id = ?", params: [lineId] },
@@ -167,18 +168,26 @@ export function putBack(db: Db, jobId: string, factId: string): Promise<void> {
   const leftOut = "resume_id = (select id from resumes where job_id = ?) and fact_id = ?";
   return db.batch([
     {
-      sql: `insert into resume_lines (id, resume_id, fact_id, position, text)
-        select ?, resume_id, fact_id, position, text from left_out_lines where ${leftOut}`,
+      sql: `insert into resume_lines (id, resume_id, fact_id, position, text, worded)
+        select ?, resume_id, fact_id, position, text, worded from left_out_lines where ${leftOut}`,
       params: [newId(), jobId, factId],
     },
     { sql: `delete from left_out_lines where ${leftOut}`, params: [jobId, factId] },
   ]);
 }
 
+interface LeftOutLine {
+  factId: string;
+  text: string;
+  /** The fact in the person's own words, which the line may not have. */
+  fact: string;
+  place: string;
+}
+
 /** The lines left out of a job's résumé, in the page's order, each with the name of its place. */
-export async function leftOutOf(db: Db, jobId: string): Promise<{ factId: string; text: string; place: string }[]> {
-  const lines = await db.all<{ factId: string; text: string; placeId: string }>(
-    `select l.fact_id as factId, l.text, f.place_id as placeId
+export async function leftOutOf(db: Db, jobId: string): Promise<LeftOutLine[]> {
+  const lines = await db.all<Omit<LeftOutLine, "place"> & { placeId: string }>(
+    `select l.fact_id as factId, l.text, f.text as fact, f.place_id as placeId
     from left_out_lines l
     join resumes r on r.id = l.resume_id
     join facts f on f.id = l.fact_id
@@ -186,7 +195,7 @@ export async function leftOutOf(db: Db, jobId: string): Promise<{ factId: string
     [jobId],
   );
   return (await placesAsRead(db)).flatMap((place) =>
-    lines.filter((l) => l.placeId === place.id).map(({ factId, text }) => ({ factId, text, place: place.name })),
+    lines.filter((l) => l.placeId === place.id).map(({ placeId: _, ...line }) => ({ ...line, place: place.name })),
   );
 }
 

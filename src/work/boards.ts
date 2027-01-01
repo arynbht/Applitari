@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { addBoard, type Board } from "@/data/boards";
+import { lookedAt, addBoard, type Board } from "@/data/boards";
 import { update } from "@/data/db";
 import { saveFound, type Found } from "@/data/found";
 import { newAndFitting } from "@/data/paged-boards";
@@ -202,7 +202,7 @@ export async function checkBoard(native: Native, board: Board): Promise<Checked>
   } catch (error) {
     await native.db.batch([
       note({ problem: error instanceof Error ? error.message : String(error) }),
-      ...(await noted(native, { source: "boards", asked: [board.company] })),
+      ...(await noted(native, { source: "boards", asked: await lookedAt(native.db, board) })),
     ]);
     throw error;
   }

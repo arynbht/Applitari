@@ -52,17 +52,28 @@ export async function isFollowed(db: Db, boardId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Companies no longer followed that still have an open job, neither sent nor skipped. */
-export function unfollowedBoardsWithOpenJobs(db: Db): Promise<Board[]> {
+/** A job missing from its page for a few days may be back. After that it has closed. */
+const MAY_COME_BACK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Companies no longer followed that still have an open job, neither sent nor skipped, or one that
+ * left their page within the week.
+ */
+export function unfollowedBoardsWithOpenJobs({ db, now }: Native): Promise<Board[]> {
   return db.all<Board>(
     `select id, kind, token, company from boards b
     where unfollowed_at is not null and exists (
       select 1 from jobs j left join applications a on a.job_id = j.id
-      where j.board_id = b.id and j.closed_at is null and j.skipped_at is null and a.sent_at is null
+      where j.board_id = b.id and (j.closed_at is null or j.left_at > ?) and j.skipped_at is null and a.sent_at is null
     )
     order by company, id`,
+    [new Date(now().getTime() - MAY_COME_BACK_MS).toISOString()],
   );
 }
+
+/** The company as one that was looked at, while it is followed. A look at another only closes its jobs. */
+export const lookedAt = async (db: Db, board: Board): Promise<string[]> =>
+  (await isFollowed(db, board.id)) ? [board.company] : [];
 
 /** The jobs already found stay, and while there are any the company is kept with them. */
 export function stopFollowing({ db, now }: Native, boardId: string): Promise<void> {

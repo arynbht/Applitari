@@ -15,16 +15,20 @@ function readyOf(ready: number, open: number): string {
   return ready === open ? "All are" : `${capital(count(ready))} are`;
 }
 
-/** "Nine are ready for you.", or nothing. */
-export function readyLine(jobs: ListedJob[]): string | null {
-  const ready = jobs.filter((job) => job.state === "ready" && !job.skipped).length;
-  return ready === 0 ? null : `${readyOf(ready, jobs.length)} ready for you.`;
+/** A closed job with a yes on it stays in the list, and isn't counted as open. */
+export const stillOpen = (jobs: ListedJob[]): ListedJob[] => jobs.filter((job) => !job.closed);
+
+/** "Nine are ready for you.", or nothing. Of open jobs. */
+export function readyLine(open: ListedJob[]): string | null {
+  const ready = open.filter((job) => job.state === "ready" && !job.skipped).length;
+  return ready === 0 ? null : `${readyOf(ready, open.length)} ready for you.`;
 }
 
 /** Everything open, for when no look has been made or it brought nothing. */
 export function openHeadline(jobs: ListedJob[]): Headline {
-  if (jobs.length === 0) return { title: "No open jobs yet." };
-  return { title: `${capital(count(jobs.length))} open ${jobs.length === 1 ? "job" : "jobs"}.`, good: readyLine(jobs) };
+  const open = stillOpen(jobs);
+  if (open.length === 0) return { title: jobs.length === 0 ? "No open jobs yet." : "No open jobs." };
+  return { title: `${capital(count(open.length))} open ${open.length === 1 ? "job" : "jobs"}.`, good: readyLine(open) };
 }
 
 /** Only for a job that was read: what an unread one asks for isn't known. */
