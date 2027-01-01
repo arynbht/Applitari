@@ -19,9 +19,9 @@ const STATE: Record<ApplicationState, string> = {
   rejected: "Turned down",
 };
 
-function stateOf({ skipped, read, state, doubts }: ListedJob): string {
+function stateOf({ skipped, closed, read, state, doubts }: ListedJob): string {
   if (skipped) return "Skipped";
-  if (state) return STATE[state];
+  if (state) return closed ? `${STATE[state]}. It has closed.` : STATE[state];
   if (doubts.length > 0) return "Doesn’t add up";
   return read ? "No résumé yet" : "Not read yet";
 }

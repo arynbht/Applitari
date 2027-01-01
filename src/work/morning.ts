@@ -1,4 +1,4 @@
-import { followedBoards } from "@/data/boards";
+import { followedBoards, unfollowedBoardsWithOpenJobs } from "@/data/boards";
 import type { Db } from "@/data/db";
 import { noteDoubts } from "@/data/doubts";
 import { failedOn, givenUpOn, noteFailedReads } from "@/data/failed-reads";
@@ -71,6 +71,16 @@ async function checkBoards(native: Native, done: Morning, saved: () => Promise<v
       failed += 1;
     }
     if (failed === boards.length) done.unreached = true;
+    await saved();
+  }
+}
+
+/** So their jobs still close. Nobody follows them, so one that fails isn't the person's problem. */
+async function checkUnfollowedBoards(native: Native, done: Morning, saved: () => Promise<void>) {
+  for (const board of await unfollowedBoardsWithOpenJobs(native.db)) {
+    // `checkBoard` notes what went wrong on the board itself.
+    const checked = await checkBoard(native, board).catch(() => null);
+    done.closed += checked?.closed ?? 0;
     await saved();
   }
 }
@@ -202,6 +212,7 @@ async function look(native: Native, changed: () => void): Promise<void> {
   try {
     done.closed += (await clearOut(native)).closed;
     await checkBoards(native, done, saved);
+    await checkUnfollowedBoards(native, done, saved);
     await checkPublicLists(native, done, saved);
     await noteDoubts(native);
     await readNewJobs(native, done, saved);

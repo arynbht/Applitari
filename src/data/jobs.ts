@@ -62,20 +62,23 @@ export interface ListedJob extends Omit<Job, "asks">, Origin {
   counts: Record<Standing, number>;
   read: number;
   skipped: number;
+  closed: number;
   remote: number;
 }
 
 /**
- * Every open job not applied to yet, with how its asks stand: newest first, and the best match
- * first among those that came in together.
+ * Every job not applied to yet that is open, or that closed with a yes on it, with how its asks
+ * stand: newest first, and the best match first among those that came in together.
  */
 export async function listJobs(db: Db): Promise<ListedJob[]> {
   const jobs = await db.all<
     Omit<ListedJob, "asks" | "standings" | "counts" | "returns" | "doubts"> & { found: string }
   >(
     `select ${COLUMNS_WITH_ORIGIN}, j.read_at is not null as read, j.skipped_at is not null as skipped,
-      j.remote, j.found_at as found
-    from ${JOBS_AND_APPLICATIONS} where j.closed_at is null and p.sent_at is null order by j.found_at desc, j.id`,
+      j.closed_at is not null as closed, j.remote, j.found_at as found
+    from ${JOBS_AND_APPLICATIONS}
+    where p.sent_at is null and (j.closed_at is null or p.state in ('approved', 'filled'))
+    order by j.found_at desc, j.id`,
   );
   const asks = await db.all<{ jobId: string; text: string; standing: Standing }>(
     "select s.job_id as jobId, a.text, s.standing from ask_standing s join asks a on a.id = s.ask_id order by a.position",

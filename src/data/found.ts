@@ -5,7 +5,7 @@ import type { ListedPosting, Posting, Search } from "@/domain/posting";
 import { fitsAny, isAvoided } from "@/domain/rules";
 import { sameJobKey, samePlace } from "@/domain/same-job";
 import type { Native } from "@/native/native";
-import type { Board } from "./boards";
+import { isFollowed, type Board } from "./boards";
 import { insert, newId, update, type Db, type Statement } from "./db";
 import { doubtRows } from "./doubts";
 import { asked } from "./list-questions";
@@ -29,6 +29,7 @@ interface SavedJob {
   sourceId: string | null;
   publicList: ListKind | null;
   boardId: string | null;
+  boardFollowed: number;
   company: string;
   title: string;
   place: string;
@@ -49,8 +50,9 @@ const savedJobs = (db: Db): Promise<SavedJob[]> =>
     `select j.id, j.source_id as sourceId, j.public_list as publicList, j.board_id as boardId, j.company, j.title, j.place,
       a.state, j.read_at is not null as read, a.sent_at as sentAt, j.skipped_at is not null as skipped,
       j.remote, j.closed_at as closedAt, j.left_at as leftAt, j.first_posted_at as firstPostedAt,
-      j.updated_at as updatedAt, j.closes_at as closesAt
-    from jobs j left join applications a on a.job_id = j.id`,
+      j.updated_at as updatedAt, j.closes_at as closesAt,
+      b.id is not null and b.unfollowed_at is null as boardFollowed
+    from jobs j left join applications a on a.job_id = j.id left join boards b on b.id = j.board_id`,
   );
 
 const cut = (text: string) => Array.from(text).slice(0, LONGEST_POSTING).join("");
@@ -154,9 +156,12 @@ function onTheirOwnPage(job: SavedJob, board: Board, posting: Posting, at: Date)
   ];
 }
 
-/** Whether a job already here stands for the same one found elsewhere. The company's own page decides. */
+/**
+ * Whether a job already here stands for the same one found elsewhere. A closed one does only while
+ * the company whose page it was on is followed.
+ */
 const standsFor = (job: SavedJob, at: Date): boolean =>
-  job.sentAt ? daysSince(job.sentAt, at) < SAME_FOR_DAYS : !job.closedAt || job.boardId !== null;
+  job.sentAt ? daysSince(job.sentAt, at) < SAME_FOR_DAYS : !job.closedAt || job.boardFollowed === 1;
 
 interface Sorted {
   statements: Statement[];
@@ -203,16 +208,24 @@ function sortBoard(board: Board, postings: Posting[], saved: SavedJob[], searche
   return sorted;
 }
 
+/** A company no longer followed only has news of the jobs already here. */
+async function wanted(db: Db, board: Board, listed: Posting[], saved: SavedJob[]): Promise<Posting[]> {
+  if (await isFollowed(db, board.id)) return once(listed);
+  const here = new Set(saved.filter((job) => job.boardId === board.id).map((job) => job.sourceId));
+  return once(listed).filter((posting) => here.has(posting.sourceId));
+}
+
 /**
- * Brings a followed company's jobs up to date with what its page lists now: keeps the new ones that
- * fit a search, closes those that left and reopens those that came back. A job that was applied to
- * is never touched. For a company never to show, everything closes and nothing is kept.
+ * Brings a company's jobs up to date with what its page lists now: keeps the new ones that fit a
+ * search while it is followed, closes those that left and reopens those that came back. A job that
+ * was applied to is never touched. For a company never to show, everything closes and nothing is
+ * kept.
  */
 export async function saveFound(native: Native, board: Board, listed: Posting[]): Promise<Found> {
   const { db, now } = native;
   const at = now();
-  const postings = once(listed);
   const saved = await savedJobs(db);
+  const postings = await wanted(db, board, listed, saved);
   const { neverShow } = await everySearch(db);
   const never = isAvoided(board.company, neverShow);
   const stillThere = new Set(never ? [] : postings.map((p) => p.sourceId));

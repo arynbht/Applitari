@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { followedBoards, stopFollowing } from "@/data/boards";
 import { insert, update } from "@/data/db";
 import { followBoard } from "./boards";
 import { lastMorning, lookNow, morning } from "./morning";
@@ -343,6 +344,85 @@ describe("when something goes wrong", () => {
     native.setClock(at(10, 7));
     await morning(native);
     expect(await readJobs(native)).toEqual(["a", "bb"]);
+  });
+});
+
+describe("a company I no longer follow", () => {
+  /** Follows Tidewell, looks once, then stops following it. Its page can be changed afterwards. */
+  async function unfollowed(...titles: string[]) {
+    const page = { list: listing(...titles), reads: 0 };
+    const native = await following({ tidewell: () => (page.reads++, page.list) });
+    await limit(native, 0);
+    await morning(native);
+    const [board] = await followedBoards(native.db);
+    await stopFollowing(native, board!.id);
+    let day = 9;
+    const nextMorning = async () => {
+      native.setClock(at(++day, 7));
+      await morning(native);
+      return (await lastMorning(native.db))!;
+    };
+    return { native, page, nextMorning };
+  }
+
+  const openJobs = (native: FakeNative) =>
+    column(native, "select title as x from jobs where closed_at is null order by title");
+
+  test("still has its jobs close when they leave its page, and reopen when they come back", async () => {
+    const { native, page, nextMorning } = await unfollowed("Engineer", "Rigger");
+    page.list = listing("Engineer");
+    expect(await nextMorning()).toMatchObject({ found: 0, closed: 1, problems: [] });
+    expect(await openJobs(native)).toEqual(["Engineer"]);
+    page.list = listing("Engineer", "Rigger", "Sailor");
+    expect(await nextMorning()).toMatchObject({ found: 0 });
+    expect(await openJobs(native)).toEqual(["Engineer", "Rigger"]);
+  });
+
+  test.each([
+    ["has closed", { closed_at: "2026-12-09T12:00:00Z" }],
+    ["was skipped", { skipped_at: "2026-12-09T12:00:00Z" }],
+  ])("isn't checked once its last job %s", async (_, change) => {
+    const { native, page, nextMorning } = await unfollowed("Engineer");
+    await native.db.batch([update("jobs", change, { company: "Tidewell" })]);
+    await nextMorning();
+    expect(page.reads).toBe(1);
+  });
+
+  test("isn't checked once I have sent its last open job", async () => {
+    const { native, page, nextMorning } = await unfollowed("Engineer");
+    const [jobId] = await column(native, "select id as x from jobs");
+    await native.db.batch([
+      insert("resumes", { id: "r", job_id: jobId!, created_at: "now" }),
+      insert("applications", { job_id: jobId!, resume_id: "r" }),
+      update("applications", { state: "approved", approved_at: "now" }, { job_id: jobId! }),
+      update("applications", { state: "sent", sent_at: "now" }, { job_id: jobId! }),
+    ]);
+    await nextMorning();
+    expect(page.reads).toBe(1);
+  });
+
+  test("isn't said as a problem when it can't be reached", async () => {
+    const { native, nextMorning } = await unfollowed("Engineer");
+    native.readBoard = async () => {
+      throw new Error("Couldn’t reach the job board. Check your connection.");
+    };
+    const last = await nextMorning();
+    expect(last.problems).toEqual([]);
+    expect(last.unreached).toBeUndefined();
+    expect(await openJobs(native)).toEqual(["Engineer"]);
+  });
+
+  test("doesn't keep an unreachable followed company from being tried again", async () => {
+    const { native, nextMorning } = await unfollowed("Engineer");
+    await followBoard(native, "boards.greenhouse.io/harbor");
+    native.readBoard = async (_, token) => {
+      if (token === "harbor") throw new Error("Couldn’t reach the job board. Check your connection.");
+      return listing("Engineer");
+    };
+    expect(await nextMorning()).toMatchObject({
+      unreached: true,
+      problems: ["Harbor: Couldn’t reach the job board. Check your connection."],
+    });
   });
 });
 
