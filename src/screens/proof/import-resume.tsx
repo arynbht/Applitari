@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
-import { capital, count, span } from "@/domain/words";
+import { capital, count, month, span } from "@/domain/words";
 import { pdfText } from "@/work/pdf-text";
 import { readResume, saveImport, type FoundResume, type ImportPerson, type ImportPlace } from "@/work/read-resume";
 import { useAct } from "@/ui/app-context";
@@ -10,6 +10,9 @@ import { TextArea, TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
 import { Empty, Problem } from "@/ui/notice";
 import styles from "./import-resume.module.css";
+
+/** Some webviews show a month box as plain text, so it says and checks the shape itself. */
+const MONTH = { type: "month", pattern: "[0-9]{4}-(0[1-9]|1[0-2])", placeholder: "2024-03" };
 
 /** Reads an old résumé into places and facts, and saves the ones the person ticks. */
 export function ImportResume() {
@@ -98,30 +101,34 @@ function Found({ found: { person, places, dropped }, onSaved, onAgain }: FoundPr
 
   async function save(event: SyntheticEvent<HTMLFormElement>) {
     const said = formText(event);
-    const chosen = ticked(places, (name) => said(name) !== "");
+    const chosen = ticked(places, said);
     const details = said("details") ? person : undefined;
     const saved = await run(async (native) => {
       if (chosen.length === 0 && !details) throw new Error("Tick what you want to add first.");
+      // Only an end typed here: one Claude read can't be changed in this window.
+      const backwards = chosen.find((p) => p.endUnread && p.started && p.ended && p.ended < p.started);
+      if (backwards) throw new Error(`${backwards.name} ends before it starts.`);
       await saveImport(native, chosen, details);
     });
     if (saved) onSaved();
   }
 
-  const leftOut = whyLeftOut(dropped).map((sentence) => <p key={sentence}>{sentence}</p>);
+  const leftOut = whyLeftOut(dropped);
+  const noneNamed = places.length === 0 && dropped.places > 0;
+  const again = <Button onClick={onAgain}>Paste it again</Button>;
 
   if (places.length === 0 && !Object.values(person).some((detail) => detail.length > 0))
     return (
-      <>
-        {leftOut}
-        <Empty action={<Button onClick={onAgain}>Paste it again</Button>}>
-          No places were found. Paste the part that says where you worked and what you did.
-        </Empty>
-      </>
+      <Empty action={again}>
+        {noneNamed ? leftOut : "No places were found. Paste the part that says where you worked and what you did."}
+      </Empty>
     );
 
   return (
     <form ref={form} onSubmit={(e) => void save(e)} className={styles.form}>
-      {leftOut}
+      {leftOut.map((sentence) => (
+        <p key={sentence}>{sentence}</p>
+      ))}
       <Details person={person} />
       {places.map((place, i) => (
         <PlaceFound key={i} place={place} at={i} />
@@ -130,15 +137,18 @@ function Found({ found: { person, places, dropped }, onSaved, onAgain }: FoundPr
       <Button look="main" type="submit" disabled={busy}>
         Add to my proof
       </Button>
+      {noneNamed ? again : null}
     </form>
   );
 }
 
-/** The places with their ticked facts. A place with no facts is ticked on its own. */
-function ticked(places: ImportPlace[], isTicked: (name: string) => boolean): ImportPlace[] {
+/** The places with their ticked facts and typed ends. A place with no facts is ticked on its own. */
+function ticked(places: ImportPlace[], said: (name: string) => string): ImportPlace[] {
   return places.flatMap((place, i) => {
-    const facts = place.facts.filter((_, j) => isTicked(`fact ${i} ${j}`));
-    return facts.length > 0 || isTicked(`place ${i}`) ? [{ ...place, facts }] : [];
+    const facts = place.facts.filter((_, j) => said(`fact ${i} ${j}`));
+    if (facts.length === 0 && !said(`place ${i}`)) return [];
+    const ended = place.endUnread ? said(`ended ${i}`) || null : place.ended;
+    return [{ ...place, facts, ended }];
   });
 }
 
@@ -171,11 +181,18 @@ function Details({ person: { name, email, phone, links } }: { person: ImportPers
 }
 
 function PlaceFound({ place, at }: { place: ImportPlace; at: number }) {
-  const when = [place.role, span(place.started, place.ended)].filter(Boolean).join(". ");
+  const { started, ended, endUnread } = place;
+  const dates = endUnread ? started && `Started ${month(started)}` : span(started, ended);
+  const when = [place.role, dates].filter(Boolean).join(". ");
   return (
     <section aria-label={place.name}>
       <h3 className={styles.name}>{place.name}</h3>
       {when ? <p className={styles.quiet}>{when}</p> : null}
+      {endUnread ? (
+        <div className={styles.ended}>
+          <TextField label="When it ended" name={`ended ${at}`} {...MONTH} hint="Leave empty if you’re still there." />
+        </div>
+      ) : null}
       {place.facts.map((fact, i) => (
         <Tick key={i} name={`fact ${at} ${i}`}>
           {fact.text}
