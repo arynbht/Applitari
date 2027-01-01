@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { noteThanks } from "@/data/coming-up";
 import { savedPerson } from "@/data/settings";
 import { plainThanks, type KnownInterview } from "@/domain/coming-up";
@@ -10,6 +10,7 @@ import { useCopy } from "@/ui/copy";
 import { Dialog } from "@/ui/dialog";
 import { TextArea, TextField } from "@/ui/field";
 import { Problem } from "@/ui/notice";
+import type { FromOneFact } from "@/work/follow-up";
 import { draftThankYou } from "@/work/thank-you";
 import styles from "./interview.module.css";
 
@@ -40,16 +41,29 @@ function Letter({ interview, name, onClose }: Props & { name: string }) {
   const { copy, copied, problem: notCopied } = useCopy();
   const [to, setTo] = useState(addressIn(contact));
   const [subject, setSubject] = useState(`Thank you, ${title}`);
-  const [text, setText] = useState(() => plainThanks(interview, name));
-  const [fact, setFact] = useState<string | null>(null);
+  const plain = plainThanks(interview, name);
+  const [text, setText] = useState(plain);
+  const [drafted, setDrafted] = useState<FromOneFact | null>(null);
   const [drafting, setDrafting] = useState(false);
+  const [asking, setAsking] = useState(false);
+  /** What is in the box now, for a draft that was asked for earlier. */
+  const inBox = useRef(text);
+
+  function write(words: string) {
+    inBox.current = words;
+    setText(words);
+  }
 
   async function draft() {
+    setAsking(false);
     setDrafting(true);
+    const before = inBox.current;
     await run(async (n) => {
-      const drafted = await draftThankYou(n, jobId);
-      setText(drafted.text);
-      setFact(drafted.fact);
+      const next = await draftThankYou(n, jobId);
+      if (inBox.current !== before)
+        throw new Error("You started writing while it was being drafted, so your words stay.");
+      write(next.text);
+      setDrafted(next);
     });
     setDrafting(false);
   }
@@ -67,9 +81,13 @@ function Letter({ interview, name, onClose }: Props & { name: string }) {
         hint={to ? undefined : "Leave it empty to fill it in there."}
       />
       <TextField label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
-      <TextArea label="Your thank-you" rows={9} value={text} onChange={(e) => setText(e.target.value)} />
-      {fact ? <p className={styles.sub}>It leans on this fact of yours: {fact}</p> : null}
-      <Button look="text" onClick={() => void draft()} disabled={busy}>
+      <TextArea label="Your thank-you" rows={9} value={text} onChange={(e) => write(e.target.value)} />
+      {drafted ? <p className={styles.sub}>It leans on this fact of yours: {drafted.fact}</p> : null}
+      <Button
+        look="text"
+        onClick={() => (text === plain || !text.trim() ? void draft() : setAsking(true))}
+        disabled={busy}
+      >
         {drafting ? "Claude is drafting it" : "Have Claude draft it from a fact of yours"}
       </Button>
       <p>Nothing is sent from here. Read it, send it yourself, then say so.</p>
@@ -88,6 +106,33 @@ function Letter({ interview, name, onClose }: Props & { name: string }) {
         </Button>
       </div>
       <p role="status">{copied === text ? "Copied." : null}</p>
+      {asking ? (
+        <DraftAgain yours={text !== drafted?.text} onDraft={() => void draft()} onKeep={() => setAsking(false)} />
+      ) : null}
     </div>
+  );
+}
+
+interface DraftAgainProps {
+  /** The person wrote or changed the one that is there now. */
+  yours: boolean;
+  onDraft: () => void;
+  onKeep: () => void;
+}
+
+/** Asks before a draft replaces what is in the box. */
+function DraftAgain({ yours, onDraft, onKeep }: DraftAgainProps) {
+  return (
+    <Dialog title="Start the thank-you again?" onClose={onKeep}>
+      <p>{yours ? "You wrote this one, and a new draft replaces your words." : "A new draft replaces this one."}</p>
+      <div className={styles.dialogButtons}>
+        <Button look="main" autoFocus={!yours} onClick={onDraft}>
+          Draft a new one
+        </Button>
+        <Button autoFocus={yours} onClick={onKeep}>
+          Keep these words
+        </Button>
+      </div>
+    </Dialog>
   );
 }

@@ -6,8 +6,8 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { App } from "@/app";
 import { allPlaces } from "@/data/facts";
 import { everySearch, savedSearches } from "@/data/searches";
-import { savedPerson } from "@/data/settings";
-import { startNow } from "@/data/start";
+import { savedPerson, savePerson } from "@/data/settings";
+import { startNow, typedBefore } from "@/data/start";
 import { fillSample } from "@/sample/fill";
 
 beforeAll(() => {
@@ -237,4 +237,21 @@ describe("a first job", () => {
     await user.click(button("Look for jobs now"));
     expect(await screen.findByText(/Nothing new was found/)).toBeTruthy();
   });
+});
+
+test("details I saved in Settings aren’t undone by what I once typed here", async () => {
+  const user = open();
+  await headline("First, who you are.");
+  await user.type(box("Phone"), "111");
+  await waitFor(async () => expect((await typedBefore(native.db)).you?.phone).toBe("111"));
+  cleanup();
+  await savePerson(native, {
+    ...(await savedPerson(native.db)),
+    name: "Robin Vale",
+    email: "robin@vale.example",
+    phone: "222",
+  });
+  await at("you");
+  await headline("First, who you are.");
+  expect([box("Name").value, box("Phone").value]).toEqual(["Robin Vale", "222"]);
 });

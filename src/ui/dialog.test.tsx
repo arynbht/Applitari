@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeAll, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { SelectField, TextArea, TextField } from "./field";
@@ -70,4 +70,19 @@ describe("a window that opens", () => {
     open(<p>Nothing to fill in.</p>);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
   });
+});
+
+test("Escape closes the window on top and leaves the one under it", () => {
+  const [under, onTop] = [vi.fn(), vi.fn()];
+  render(
+    <Dialog title="Under" onClose={under}>
+      <Dialog title="On top" onClose={onTop}>
+        Words
+      </Dialog>
+    </Dialog>,
+  );
+  // What a browser tells a window when Escape closes it.
+  fireEvent(screen.getByRole("dialog", { name: "On top" }), new Event("close"));
+  expect(onTop).toHaveBeenCalledOnce();
+  expect(under).not.toHaveBeenCalled();
 });

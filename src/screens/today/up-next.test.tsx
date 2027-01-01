@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { dialogsOpen, show } from "@test/screen";
+import { insert } from "@/data/db";
 import { addInterview } from "@/data/interviews";
 import { saveRule } from "@/data/own-rules";
+import { finishStart } from "@/data/start";
 import { fillSample, fillSent } from "@/sample/fill";
 import { runOwnRules } from "@/work/own-rules";
 import { TodayScreen } from "./today-screen";
@@ -62,4 +64,72 @@ test("keeps the others behind one button, and a follow-up my rule asked for amon
   expect(all.length).toBeGreaterThan(1);
   await user.click(within(all[1]!).getByRole("button", { name: /^Don’t remind me of/ }));
   await waitFor(async () => expect((await lines()).getAllByRole("listitem")).toHaveLength(all.length - 1));
+});
+
+test("shows what is coming up while something in the first start is still left to do", async () => {
+  native = await fakeNative();
+  await finishStart(native.db);
+  await native.db.batch([
+    insert("jobs", { id: "out", company: "Outwell", title: "Baker", posting: "", found_at: "2026-12-01T00:00:00Z" }),
+    insert("applications", { job_id: "out", state: "sent", sent_at: "2026-12-01T00:00:00Z", outside: 1 }),
+  ]);
+  await addInterview(native, "out", { day: "2026-12-09", at: "16:00", minutes: 30, how: "phone" });
+  show(native, <TodayScreen />);
+  expect((await lines()).getByRole("listitem").textContent).toContain("Outwell");
+  expect(screen.getByText("Still to set up")).toBeTruthy();
+});
+
+describe("a thank-you drafted for me", () => {
+  const draft = { answer: "Thank you for your time. I built the stock app.", facts: ["stock"] };
+  const DRAFT_IT = "Have Claude draft it from a fact of yours";
+
+  async function open() {
+    await addInterview(native, "fennick", { day: "2026-12-08", at: "10:00", minutes: 30, how: "phone" });
+    await native.db.batch([{ sql: "delete from interviews where job_id = 'fennick' and day = '2026-12-14'" }]);
+    const user = show(native, <TodayScreen />);
+    await user.click((await lines()).getByRole("button", { name: "Well" }));
+    await user.click(await screen.findByRole("button", { name: "Write a thank-you" }));
+    const box = await screen.findByLabelText<HTMLTextAreaElement>("Your thank-you");
+    const press = (name: string) => user.click(screen.getByRole("button", { name }));
+    return { user, box, press };
+  }
+
+  test("takes the place of the words it started with, without asking", async () => {
+    native.answers = [draft];
+    const { box, press } = await open();
+    await press(DRAFT_IT);
+    await waitFor(() => expect(box.value).toBe(draft.answer));
+  });
+
+  test("asks before it replaces words I wrote", async () => {
+    native.answers = [draft];
+    const { user, box, press } = await open();
+    await user.clear(box);
+    await user.type(box, "My own words.");
+    await press(DRAFT_IT);
+    expect(screen.getByText("You wrote this one, and a new draft replaces your words.")).toBeTruthy();
+    await press("Keep these words");
+    expect(box.value).toBe("My own words.");
+    expect(native.asked).toEqual([]);
+
+    await press(DRAFT_IT);
+    await press("Draft a new one");
+    await waitFor(() => expect(box.value).toBe(draft.answer));
+    expect(screen.queryByText("You wrote this one, and a new draft replaces your words.")).toBeNull();
+  });
+
+  test("is dropped when I started typing meanwhile", async () => {
+    let answer = (_: unknown) => {};
+    native.askClaude = () => new Promise((done) => (answer = done));
+    const { user, box, press } = await open();
+    await press(DRAFT_IT);
+    await user.clear(box);
+    await user.type(box, "My own words.");
+    await waitFor(async () => expect(await native.db.all("select 1 from claude_runs")).not.toEqual([]));
+    answer(draft);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "You started writing while it was being drafted, so your words stay.",
+    );
+    expect(box.value).toBe("My own words.");
+  });
 });

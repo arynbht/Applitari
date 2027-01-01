@@ -91,6 +91,7 @@ function StillSettingUp({ next }: { next: Part }) {
     <>
       <PageTop
         here="today"
+        above={<UpNext />}
         title={PART_WORDS[next].next}
         more="Jobs that fit come here, with what they ask for beside what you can show."
       />

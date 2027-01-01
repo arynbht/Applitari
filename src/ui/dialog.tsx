@@ -32,7 +32,13 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     if (!dialog.contains(now) || now === dialog || now === close.current) first.focus();
   });
   return (
-    <dialog ref={ref} className={styles.dialog} aria-labelledby={id} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className={styles.dialog}
+      aria-labelledby={id}
+      // React also tells this window when one opened from inside it closes.
+      onClose={(event) => event.target === event.currentTarget && onClose()}
+    >
       <header className={styles.head}>
         <h2 id={id}>{title}</h2>
         <Button ref={close} look="text" onClick={onClose}>
