@@ -3,10 +3,12 @@ import { askedBefore, noteAsked, notSeenSince, saveStillOpen } from "@/data/list
 import { noted, waitingUntil } from "@/data/looks";
 import { everySearch, savedSearches } from "@/data/searches";
 import { usajobsAccess, type UsajobsAccess } from "@/data/usajobs";
+import { orThisComputers } from "@/domain/country";
 import { LISTS, remoteOnly, type ListKind } from "@/domain/lists";
 import type { ListedPosting, Search } from "@/domain/posting";
 import type { ListQuestion, Native } from "@/native/native";
 import { namesInLink, readHimalayas } from "./himalayas";
+import { numberInLink, readPlatsbanken, titleAndPlaces } from "./platsbanken";
 import { readUsajobs } from "./usajobs";
 
 /** A few questions at a look, one after another. What is left over goes first the next time. */
@@ -20,8 +22,10 @@ interface Wanted {
   title: string;
   /** Remote jobs alone, or only the others. Without it, every job the list has. */
   remote?: boolean;
-  /** The places the search names. */
+  /** The places the searches name. */
   near: string[];
+  /** One of the searches names no place, so the job can be in any. */
+  anywhere?: boolean;
 }
 
 /** What the app needs to know about a public list to look at it. */
@@ -29,6 +33,8 @@ interface ListReader {
   /** What a search would ask it, for each of the search's titles. */
   wants: (search: Search) => Omit<Wanted, "title">[];
   read: (body: string, now: Date, wanted: Wanted) => ListedPosting[];
+  /** The words to ask it for, when they are more than the title. */
+  words?: (wanted: Wanted) => string;
   /** The names to ask about one job by, from its link. Without it, a job closes on the day the list gave. */
   names?: (link: string) => { company: string; job: string } | null;
 }
@@ -46,6 +52,15 @@ const READERS: Record<ListKind, ListReader> = {
       ...(!remote || places.length > 0 ? [{ remote: false, near: places }] : []),
     ],
     read: (body, now, { remote = false, near }) => readUsajobs(body, now, { remote, near }),
+  },
+  platsbanken: {
+    wants: ({ remote, places }) => [
+      ...(places.length > 0 || !remote ? [{ near: places, anywhere: places.length === 0 }] : []),
+      ...(remote ? [{ remote: true, near: [] }] : []),
+    ],
+    read: readPlatsbanken,
+    words: ({ title, near, remote, anywhere }) => (remote || anywhere ? title : titleAndPlaces(title, near)),
+    names: numberInLink,
   },
 };
 
@@ -93,7 +108,11 @@ function wantedFrom(list: ListKind, searches: Search[]): Wanted[] {
   for (const wanted of inTurn) {
     const key = questionOf(wanted).toLowerCase();
     const same = once.get(key);
-    once.set(key, same ? { ...same, near: [...same.near, ...wanted.near] } : wanted);
+    const both = same && {
+      near: [...new Set([...same.near, ...wanted.near])],
+      anywhere: same.anywhere || wanted.anywhere,
+    };
+    once.set(key, same ? { ...same, ...both } : wanted);
   }
   return [...once.values()];
 }
@@ -156,7 +175,8 @@ async function lookAt(native: Native, list: ListKind, access?: UsajobsAccess): P
       // Written down first, as long enough ago to ask again. One that fails goes behind the others.
       await noteAsked(db, list, question, anHourBefore(now()));
       const { title, remote } = wanted;
-      const { status, body } = await ask({ kind: "search", words: title, country, remote, access });
+      const words = READERS[list].words?.(wanted) ?? title;
+      const { status, body } = await ask({ kind: "search", words, country, remote, access });
       const refused = refusal(list, status, now());
       if (refused?.stops) throw refused;
       try {
@@ -181,15 +201,16 @@ async function lookAt(native: Native, list: ListKind, access?: UsajobsAccess): P
 }
 
 /**
- * Looks at each public list in turn, leaving out one whose key the person hasn't given. A list that
- * refuses isn't asked again in the same look.
+ * Looks at each public list in turn, leaving out one whose key the person hasn't given and one of
+ * another country. A list that refuses isn't asked again in the same look.
  */
 export async function checkLists(native: Native): Promise<(ListLook & { name: string })[]> {
   const looks = [];
   const access = (await usajobsAccess(native.db)) ?? undefined;
+  const country = orThisComputers((await everySearch(native.db)).country);
   for (const list of Object.keys(LISTS) as ListKind[]) {
-    const { name, needsKey } = LISTS[list];
-    if (needsKey && !access) continue;
+    const { name, needsKey, onlyIn } = LISTS[list];
+    if ((needsKey && !access) || (onlyIn && onlyIn !== country)) continue;
     looks.push({ ...(await lookAt(native, list, needsKey ? access : undefined)), name });
   }
   return looks;

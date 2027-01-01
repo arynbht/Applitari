@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import type { Native } from "./native/native";
 import "./ui/global.css";
+import { keepPlace } from "./ui/keep-place";
 
 /** Tauri puts this on the page of the installed app. Anywhere else, this is the sample. */
 async function native(): Promise<Native> {
@@ -13,6 +14,7 @@ async function native(): Promise<Native> {
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root.");
 
+keepPlace(root);
 createRoot(root).render(
   <StrictMode>
     <App native={await native()} />

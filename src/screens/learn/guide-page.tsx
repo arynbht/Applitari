@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type MouseEvent } from "react";
 import { dueCards, finishStep, guideFor, jobsAsking, nextDue, type Guide } from "@/data/guides";
+import { dayOf } from "@/domain/days";
 import { capital, count } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
@@ -26,7 +27,7 @@ function asked(jobs: number): string {
 export function GuidePage({ skill }: { skill: string }) {
   const load = useCallback(
     async ({ db, now }: Native) => {
-      const today = now().toISOString().slice(0, 10);
+      const today = dayOf(now());
       const [guide, jobs, due, next] = await Promise.all([
         guideFor(db, skill),
         jobsAsking(db, skill),

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { linkTo } from "./route";
 import styles from "./top-bar.module.css";
 
@@ -12,6 +13,10 @@ const PLACES = [
 export type Place = (typeof PLACES)[number]["screen"] | "settings";
 
 export function TopBar({ here }: { here: Place }) {
+  const name = PLACES.find(({ screen }) => screen === here)?.label ?? "Settings";
+  useEffect(() => {
+    document.title = `${name}, Applitari`;
+  }, [name]);
   return (
     <header className={styles.bar}>
       <b className={styles.brand}>Applitari</b>

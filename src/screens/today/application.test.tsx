@@ -85,6 +85,18 @@ test("a job saved without a link offers my résumé and no form to open", async 
   expect(screen.getByRole("button", { name: "I sent it" })).toBeTruthy();
 });
 
+test("a job on SmartRecruiters, whose form the extension doesn’t know, is sent on their own page too", async () => {
+  const url = "https://jobs.smartrecruiters.com/TidewellEnergy/1-web-engineer";
+  render(
+    <AppContext value={{ native, version: 0, changed: () => {} }}>
+      <Application job={{ ...larkfield, state: "approved", url }} next={() => {}} />
+    </AppContext>,
+  );
+  await userEvent.setup().click(screen.getByRole("button", { name: "Open their page" }));
+  expect(native.opened).toEqual([url]);
+  expect(screen.getByText(/The extension doesn’t fill anything in on SmartRecruiters/)).toBeTruthy();
+});
+
 test("an application with an empty résumé says so, leads to the résumé and can't be approved", async () => {
   await native.db.batch([{ sql: "delete from resume_lines where resume_id = 'tidewell-resume'" }]);
   render(

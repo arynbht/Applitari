@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { allPlaces, type Place } from "./facts";
-import { finishGuide, finishStep, guideFor } from "./guides";
+import { answerCard, finishGuide, finishStep, guideFor } from "./guides";
 import { chooseFact, jobById } from "./jobs";
 import { gaps } from "./today";
 
@@ -17,6 +17,16 @@ const made = async (): Promise<Place | undefined> => (await allPlaces(app.db)).f
 const terraformGap = async () => (await gaps(app.db)).find((g) => g.skill === "Terraform");
 const terraformAsks = () =>
   app.db.all<{ id: string; jobId: string }>("select id, job_id as jobId from asks where skill = 'Terraform'");
+
+afterEach(() => vi.unstubAllEnvs());
+
+test("a question answered in the evening comes back by my own calendar, not a day late", async () => {
+  vi.stubEnv("TZ", "America/New_York");
+  const [card] = await app.db.all<{ id: string }>("select id from review_cards where box = 0");
+  await answerCard({ ...app, now: () => new Date("2026-12-10T01:30:00Z") }, card!.id, false);
+  const kept = await app.db.all("select due_on from review_cards where id = ?", [card!.id]);
+  expect(kept).toEqual([{ due_on: "2026-12-10" }]);
+});
 
 describe("a guide", () => {
   test("has its project, its books and courses, and its steps in order", async () => {

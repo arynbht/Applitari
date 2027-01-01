@@ -55,6 +55,22 @@ describe("a résumé for a job", () => {
     expect(new Set(skills).size).toBe(skills.length);
   });
 
+  test("a line in Claude's words is still Claude's after it was left out and put back", async () => {
+    const before = await lineFor("timetable");
+    await rewordLines(db, [{ id: before.id, from: before.text, to: "Shortened a timetable’s load." }]);
+    await removeLine(db, before.id);
+    expect(await leftOutOf(db, "tidewell")).toMatchObject([
+      { fact: before.fact, text: "Shortened a timetable’s load." },
+    ]);
+    await putBack(db, "tidewell", "timetable");
+    expect(await lineFor("timetable")).toMatchObject({ text: "Shortened a timetable’s load.", yours: false });
+
+    await rewordLine(db, (await lineFor("timetable")).id, "Cut a timetable’s load.");
+    await removeLine(db, (await lineFor("timetable")).id);
+    await putBack(db, "tidewell", "timetable");
+    expect(await lineFor("timetable")).toMatchObject({ yours: true });
+  });
+
   test("starts an application waiting for a yes, when the job has none", async () => {
     await newJob();
     await makeResume(app, "new");

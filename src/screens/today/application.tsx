@@ -17,11 +17,17 @@ import { LetterNote, useLetter } from "./letter-note";
 
 const YOURS = "Gender, race, disability and veteran status are left to you.";
 
-function howItGoes({ publicList, url }: Job, pretended: boolean): string {
-  if (!url)
+/** The site whose page the person applies on by themselves, as the extension doesn't know its forms. */
+function siteWithoutTheExtension({ publicList, url }: Job): string | null {
+  if (isList(publicList)) return LISTS[publicList].name;
+  return /^https:\/\/(?:jobs|careers)\.smartrecruiters\.com\//i.test(url) ? "SmartRecruiters" : null;
+}
+
+function howItGoes(job: Job, pretended: boolean): string {
+  if (!job.url)
     return "You saved this job without a link, so send it the way their posting says. Your résumé and answers are ready for it.";
-  if (isList(publicList)) {
-    const { name } = LISTS[publicList];
+  const name = siteWithoutTheExtension(job);
+  if (name) {
     return `This job’s page on ${name} opens in your browser, and you apply from there. The extension doesn’t fill anything in on ${name}, so keep your résumé and answers at hand.`;
   }
   return pretended
@@ -93,7 +99,7 @@ function WayToApply({ job, onOpen, busy }: { job: Job; onOpen: () => void; busy:
     );
   return (
     <Button look="main" onClick={onOpen} disabled={busy}>
-      {isList(job.publicList) ? "Open their page" : "Open their form"}
+      {siteWithoutTheExtension(job) ? "Open their page" : "Open their form"}
     </Button>
   );
 }

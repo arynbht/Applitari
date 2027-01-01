@@ -10,6 +10,8 @@ export const BOARD_HOSTS: Partial<Record<string, Site>> = {
   "job-boards.greenhouse.io": "greenhouse",
   "jobs.lever.co": "lever",
   "jobs.ashbyhq.com": "ashby",
+  "jobs.smartrecruiters.com": "smartrecruiters",
+  "careers.smartrecruiters.com": "smartrecruiters",
   "boards.eu.greenhouse.io": EUROPE,
   "job-boards.eu.greenhouse.io": EUROPE,
 };

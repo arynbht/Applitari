@@ -45,7 +45,7 @@ function Fields({ every, onClose }: { every: EverySearch; onClose: () => void })
         label="The country you work from"
         name="country"
         defaultValue={every.country}
-        hint="Himalayas is asked for remote jobs open to people there."
+        hint="Himalayas is asked for remote jobs open to people there. In Sweden, Platsbanken is asked too."
       >
         <option value="">Not said</option>
         {countries().map(([code, name]) => (

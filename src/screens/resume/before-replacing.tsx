@@ -30,7 +30,9 @@ export function KeepMine({ others, onClose, onWord }: KeepMineProps) {
 export function StartAgain({ onKeep, onStart }: { onKeep: () => void; onStart: () => void }) {
   return (
     <Dialog title="Start again from your facts?" onClose={onKeep}>
-      <p>Your facts’ own words replace every changed line. Lines you left out can come back.</p>
+      <p>
+        Your facts’ own words replace every changed line, also those you left out. Lines you left out can come back.
+      </p>
       <div className={`${styles.buttons} ${styles.asked}`}>
         <Button look="main" onClick={onStart}>
           Start again

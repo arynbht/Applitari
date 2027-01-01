@@ -5,6 +5,7 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { savePlace } from "@/data/facts";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
 import { ImportResume } from "./import-resume";
@@ -187,6 +188,20 @@ describe("bringing in my résumé", () => {
     await addToProof(user);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await native.db.all("select ended from places where name = 'Larkspur Bakery'")).toEqual([{ ended: null }]);
+  });
+
+  test("doesn’t ask when a place ended that is in my proof already", async () => {
+    const there = {
+      kind: "work",
+      name: "Larkspur Bakery",
+      role: "",
+      town: "",
+      started: "2021-03",
+      ended: null,
+    } as const;
+    await savePlace(native, there);
+    await read([{ ...place("Larkspur Bakery", fact(BREAD)), ended: null }]);
+    await waitFor(() => expect(dialog().queryByLabelText("When it ended")).toBeNull());
   });
 
   test("won’t save an end I typed that is before the start", async () => {

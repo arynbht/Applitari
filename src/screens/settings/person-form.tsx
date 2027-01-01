@@ -101,7 +101,7 @@ function Fields({ person, country }: { person: Person; country: string }) {
         name="country"
         autoComplete="country"
         defaultValue={country}
-        hint="Dates, money and a résumé’s paper size follow it. So do the remote jobs Himalayas is asked for."
+        hint="Dates, money and a résumé’s paper size follow it. So do the public lists it asks for jobs."
       >
         <option value="">Not said, so this computer’s</option>
         {countries().map(([code, name]) => (

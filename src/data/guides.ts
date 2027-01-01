@@ -1,3 +1,4 @@
+import { dayOf } from "@/domain/days";
 import { nextReview } from "@/domain/review";
 import type { Native } from "@/native/native";
 import { addLink } from "./facts";
@@ -161,7 +162,7 @@ export async function saveGuide(
         question,
         answer,
         box: kept?.box ?? 0,
-        due_on: kept?.due ?? at.slice(0, 10),
+        due_on: kept?.due ?? dayOf(at),
       });
     }),
   ]);
@@ -259,6 +260,6 @@ export async function nextDue(db: Db, skill: string, today: string): Promise<str
 export async function answerCard({ db, now }: Native, cardId: string, right: boolean): Promise<void> {
   const [card] = await db.all<{ box: number }>("select box from review_cards where id = ?", [cardId]);
   if (!card) throw new Error("That question isn’t here any more.");
-  const { box, due } = nextReview(card.box, right, now().toISOString().slice(0, 10));
+  const { box, due } = nextReview(card.box, right, dayOf(now()));
   await db.batch([update("review_cards", { box, due_on: due }, { id: cardId })]);
 }

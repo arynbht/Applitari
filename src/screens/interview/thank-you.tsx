@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { noteThanks } from "@/data/coming-up";
 import { savedPerson } from "@/data/settings";
-import { plainThanks, type KnownInterview } from "@/domain/coming-up";
+import { plainThanks, signedThanks, type KnownInterview } from "@/domain/coming-up";
 import { addressIn, mailLink } from "@/domain/mail";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
@@ -59,7 +59,8 @@ function Letter({ interview, name, onClose }: Props & { name: string }) {
     setDrafting(true);
     const before = inBox.current;
     await run(async (n) => {
-      const next = await draftThankYou(n, jobId);
+      const said = await draftThankYou(n, jobId);
+      const next = { ...said, text: signedThanks(interview, name, said.text) };
       if (inBox.current !== before)
         throw new Error("You started writing while it was being drafted, so your words stay.");
       write(next.text);

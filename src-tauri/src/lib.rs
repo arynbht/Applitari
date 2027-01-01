@@ -52,8 +52,17 @@ async fn claude_ask(question: claude::Question) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn board_read(board: web::Board, token: String) -> Result<String, String> {
-    web::board(board, &token).await
+async fn board_read(board: web::Board, token: String, from: Option<u32>) -> Result<String, String> {
+    web::board(board, &token, from.unwrap_or(0)).await
+}
+
+#[tauri::command]
+async fn board_job_read(
+    board: web::Board,
+    token: String,
+    job: String,
+) -> Result<web::ListAnswer, String> {
+    web::board_job(board, &token, &job).await
 }
 
 #[tauri::command]
@@ -324,6 +333,7 @@ pub fn run() {
             claude_signed_in,
             claude_ask,
             board_read,
+            board_job_read,
             list_read,
             link_look,
             file_save,

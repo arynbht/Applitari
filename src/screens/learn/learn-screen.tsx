@@ -1,5 +1,6 @@
 import { companiesAsking, guidesMade } from "@/data/guides";
 import { gaps, type Gap } from "@/data/today";
+import { dayOf } from "@/domain/days";
 import { capital, count, list, plural } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useLoad } from "@/ui/app-context";
@@ -10,7 +11,7 @@ import { GuidePage } from "./guide-page";
 import styles from "./learn.module.css";
 
 async function load({ db, now }: Native) {
-  const today = now().toISOString().slice(0, 10);
+  const today = dayOf(now());
   const [wanted, asking, guides] = await Promise.all([gaps(db), companiesAsking(db), guidesMade(db, today)]);
   return { wanted, asking, others: guides.filter((g) => !wanted.some((gap) => gap.skill === g.skill)) };
 }

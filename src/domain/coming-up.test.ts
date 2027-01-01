@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { plainThanks, upNext, whoAndWhen, type KnownInterview } from "./coming-up";
+import { plainThanks, signedThanks, upNext, whoAndWhen, type KnownInterview } from "./coming-up";
 
 const CLOCK = "2026-12-09T09:10";
 
@@ -69,4 +69,26 @@ test("starts a thank-you that claims nothing but that they talked", () => {
   expect(text).toMatch(/^Hello Dara Finch,\n\nThank you for your time/);
   expect(text).toMatch(/Ines Calder$/);
   expect(plainThanks(one({}), "")).toMatch(/^Hello,\n/);
+});
+
+describe("a thank-you around drafted words", () => {
+  const words = "Thank you for your time. I built the stock app.";
+  const letter = (withWhom: string, said = words) => signedThanks({ withWhom }, "Ines Calder", said);
+
+  test("greets the person they spoke with and ends with their own name", () => {
+    expect(letter("Dara Finch, team lead")).toBe(`Hello Dara Finch,\n\n${words}\n\nInes Calder`);
+    expect(letter("Dara Finch - team lead")).toMatch(/^Hello Dara Finch,\n/);
+  });
+
+  test.each(["", "the hiring manager", "Two engineers", "Someone from HR"])("greets nobody by “%s”", (withWhom) => {
+    expect(letter(withWhom)).toBe(`Hello,\n\n${words}\n\nInes Calder`);
+  });
+
+  test("has one greeting and one closing when the draft brought its own", () => {
+    expect(letter("Dara Finch", `Dear hiring team,\n\n${words}\n\nKind regards,\n[Your name]`)).toBe(
+      letter("Dara Finch"),
+    );
+    const thanks = "Hello again was good to hear. Thank you, and until soon.";
+    expect(letter("", thanks)).toContain(thanks);
+  });
 });

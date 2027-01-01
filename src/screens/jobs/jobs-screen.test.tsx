@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { approve } from "@/data/applications";
 import { addBoard } from "@/data/boards";
 import { insert, update } from "@/data/db";
 import { listJobs } from "@/data/jobs";
@@ -80,6 +81,14 @@ describe("the list of open jobs", () => {
     expect(await jobRows()).toHaveLength(40);
     await user.click(screen.getByRole("button", { name: "Show all 71 jobs" }));
     expect(await jobRows()).toHaveLength(71);
+  });
+
+  test("keeps a closed job with my yes on it, and doesn't count it as open", async () => {
+    await approve(native, "tidewell");
+    await close("tidewell");
+    show();
+    expect(await jobRows()).toHaveLength(11);
+    expect(headline()).toBe("Ten open jobs. All are ready for you.");
   });
 
   test("leaves out closed jobs, and doesn't call a skipped one ready", async () => {

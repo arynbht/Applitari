@@ -167,3 +167,69 @@ describe("jobs it doesn't name any more", () => {
     expect(await listJobs(app.db)).toHaveLength(2);
   });
 });
+
+describe("Platsbanken", () => {
+  let lists: string[];
+  beforeEach(async () => {
+    lists = [];
+    app.readList = async (list, question) => {
+      lists.push(list);
+      if (list === "platsbanken") asked.push(question);
+      return { status: 200, body: list === "platsbanken" ? '{"hits":[]}' : '{"jobs":[]}' };
+    };
+  });
+  const from = (country: string) => saveEverySearch(app, { neverShow: [], country });
+
+  test("is asked only for someone in Sweden", async () => {
+    await search("Mat", ["kock"]);
+    await from("NO");
+    await checkLists(app);
+    expect(lists).toEqual(["himalayas"]);
+    await from("SE");
+    await checkLists(app);
+    expect(lists).toEqual(["himalayas", "himalayas", "platsbanken"]);
+  });
+
+  test("is asked for a title in the places of a search, and for remote jobs apart from those", async () => {
+    await from("SE");
+    await search("Mat", ["kock"], { places: ["Umeå"] });
+    await search("Vård", ["undersköterska"], { remote: false });
+    await checkLists(app);
+    const plain = { kind: "search", country: "SE" };
+    expect(asked).toEqual([
+      { ...plain, words: "kock Umeå" },
+      { ...plain, words: "kock", remote: true },
+      { ...plain, words: "undersköterska" },
+    ]);
+  });
+
+  test("is asked for a title anywhere when one search doesn't say where", async () => {
+    await from("SE");
+    await search("Nära", ["kock"], { places: ["Umeå"], remote: false });
+    await search("Alla", ["Kock"], { remote: false });
+    await checkLists(app);
+    expect(words()).toEqual(["kock"]);
+  });
+
+  test("a job it doesn't name any more is looked up by its number, and closes when it is gone", async () => {
+    await from("SE");
+    await search("Mat", ["kock"], { remote: false });
+    const ad = {
+      id: "30001234",
+      webpage_url: "https://arbetsformedlingen.se/platsbanken/annonser/30001234",
+      headline: "Kock",
+      employer: { name: "Björkdalens kommun" },
+    };
+    app.readList = async () => ({ status: 200, body: JSON.stringify({ hits: [ad] }) });
+    await checkLists(app);
+    expect(await listJobs(app.db)).toMatchObject([{ title: "Kock", publicList: "platsbanken" }]);
+    later(24);
+    app.readList = async (_, question) => {
+      asked.push(question);
+      return question.kind === "job" ? { status: 404, body: "" } : { status: 200, body: '{"hits":[]}' };
+    };
+    await checkLists(app);
+    expect(asked).toContainEqual({ kind: "job", company: "annonser", job: "30001234" });
+    expect(await listJobs(app.db)).toEqual([]);
+  });
+});

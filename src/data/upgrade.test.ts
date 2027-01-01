@@ -4,7 +4,6 @@ import { fillSample } from "@/sample/fill";
 import { insert, update, type Db } from "./db";
 import { olderDb } from "./memory";
 import { takeBackAct } from "./own-rules";
-import { removeLine } from "./resumes";
 
 /** Version 1 as a person who used it left it: every state, answers, history and learning. */
 async function usedVersionOne() {
@@ -103,7 +102,15 @@ test("a résumé a rule made before the update can still be taken back, unless a
     ...["palmetto", "ashgrove"].map((job_id) => insert("own_rule_acts", { rule_id: "r", job_id, did: "resume", at })),
   ]);
   const [line] = await db.all<{ id: string }>("select id from resume_lines where resume_id = 'ashgrove-resume'");
-  await removeLine(db, line!.id);
+  // As that version left a line out.
+  await db.batch([
+    {
+      sql: `insert into left_out_lines (resume_id, fact_id, position, text)
+        select resume_id, fact_id, position, text from resume_lines where id = ?`,
+      params: [line!.id],
+    },
+    { sql: "delete from resume_lines where id = ?", params: [line!.id] },
+  ]);
   upgrade();
   const undo = async (job: string) => takeBackAct({ ...(await fakeNative()), db }, "r", job, "resume");
   await undo("palmetto");
@@ -111,4 +118,26 @@ test("a résumé a rule made before the update can still be taken back, unless a
   expect(await db.all("select job_id from resumes where job_id in ('palmetto', 'ashgrove')")).toEqual([
     { job_id: "ashgrove" },
   ]);
+});
+
+test("the companies I follow keep their jobs, and SmartRecruiters can be one of them", async () => {
+  const { db, upgrade } = await olderDb(9);
+  await fillSample(db);
+  const company = { company: "Tidewell", created_at: "2026-12-01T09:00:00Z" };
+  await db.batch([
+    insert("boards", { id: "gone", kind: "lever", token: "old", ...company, unfollowed_at: "2026-12-02T09:00:00Z" }),
+    insert("boards", { id: "b", kind: "ashby", token: "tidewell", ...company, problem: "It may work later." }),
+    update("jobs", { board_id: "b", source_id: "1" }, { id: "tidewell" }),
+    update("jobs", { board_id: "gone", source_id: "2" }, { id: "ashgrove" }),
+  ]);
+  const before = [await db.all("select rowid, * from boards"), await db.all("select rowid, * from jobs")];
+  upgrade();
+  expect([await db.all("select rowid, * from boards"), await db.all("select rowid, * from jobs")]).toEqual(before);
+  expect(await db.all("pragma foreign_key_check")).toEqual([]);
+  await db.batch([insert("boards", { id: "s", kind: "smartrecruiters", token: "Tidewell", ...company })]);
+  await expect(db.batch([insert("boards", { id: "x", kind: "elsewhere", token: "t", ...company })])).rejects.toThrow(
+    /CHECK/,
+  );
+  await db.batch([{ sql: "delete from boards where id = 'b'" }]);
+  expect(await db.all("select board_id from jobs where id = 'tidewell'")).toEqual([{ board_id: null }]);
 });

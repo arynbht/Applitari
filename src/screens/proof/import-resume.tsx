@@ -6,6 +6,7 @@ import type { Native } from "@/native/native";
 import { pdfText } from "@/work/pdf-text";
 import {
   alreadyThere,
+  isSaved,
   readResume,
   saveImport,
   type FoundResume,
@@ -170,7 +171,7 @@ function Found({ found: { person, places, dropped }, onSaved, onAgain }: FoundPr
       ) : null}
       <Details person={person} />
       {places.map((place, i) => (
-        <PlaceFound key={i} place={place} at={i} />
+        <PlaceFound key={i} place={place} at={i} saved={isSaved(mine ?? [], place)} />
       ))}
       <Problem>{problem}</Problem>
       <Button look="main" type="submit" disabled={busy}>
@@ -219,7 +220,14 @@ function Details({ person: { name, email, phone, links } }: { person: ImportPers
   );
 }
 
-function PlaceFound({ place, at }: { place: ImportPlace; at: number }) {
+interface PlaceFoundProps {
+  place: ImportPlace;
+  at: number;
+  /** It is in the proof already, so an end given here would change nothing. */
+  saved: boolean;
+}
+
+function PlaceFound({ place, at, saved }: PlaceFoundProps) {
   const { started, ended, endUnread } = place;
   const dates = endUnread ? started && `Started ${month(started)}` : span(started, ended);
   const when = [place.role, dates].filter(Boolean).join(". ");
@@ -227,7 +235,7 @@ function PlaceFound({ place, at }: { place: ImportPlace; at: number }) {
     <section aria-label={place.name}>
       <h3 className={styles.name}>{place.name}</h3>
       {when ? <p className={styles.quiet}>{when}</p> : null}
-      {endUnread ? (
+      {endUnread && !saved ? (
         <div className={styles.ended}>
           <TextField label="When it ended" name={`ended ${at}`} {...MONTH} hint="Leave empty if you’re still there." />
         </div>

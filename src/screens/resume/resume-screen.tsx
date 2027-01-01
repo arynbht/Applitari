@@ -184,7 +184,7 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
     void run((n) => prepareApplication(n, jobId, version));
   }
 
-  const reworded = lines.some((l) => l.text !== l.fact);
+  const reworded = [...lines, ...leftOut].some((l) => l.text !== l.fact);
 
   return (
     <>
@@ -232,7 +232,7 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
         <Problem>{problem}</Problem>
       </PageTop>
       <div className={`band ${letterStyles.both}`}>
-        {locked ? <Locked jobId={jobId} state={job.state} onTakenBack={toPage} /> : null}
+        {locked ? <Locked jobId={jobId} job={job} onTakenBack={toPage} /> : null}
         <article ref={page} tabIndex={-1} className={styles.page} aria-label="Résumé">
           <Person person={resume.person} />
           {RESUME_SECTIONS.map(([kind, title]) => {
@@ -268,10 +268,16 @@ function Written({ jobId, job, resume, leftOut, versions, from }: WrittenProps) 
   );
 }
 
-function Locked({ jobId, state, onTakenBack }: { jobId: string; state: string; onTakenBack: () => void }) {
+function Locked({ jobId, job, onTakenBack }: { jobId: string; job: Job; onTakenBack: () => void }) {
   const { run, busy, problem } = useAct();
-  if (state !== "approved" && state !== "filled") {
-    return <p className={styles.locked}>This application went out, so the résumé stays as it was sent.</p>;
+  if (job.state !== "approved" && job.state !== "filled") {
+    return (
+      <p className={styles.locked}>
+        {job.kept
+          ? "This application went out, so the résumé stays as it was sent."
+          : "This application went out before Applitari kept a copy, so your details and your places are as they are now. What you sent may have said something else."}
+      </p>
+    );
   }
 
   async function take() {

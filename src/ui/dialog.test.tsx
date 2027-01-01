@@ -82,7 +82,9 @@ test("Escape closes the window on top and leaves the one under it", () => {
     </Dialog>,
   );
   // What a browser tells a window when Escape closes it.
-  fireEvent(screen.getByRole("dialog", { name: "On top" }), new Event("close"));
+  const top = screen.getByRole<HTMLDialogElement>("dialog", { name: "On top" });
+  top.open = false;
+  fireEvent(top, new Event("close"));
   expect(onTop).toHaveBeenCalledOnce();
   expect(under).not.toHaveBeenCalled();
 });

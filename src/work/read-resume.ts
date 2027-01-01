@@ -108,10 +108,12 @@ function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume
     return month && years.has(month.slice(0, 4)) ? turned(month) : null;
   };
 
-  const endOf = (said: string | null) => {
-    if (said === "now") return { ended: null };
-    const ended = dated(said);
-    return ended ? { ended } : { ended: null, endUnread: true };
+  /** An end before the start was read wrong, so it is asked for like one that isn't there. */
+  const datesOf = (place: Answer["places"][number]) => {
+    const started = dated(place.started);
+    if (place.ended === "now") return { started, ended: null };
+    const ended = dated(place.ended);
+    return ended && !(started && ended < started) ? { started, ended } : { started, ended: null, endUnread: true };
   };
 
   return {
@@ -120,8 +122,7 @@ function keepWhatItSays({ person, places }: Answer, resume: string): FoundResume
       ...place,
       role: written(place.role),
       town: written(place.town),
-      started: dated(place.started),
-      ...endOf(place.ended),
+      ...datesOf(place),
       facts: place.facts.filter(keeps).map((fact) => ({ text: fact.text, skills: skillsIn(fact) })),
     })),
     dropped,
@@ -210,6 +211,9 @@ function isSamePlace(saved: PlaceAsRead, read: PlaceAsRead): boolean {
     read.facts.some((fact) => saved.facts.some((own) => sameFact(own, fact)))
   );
 }
+
+/** Whether a place on a résumé is in the person's proof already, where its dates stay as they are. */
+export const isSaved = (saved: PlaceAsRead[], place: PlaceAsRead): boolean => saved.some((p) => isSamePlace(p, place));
 
 /** How many of the facts on a résumé are in the person's proof already. */
 export const alreadyThere = (saved: PlaceAsRead[], places: PlaceAsRead[]): number =>

@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { answersFor, approve, markFilled, markSent } from "@/data/applications";
-import { insert } from "@/data/db";
+import { insert, update } from "@/data/db";
 import { removeLine, resumeFor, rewordLine } from "@/data/resumes";
 import { addSentYourself } from "@/data/sheet";
 import { fillSample } from "@/sample/fill";
@@ -387,6 +387,24 @@ describe("before there is one, and after my yes", () => {
     expect(screen.queryByRole("button", { name: "Word it for this job" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Start again from my facts" })).toBeNull();
     expect(button("Download the PDF")).toBeTruthy();
+  });
+
+  test("asks before words I wrote and then left out are lost", async () => {
+    await rewordLine(native.db, "tidewell-resume-robot", "Built a robot.");
+    await removeLine(native.db, "tidewell-resume-robot");
+    const user = show();
+    await user.click(await screen.findByRole("button", { name: "Start again from my facts" }));
+    await user.click(button("Keep these words"));
+    expect(screen.getByText("Built a robot.")).toBeTruthy();
+  });
+
+  test("doesn’t call today’s details the ones that were sent, when no copy was kept", async () => {
+    await approve(native, "tidewell");
+    await markSent(native, "tidewell");
+    await native.db.batch([update("resumes", { sent: null }, { job_id: "tidewell" })]);
+    show();
+    expect(await screen.findByText(/^This application went out before Applitari kept a copy/)).toBeTruthy();
+    expect(screen.queryByText(/stays as it was sent/)).toBeNull();
   });
 
   test("says a sent résumé stays as it was sent", async () => {

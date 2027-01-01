@@ -8,11 +8,23 @@ import letters from "../../migrations/0006_letters.sql?raw";
 import rulesAndRoles from "../../migrations/0007_rules_and_roles.sql?raw";
 import places from "../../migrations/0008_places.sql?raw";
 import keptWords from "../../migrations/0009_kept_words.sql?raw";
+import moreSources from "../../migrations/0010_more_sources.sql?raw";
 import { claimsIn, numbersIn } from "@/domain/numbers";
 import type { Db, Param, Statement } from "./db";
 
 /** The same migrations the installed app runs, in the same order. */
-const MIGRATIONS = [base, applied, searches, putBack, startAndVersions, letters, rulesAndRoles, places, keptWords];
+const MIGRATIONS = [
+  base,
+  applied,
+  searches,
+  putBack,
+  startAndVersions,
+  letters,
+  rulesAndRoles,
+  places,
+  keptWords,
+  moreSources,
+];
 
 /** A real SQLite in memory, with the real rules. The sample and every test run on it. */
 export async function memoryDb(locateFile?: (file: string) => string): Promise<Db> {

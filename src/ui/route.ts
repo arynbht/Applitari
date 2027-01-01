@@ -8,6 +8,16 @@ export interface Route {
 
 const read = () => window.location.hash;
 
+/** The first page is read from its top, as any page is. */
+let told = typeof window === "undefined" ? "" : read();
+
+/** Whether the person has come to another page since this was last asked. */
+export function cameHere(): boolean {
+  if (told === read()) return false;
+  told = read();
+  return true;
+}
+
 function listen(changed: () => void) {
   window.addEventListener("hashchange", changed);
   return () => window.removeEventListener("hashchange", changed);

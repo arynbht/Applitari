@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { update } from "@/data/db";
 import { savedSearches, saveSearch } from "@/data/searches";
-import type { BoardKind } from "@/native/native";
 import { checkBoard, followBoard, readPostings } from "./boards";
+
+type Kind = Parameters<typeof readPostings>[0];
 
 const NOW = new Date("2026-12-09T15:00:00Z");
 const content = "<h2>The job</h2><p>Sail &amp; code.</p><ul>\n<li>Ropes</li>\n<li>Type<b>Script</b></li>\n</ul>";
@@ -114,7 +115,7 @@ describe("a board's list", () => {
   });
 
   describe("with dates", () => {
-    const read = (kind: BoardKind, json: unknown) => readPostings(kind, JSON.stringify(json), NOW)[0];
+    const read = (kind: Kind, json: unknown) => readPostings(kind, JSON.stringify(json), NOW)[0];
 
     test("keeps the ones each board gives", () => {
       const both = { ...gh(1), first_published: "2026-10-01T09:00:00-04:00", updated_at: "2026-12-01T09:00:00Z" };
@@ -183,7 +184,7 @@ describe("a board's list", () => {
     expect(readPostings("greenhouse", greenhouse(gh(1), ...bad), NOW).map((p) => p.sourceId)).toEqual(["1"]);
   });
 
-  test.each<[BoardKind, string]>([
+  test.each<[Kind, string]>([
     ["greenhouse", "<html>"],
     ["greenhouse", "[]"],
     ["lever", '{"ok":false}'],
@@ -200,6 +201,8 @@ describe("following a board", () => {
     ["https://job-boards.greenhouse.io/tidewell/jobs/1", "greenhouse"],
     [" jobs.lever.co/tidewell ", "lever"],
     ["https://jobs.ashbyhq.com/tidewell?utm=x", "ashby"],
+    ["https://careers.smartrecruiters.com/tidewell", "smartrecruiters"],
+    ["https://jobs.smartrecruiters.com/tidewell/744000012345678-engineer", "smartrecruiters"],
   ])("works out the board from %s", async (address, kind) => {
     const app = await fakeNative();
     expect(await followBoard(app, address)).toMatchObject({ kind, token: "tidewell", company: "Tidewell" });
@@ -217,7 +220,7 @@ describe("following a board", () => {
   ])("says which links work for %j", async (address) => {
     const app = await fakeNative();
     await expect(followBoard(app, address)).rejects.toThrow(
-      "Paste a careers link from boards.greenhouse.io, job-boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com.",
+      "Paste a careers link from boards.greenhouse.io, job-boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, jobs.smartrecruiters.com or careers.smartrecruiters.com.",
     );
   });
 });
@@ -244,7 +247,7 @@ describe("checking a board", () => {
   test("keeps what fits my searches and notes when it looked", async () => {
     const { app, board, asked } = await following(() => greenhouse(gh(1), gh(2, "Baker")));
     await onlyTitles(app, ["engineer"]);
-    expect(await checkBoard(app, board)).toEqual({ added: 1, closed: 0 });
+    expect(await checkBoard(app, board)).toEqual({ added: 1, closed: 0, waiting: 0 });
     expect(asked).toEqual(["greenhouse/tidewell"]);
     expect(await jobs(app)).toEqual([{ title: "Engineer", closedAt: null }]);
     expect(await state(app)).toEqual([{ checkedAt: "2026-12-09T15:00:00.000Z", problem: null }]);
@@ -254,7 +257,7 @@ describe("checking a board", () => {
     const { app, board } = await following(() => greenhouse(gh(1)));
     await checkBoard(app, board);
     await onlyTitles(app, ["baker"]);
-    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 0 });
+    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 0, waiting: 0 });
     expect(await jobs(app)).toEqual([{ title: "Engineer", closedAt: null }]);
   });
 
@@ -262,7 +265,7 @@ describe("checking a board", () => {
     const { app, board } = await following(() => greenhouse(gh(1)));
     await checkBoard(app, board);
     await app.db.batch([update("settings", { value: JSON.stringify([board.company]) }, { key: "never_show" })]);
-    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 1 });
+    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 1, waiting: 0 });
   });
 
   test("notes what went wrong, closes nothing, and clears it next time", async () => {
@@ -280,7 +283,7 @@ describe("checking a board", () => {
       { checkedAt: "2026-12-09T15:00:00.000Z", problem: "The job board sent a list Applitari can’t read." },
     ]);
     reply = () => greenhouse();
-    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 1 });
+    expect(await checkBoard(app, board)).toEqual({ added: 0, closed: 1, waiting: 0 });
     expect(await state(app)).toEqual([{ checkedAt: "2026-12-09T15:00:00.000Z", problem: null }]);
   });
 });

@@ -41,6 +41,8 @@ const POSTING_PATHS: Record<Site, RegExp> = {
   [EUROPE]: GREENHOUSE_PATH,
   lever: /^\/([^/]+)\/([^/]+)$/,
   ashby: /^\/([^/]+)\/([^/]+)$/,
+  // Its address ends with the job's title, which can change.
+  smartrecruiters: /^\/([^/]+)\/(\d+)(?:-[^/]*)?$/,
 };
 
 const boardPosting = (kind: Site, token: string, id: string) => `${kind} ${token.toLowerCase()} ${id}`;
