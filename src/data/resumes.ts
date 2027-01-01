@@ -34,6 +34,7 @@ export async function makeResume({ db, now }: Native, jobId: string): Promise<vo
   await db.batch([
     ...(made ? [] : [insert("resumes", { id: resumeId, job_id: jobId, created_at: now().toISOString() })]),
     { sql: "delete from resume_lines where resume_id = ?", params: [resumeId] },
+    { sql: "delete from left_out_lines where resume_id = ?", params: [resumeId] },
     ...chosen.map((factId, i) =>
       insert("resume_lines", {
         id: newId(),
@@ -58,6 +59,11 @@ async function personOnTop(db: Db): Promise<Resume["person"]> {
   return { ...row!, links: JSON.parse(row!.links) as Resume["person"]["links"] };
 }
 
+async function placesAsRead(db: Db): Promise<PlaceRow[]> {
+  const places = await db.all<PlaceRow>("select id, kind, name, role, town, started, ended from places");
+  return places.sort(inResumeOrder);
+}
+
 async function placesWithLines(db: Db, resumeId: string): Promise<ResumePlace[]> {
   const lines = await db.all<Omit<ResumeLine, "yours"> & { placeId: string; yours: number }>(
     `select l.id, l.text, l.fact_id as factId, f.text as fact, f.place_id as placeId,
@@ -69,8 +75,7 @@ async function placesWithLines(db: Db, resumeId: string): Promise<ResumePlace[]>
     where l.resume_id = ? order by l.position`,
     [resumeId],
   );
-  const places = await db.all<PlaceRow>("select id, kind, name, role, town, started, ended from places");
-  return places.sort(inResumeOrder).flatMap((place) => {
+  return (await placesAsRead(db)).flatMap((place) => {
     const own = lines
       .filter((l) => l.placeId === place.id)
       .map(({ placeId: _, yours, ...line }) => ({ ...line, yours: yours === 1 }));
@@ -116,8 +121,43 @@ export async function rewordLine(db: Db, lineId: string, text: string): Promise<
   await db.batch([update("resume_lines", { text: words, worded: 0 }, { id: lineId })]);
 }
 
+/** Takes a line off the page and keeps its words and position, so it can be put back. */
 export function removeLine(db: Db, lineId: string): Promise<void> {
-  return db.batch([{ sql: "delete from resume_lines where id = ?", params: [lineId] }]);
+  return db.batch([
+    {
+      sql: `insert into left_out_lines (resume_id, fact_id, position, text)
+        select resume_id, fact_id, position, text from resume_lines where id = ?`,
+      params: [lineId],
+    },
+    { sql: "delete from resume_lines where id = ?", params: [lineId] },
+  ]);
+}
+
+export function putBack(db: Db, jobId: string, factId: string): Promise<void> {
+  const leftOut = "resume_id = (select id from resumes where job_id = ?) and fact_id = ?";
+  return db.batch([
+    {
+      sql: `insert into resume_lines (id, resume_id, fact_id, position, text)
+        select ?, resume_id, fact_id, position, text from left_out_lines where ${leftOut}`,
+      params: [newId(), jobId, factId],
+    },
+    { sql: `delete from left_out_lines where ${leftOut}`, params: [jobId, factId] },
+  ]);
+}
+
+/** The lines left out of a job's résumé, in the page's order, each with the name of its place. */
+export async function leftOutOf(db: Db, jobId: string): Promise<{ factId: string; text: string; place: string }[]> {
+  const lines = await db.all<{ factId: string; text: string; placeId: string }>(
+    `select l.fact_id as factId, l.text, f.place_id as placeId
+    from left_out_lines l
+    join resumes r on r.id = l.resume_id
+    join facts f on f.id = l.fact_id
+    where r.job_id = ? order by l.position`,
+    [jobId],
+  );
+  return (await placesAsRead(db)).flatMap((place) =>
+    lines.filter((l) => l.placeId === place.id).map(({ factId, text }) => ({ factId, text, place: place.name })),
+  );
 }
 
 /** What new wording is made from and checked against. */

@@ -3,7 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { approve } from "./applications";
 import { insert, update, type Db } from "./db";
-import { makeResume, removeLine, resumeFor, rewordLine, rewordLines } from "./resumes";
+import { leftOutOf, makeResume, putBack, removeLine, resumeFor, rewordLine, rewordLines } from "./resumes";
 
 let app: FakeNative;
 let db: Db;
@@ -127,6 +127,69 @@ describe("changing a line", () => {
     for (const text of ["   ", "a".repeat(601)]) {
       await expect(rewordLine(db, "tidewell-resume-timetable", text)).rejects.toThrow(/between 1 and 600/);
     }
+  });
+});
+
+describe("a line I left out", () => {
+  const leftOut = () => leftOutOf(db, "tidewell");
+  const held = () => all("select fact_id, position, text from left_out_lines");
+  const placed = () =>
+    all("select fact_id, position, text from resume_lines where resume_id = 'tidewell-resume' order by position");
+
+  test("comes back to the same place with the same words", async () => {
+    await rewordLine(db, "tidewell-resume-timetable", "Made timetables load 60% faster");
+    const before = await placed();
+    await removeLine(db, "tidewell-resume-timetable");
+    expect(await leftOut()).toMatchObject([{ factId: "timetable", text: "Made timetables load 60% faster" }]);
+    await putBack(db, "tidewell", "timetable");
+    expect(await placed()).toEqual(before);
+    expect(await leftOut()).toEqual([]);
+  });
+
+  test("stays on the page when it can't be kept", async () => {
+    const before = await placed();
+    await db.batch([
+      insert("left_out_lines", { resume_id: "tidewell-resume", fact_id: "timetable", position: 99, text: "Old." }),
+    ]);
+    await expect(removeLine(db, "tidewell-resume-timetable")).rejects.toThrow();
+    expect(await placed()).toEqual(before);
+  });
+
+  test("stays left out when it can't be put back", async () => {
+    await removeLine(db, "tidewell-resume-timetable");
+    await db.batch([
+      {
+        sql: `update left_out_lines set position =
+          (select min(position) from resume_lines where resume_id = 'tidewell-resume')`,
+      },
+    ]);
+    const before = { held: await held(), placed: await placed() };
+    await expect(putBack(db, "tidewell", "timetable")).rejects.toThrow();
+    expect({ held: await held(), placed: await placed() }).toEqual(before);
+  });
+
+  test("is listed with its place, in the page's order", async () => {
+    const page = await lines();
+    for (const line of [...page].reverse()) await removeLine(db, line.id);
+    const list = await leftOut();
+    expect(list.map((l) => l.factId)).toEqual(page.map((l) => l.factId));
+    expect(list.find((l) => l.factId === "booking")!.place).toBe("Halden Ferries");
+  });
+
+  test("is no longer listed once the résumé is made again", async () => {
+    await removeLine(db, "tidewell-resume-timetable");
+    await makeResume(app, "tidewell");
+    expect(await leftOut()).toEqual([]);
+    expect((await lines()).map((l) => l.factId)).toContain("timetable");
+  });
+
+  test("can't be put back once I approved", async () => {
+    await removeLine(db, "tidewell-resume-timetable");
+    await approve(app, "tidewell");
+    const before = await lines();
+    await expect(putBack(db, "tidewell", "timetable")).rejects.toThrow("You already approved this résumé.");
+    expect(await lines()).toEqual(before);
+    expect(await leftOut()).toHaveLength(1);
   });
 });
 
