@@ -33,5 +33,9 @@ test("another kind of work becomes a search", async ({ page }) => {
 test("Today keeps its main decision inside a laptop window with an interview above it", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("list", { name: "Coming up" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Approve and apply" })).toBeInViewport({ ratio: 1 });
+  const yes = page.getByRole("button", { name: "Approve and apply" });
+  await expect(yes).toBeInViewport({ ratio: 1 });
+  // Another computer's fonts can make a line wrap, and most windows are lower than this one.
+  const { y, height } = (await yes.boundingBox())!;
+  expect(y + height).toBeLessThanOrEqual(760);
 });

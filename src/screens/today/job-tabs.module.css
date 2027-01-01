@@ -95,3 +95,9 @@
     min-width: 148px;
   }
 }
+
+@media (min-width: 901px) and (max-height: 900px) {
+  .tabs button {
+    padding-block: 6px 7px;
+  }
+}

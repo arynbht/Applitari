@@ -37,11 +37,13 @@ everywhere.
 
 - The blue field runs edge to edge with square corners, and the light band under it does too, with
   `--gutter` at the sides. No boxes in boxes: sections are separated by ground or space.
-- Rows, not cards. A row is one bar, 62px high at least, 6px from the next, with 8px corners.
+- Rows, not cards. A row is one bar, 62px high at least, 6px from the next, with 8px corners. On Today in
+  a window up to 900px high it is 46px and 4px.
 - Radii: 8px on bars, 9px on tabs, 10px on controls, 14px on windows.
 - Things that belong together touch. Things that don't yet fit are held apart by a dashed line with
   the action on it.
-- A laptop window of 1366 by 820 shows a screen's main decision without scrolling.
+- A laptop window of 1366 by 820 shows a screen's main decision without scrolling, with 60px to spare on
+  Today.
 - On a phone the two sides of a row stack, the action sits between them, and every target is 44px.
 
 ## Motion

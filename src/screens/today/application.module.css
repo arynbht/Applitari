@@ -50,3 +50,13 @@
     background: #fff;
   }
 }
+
+@media (min-width: 901px) and (max-height: 900px) {
+  .part h2 {
+    margin-bottom: 5px;
+  }
+
+  .buttons {
+    margin: 8px 0;
+  }
+}
