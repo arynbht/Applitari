@@ -1,17 +1,24 @@
 import { useCallback, useId, useState, type SubmitEvent } from "react";
-import { addAnswer, answersToRead, changeAnswer } from "@/data/answers";
+import { addAnswer, answersToRead, changeAnswer, companyOf } from "@/data/answers";
+import { whyHeld, type HeldWhy } from "@/data/held-answers";
 import type { Native } from "@/native/native";
 import { useAct, useApp, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { TextArea, TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
+import { HeldBack } from "@/ui/held-back";
 import { Empty, Problem } from "@/ui/notice";
 import { SureQuestion } from "@/ui/sure-question";
 import { draftAnswer } from "@/work/draft-answer";
 import styles from "./answers-dialog.module.css";
 
-type ReadAnswer = Awaited<ReturnType<typeof answersToRead>>[number];
+type ReadAnswer = Awaited<ReturnType<typeof answersToRead>>[number] & { held: HeldWhy | null };
+
+async function loadAnswers({ db }: Native, jobId: string) {
+  const [answers, company, held] = [await answersToRead(db, jobId), await companyOf(db, jobId), await whyHeld(db)];
+  return { company, answers: answers.map((a): ReadAnswer => ({ ...a, held: held(a.question, company) })) };
+}
 
 interface Typed {
   question?: string;
@@ -66,8 +73,9 @@ interface Props {
 
 /** What their form will be told, to read and change before saying yes. */
 export function AnswersDialog({ jobId, approved, answering, onClose }: Props) {
-  const load = useCallback((n: Native) => answersToRead(n.db, jobId), [jobId]);
-  const { data: answers, problem } = useLoad(load);
+  const load = useCallback((n: Native) => loadAnswers(n, jobId), [jobId]);
+  const { data, problem } = useLoad(load);
+  const answers = data?.answers;
   const { native } = useApp();
   const unsaved = halfWrittenFor(native, jobId);
   const { forget, picked, setPicked } = answering;
@@ -95,7 +103,7 @@ export function AnswersDialog({ jobId, approved, answering, onClose }: Props) {
     onClose();
   };
   const add = approved ? null : open === "" ? (
-    <NewAnswer jobId={jobId} answering={answering} form={form} onCancel={() => setOpen(null)} />
+    <NewAnswer jobId={jobId} company={data?.company} answering={answering} form={form} onCancel={() => setOpen(null)} />
   ) : (
     <Button onClick={() => setOpen("")} disabled={answering.busy}>
       Add a question from their form
@@ -158,7 +166,9 @@ function Row({ jobId, answer, approved, changing, setChanging, answering, form }
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     const said = formText(event);
-    const saved = await answering.run((n) => changeAnswer(n, jobId, answer.key, said("answer")));
+    const saved = await answering.run((n) =>
+      changeAnswer(n, jobId, answer.key, said("answer"), { sure: said("sure") === "on" }),
+    );
     if (saved) form.done(answer.key);
   }
 
@@ -178,6 +188,7 @@ function Row({ jobId, answer, approved, changing, setChanging, answering, form }
             required
             autoFocus
           />
+          {answer.held === "unsure" ? <SureQuestion question={answer.question} /> : null}
           <Problem>{answering.problem}</Problem>
           <div className={styles.buttons}>
             <Button look="main" type="submit" disabled={answering.busy}>
@@ -191,6 +202,7 @@ function Row({ jobId, answer, approved, changing, setChanging, answering, form }
       ) : (
         <>
           <p className={styles.answer}>{answer.answer}</p>
+          <HeldBack why={answer.held} />
           {answer.drafted ? (
             <div className={styles.facts}>
               <p>Drafted from these facts of yours:</p>
@@ -201,7 +213,7 @@ function Row({ jobId, answer, approved, changing, setChanging, answering, form }
               </ul>
             </div>
           ) : null}
-          {approved ? null : (
+          {approved || answer.held === "private" ? null : (
             <Button
               look="text"
               className={styles.change}
@@ -220,12 +232,13 @@ function Row({ jobId, answer, approved, changing, setChanging, answering, form }
 
 interface NewAnswerProps {
   jobId: string;
+  company: string | undefined;
   answering: Answering;
   form: Form;
   onCancel: () => void;
 }
 
-function NewAnswer({ jobId, answering, form, onCancel }: NewAnswerProps) {
+function NewAnswer({ jobId, company, answering, form, onCancel }: NewAnswerProps) {
   const typed = form.typed("");
   const [asked, setAsked] = useState(typed?.question ?? "");
   const keep = (box: Typed) => {
@@ -261,7 +274,7 @@ function NewAnswer({ jobId, answering, form, onCancel }: NewAnswerProps) {
         autoFocus
         readOnly={answering.busy}
       />
-      <SureQuestion question={asked} />
+      <SureQuestion question={asked} company={company} />
       <TextArea
         label="Your answer"
         name="answer"

@@ -7,6 +7,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { prepareAnswers } from "@/data/answers";
 import { answersFor, approve } from "@/data/applications";
 import { todaysJobs } from "@/data/today";
+import { insert } from "@/data/db";
 import { PRIVATE_QUESTION, questionKey, UNSURE_QUESTION } from "@/domain/questions";
 import type { Native } from "@/native/native";
 import { fillSample } from "@/sample/fill";
@@ -161,6 +162,33 @@ describe("changing them for this job", () => {
     await user.click(dialog().getByRole("button", { name: "Draft it from my facts" }));
     await dialog().findByText("I moved ticket sales off an old system.");
     expect(native.asked).toHaveLength(1);
+  });
+
+  test("needs no tick for a question that names this employer", async () => {
+    const user = await open();
+    await addQuestion(user, "Why do you want to work at Tidewell Energy?");
+    expect(dialog().queryByRole("checkbox")).toBeNull();
+    await user.type(box("Your answer"), "The wind.");
+    await user.click(dialog().getByRole("button", { name: "Save this answer" }));
+    expect(await dialog().findByText("The wind.")).toBeTruthy();
+  });
+
+  test("holds back one saved before until I tick, and one that is private for good", async () => {
+    for (const question of [UNSURE, "Do you smoke?"])
+      await native.db.batch([
+        insert("application_answers", { job_id: "tidewell", key: questionKey(question), question, answer: "Nein" }),
+      ]);
+    const user = await open();
+    expect(screen.getByText(/^It sends/).textContent).toContain("Two answers are held back.");
+    expect(row("Do you smoke?").getByText(/^Held back from every form/)).toBeTruthy();
+    expect(row("Do you smoke?").queryByRole("button")).toBeNull();
+    expect(row(UNSURE).getByText(/^Held back from forms/)).toBeTruthy();
+    await user.click(row(UNSURE).getByRole("button", { name: "Change the answer" }));
+    await user.click(tick());
+    await user.click(dialog().getByRole("button", { name: "Save this answer" }));
+    await waitFor(() => expect(row(UNSURE).queryByText(/^Held back/)).toBeNull());
+    expect(row(UNSURE).getByText("Nein")).toBeTruthy();
+    expect(screen.getByText(/^It sends/).textContent).toContain("One answer is held back.");
   });
 
   test("won't draft over words I typed", async () => {

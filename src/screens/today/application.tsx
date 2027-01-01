@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react";
 import { answersFor, approve, markSent, skip, takeBack, type Answer } from "@/data/applications";
+import { whyHeld } from "@/data/held-answers";
 import { prepareApplication } from "@/data/prepare";
 import { resumeFor } from "@/data/resumes";
 import type { Job } from "@/data/today";
 import { isList, LISTS } from "@/domain/lists";
-import { count, list } from "@/domain/words";
+import { capital, count, list } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { LetterWindow } from "@/screens/resume/letter-window";
 import { useAct, useApp, useLoad } from "@/ui/app-context";
@@ -36,19 +37,21 @@ function howItGoes(job: Job, pretended: boolean): string {
 }
 
 /** The answers and the letter kept for this job, and whether its résumé has any line left to send. */
-function useToSend(jobId: string) {
+function useToSend({ id: jobId, company }: Job) {
   const load = useCallback(
     async (n: Native) => {
-      const [answers, resume] = await Promise.all([answersFor(n, jobId), resumeFor(n.db, jobId)]);
-      return { answers, resume };
+      const [answers, resume, held] = await Promise.all([answersFor(n, jobId), resumeFor(n.db, jobId), whyHeld(n.db)]);
+      return { answers, resume, going: answers.filter(({ question }) => held(question, company) === null) };
     },
-    [jobId],
+    [jobId, company],
   );
   const { data, problem } = useLoad(load);
   const letter = useLetter(jobId);
   const known = data !== undefined && letter.known;
   return {
     answers: data?.answers ?? [],
+    /** Without those that are held back. */
+    going: data?.going ?? [],
     resume: data?.resume ?? null,
     noLines: data !== undefined && !data.resume?.places.length,
     letter,
@@ -72,6 +75,9 @@ function whatGoes(answers: Answer[], withLetter: boolean): string {
     .map(({ there, one, many }) => `${count(there.length)} ${there.length === 1 ? one : many}`);
   return list(["your résumé for this job", ...(withLetter ? ["your cover letter"] : []), "your details", ...named]);
 }
+
+const heldBack = (answers: number): string =>
+  answers === 0 ? "" : `${capital(count(answers))} ${answers === 1 ? "answer is" : "answers are"} held back.`;
 
 type Read = "answers" | "letter" | null;
 
@@ -108,7 +114,7 @@ function WayToApply({ job, onOpen, busy }: { job: Job; onOpen: () => void; busy:
 export function Application({ job, next }: { job: Job; next: () => void }) {
   const { native } = useApp();
   const { run, busy, problem } = useAct();
-  const toSend = useToSend(job.id);
+  const toSend = useToSend(job);
   const { letter } = toSend;
   const [opened, setOpened] = useState(false);
   const [reading, setReading] = useState<Read>(null);
@@ -200,8 +206,8 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
     <section className={styles.part}>
       <h2>Ready when you are</h2>
       <p>
-        It sends {whatGoes(toSend.answers, letter.goes !== null)}. {read}.{" "}
-        <LetterNote jobId={job.id} letter={letter} approved={false} onRead={readLetter} /> {YOURS}
+        It sends {whatGoes(toSend.going, letter.goes !== null)}. {heldBack(toSend.answers.length - toSend.going.length)}{" "}
+        {read}. <LetterNote jobId={job.id} letter={letter} approved={false} onRead={readLetter} /> {YOURS}
       </p>
       <div className={styles.buttons}>
         <Button

@@ -189,7 +189,7 @@
   }
 
   /** Filled in, new, or left to the person. An optional question with no answer is none of them. */
-  async function handle(item, { mine, answers, file, letter }) {
+  async function handle(item, { mine, answers, company, file, letter }) {
     const title = item.question.replace(/\s*[*✱]\s*/g, "").trim();
     if (item.kind === "file") return upload(item, title, fileFor(item, { file, letter }));
     if (letter && wantsLetter(item)) return writeLetter(item, title, letter);
@@ -198,12 +198,12 @@
     if (item.kind === "text" && item.element.value && item.element.value !== answer) return { left: title };
     if (answer && (await fillIn[item.kind](item, answer))) return { filled: { question: title, answer } };
     if (!item.required && !answer) return {};
-    return { asked: { question: title, options: optionsOf(item), unsure: isUnsure(title) } };
+    return { asked: { question: title, options: optionsOf(item), unsure: isUnsure(title, company) } };
   }
 
-  async function fill({ person, answers, file, letter }) {
+  async function fill({ person, answers, company, file, letter }) {
     const result = { filled: [], asked: [], left: [] };
-    const known = { mine: details(person), answers, file, letter };
+    const known = { mine: details(person), answers, company, file, letter };
     for (const item of questions())
       for (const [where, what] of Object.entries(await handle(item, known))) result[where].push(what);
     return result;

@@ -1,2 +1,2 @@
 // Made from the extension's files by "pnpm extension".
-globalThis.applitariVersion = "fb7492db68ce";
+globalThis.applitariVersion = "b14050039462";

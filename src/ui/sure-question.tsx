@@ -4,11 +4,11 @@ import styles from "./field.module.css";
 
 /**
  * For a question Applitari can't read, the person's word that it asks nothing private: a form's
- * `sure` box, "on" when ticked. A changed question is asked about afresh.
+ * `sure` box, "on" when ticked. A changed question is asked about afresh. `company` is whose form asks it.
  */
-export function SureQuestion({ question }: { question: string }) {
+export function SureQuestion({ question, company }: { question: string; company?: string }) {
   const id = useId();
-  if (!questionKey(question) || !isUnsure(question)) return null;
+  if (!questionKey(question) || !isUnsure(question, company)) return null;
   return (
     <div className={styles.sure}>
       <label>

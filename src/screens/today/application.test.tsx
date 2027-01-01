@@ -137,7 +137,7 @@ test("before my yes, it names each kind of answer that goes out and how many", a
   await noAnswers();
   await addAnswer(native, "tidewell", "Why wind?", "I like it.");
   await addAnswer(native, "tidewell", "Why us?", "You build turbines.");
-  await savedFor("notice");
+  await savedFor("notice period");
   await saveDraft(native.db, "tidewell", { question: "What did you do?", answer: "Rotas.", factIds: ["timetable"] });
 
   expect(await whatItSends()).toContain(
@@ -147,7 +147,7 @@ test("before my yes, it names each kind of answer that goes out and how many", a
 
 test("before my yes, it names no kind of answer that isn’t there", async () => {
   await noAnswers();
-  await savedFor("notice", "start");
+  await savedFor("notice period", "start date");
 
   expect(await whatItSends()).toContain("It sends your résumé for this job, your details and two saved answers.");
 });

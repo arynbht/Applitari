@@ -73,9 +73,14 @@
   accent-color: var(--field);
 }
 
-.sure small {
+.sure small,
+.held {
   font-size: 13px;
   color: var(--sub);
+}
+
+.held {
+  display: block;
 }
 
 @media (max-width: 760px) {
