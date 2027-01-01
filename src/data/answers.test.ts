@@ -204,6 +204,18 @@ test("asks before saving or adding an answer to a question it can't tell is Engl
   expect(await answersFor(app, "tidewell")).toEqual(before);
 });
 
+test.each([
+  "What is your Konfession?",
+  "Do you have a Schwerbehinderung?",
+  "What is your raza?",
+  "What is your ra\u00adce?",
+])("keeps nothing of my answer to %j, for this job or the others", async (question) => {
+  await expect(saveAnswer(app, question, "x")).rejects.toThrow();
+  await expect(addAnswer(app, "tidewell", question, "x")).rejects.toThrow();
+  expect(await app.db.all("select 1 from saved_answers where answer = 'x'")).toEqual([]);
+  expect(await app.db.all("select 1 from application_answers where answer = 'x'")).toEqual([]);
+});
+
 test("saves and adds it once I say it asks nothing private", async () => {
   await saveAnswer(app, UNSURE, "Mai", { sure: true });
   await addAnswer(app, "osprey", "Wo wohnst du?", "Boston", { sure: true });

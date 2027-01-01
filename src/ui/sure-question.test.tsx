@@ -23,7 +23,7 @@ describe("saying a question is safe to answer", () => {
     expect(tick().checked).toBe(false);
     const said = document.getElementById(tick().getAttribute("aria-describedby")!)!;
     expect(said.textContent).toBe(
-      "Applitari can’t read this question. Private means race, gender, health, religion, age, family, a criminal record and the like.",
+      "Applitari doesn’t know every word of this question. Private means race, gender, health, religion, age, family, a criminal record and the like.",
     );
   });
 

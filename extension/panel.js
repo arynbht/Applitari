@@ -158,7 +158,8 @@ const fill = (job) =>
     showResult(job, result);
   });
 
-const UNREADABLE = "Applitari can’t read this one. Answer only if it asks nothing private, or leave it for the page.";
+const UNREADABLE =
+  "Applitari doesn’t know every word here. Answer only if it asks nothing private, or leave it for the page.";
 
 function newQuestion(job, { question, options, unsure }) {
   const input = options ? make("select") : make("input", { autocomplete: "off" });

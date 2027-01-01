@@ -215,7 +215,8 @@ const alsoAsk = (page: Page, labels: string[]) =>
     }
   }, labels);
 
-const UNREADABLE = "Applitari can’t read this one. Answer only if it asks nothing private, or leave it for the page.";
+const UNREADABLE =
+  "Applitari doesn’t know every word here. Answer only if it asks nothing private, or leave it for the page.";
 
 test("asks me about a question it can't read, and remembers the answer only if I tick the box", async () => {
   const [page, panel] = await open("https://jobs.lever.co/kestrel/1/apply");

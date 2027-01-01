@@ -16,8 +16,8 @@ export function SureQuestion({ question }: { question: string }) {
         It asks nothing private
       </label>
       <small id={id}>
-        Applitari can’t read this question. Private means race, gender, health, religion, age, family, a criminal record
-        and the like.
+        Applitari doesn’t know every word of this question. Private means race, gender, health, religion, age, family, a
+        criminal record and the like.
       </small>
     </div>
   );
