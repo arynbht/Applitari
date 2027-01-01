@@ -283,7 +283,7 @@ describe("my data", () => {
     expect(namesLeft).toEqual([""]);
   });
 
-  test("keeps the older copies when the words couldn't be erased", async () => {
+  test("keeps the older copies when the words couldn't be erased, and says nothing was", async () => {
     let asked = false;
     native.afterErase = async () => void (asked = true);
     native.db.batch = async () => {
@@ -291,22 +291,61 @@ describe("my data", () => {
     };
     const user = await open();
     await eraseIt(user);
-    expect((await screen.findByRole("alert")).textContent).toBe("The disk is full.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Nothing was erased. The disk is full.");
     expect(asked).toBe(false);
+    expect((await person()).name).toBe("Ines Calder");
   });
 
-  test("says so when the words are erased but the older copies couldn't be", async () => {
+  const failRewriting = () => {
+    const { all } = native.db;
+    native.db.all = async <T,>(sql: string) => {
+      if (sql === "vacuum") throw new Error("database or disk is full");
+      return all<T>(sql);
+    };
+    return () => void (native.db.all = all);
+  };
+  const failCopies = () => {
     native.afterErase = async () => {
       throw new Error("applitari-before-update-1.db: permission denied");
     };
+    return () => void (native.afterErase = async () => undefined);
+  };
+  const FILE = "traces of them are still in the app’s file";
+  const COPIES = "older copies may still be on this computer";
+
+  test.each([
+    ["the file can't be rewritten", [failRewriting], FILE, "database or disk is full."],
+    ["the older copies can't be deleted", [failCopies], COPIES, "applitari-before-update-1.db: permission denied."],
+    [
+      "neither can be done",
+      [failRewriting, failCopies],
+      `${FILE}, and ${COPIES}`,
+      "database or disk is full. applitari-before-update-1.db: permission denied.",
+    ],
+  ])("says what is left and why when %s, and can be pressed again", async (_, failures, left, why) => {
+    const fixes = failures.map((fail) => fail());
     const user = await open();
     await eraseIt(user);
-    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
-    expect(alert.textContent).toBe(
-      "Your words are erased, but the older copies couldn’t be. Press “Erase everything” to try again. applitari-before-update-1.db: permission denied",
+    const dialog = within(screen.getByRole("dialog"));
+    expect((await dialog.findByRole("alert")).textContent).toBe(
+      `Your words are erased, but ${left}. Press “Erase everything” to try again. ${why}`,
     );
     expect((await person()).name).toBe("");
     expect(screen.queryByText(/Everything is erased/)).toBeNull();
+    fixes.forEach((fix) => fix());
+    await user.click(dialog.getByRole("button", { name: "Erase everything" }));
+    expect(await screen.findByText(/Everything is erased/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("still takes the older copies when the file can't be rewritten", async () => {
+    let asked = false;
+    native.afterErase = async () => void (asked = true);
+    failRewriting();
+    const user = await open();
+    await eraseIt(user);
+    await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(asked).toBe(true);
   });
 
   test("shows the new extension key and says to copy it, with no need to quit", async () => {
