@@ -28,6 +28,7 @@ export async function makeResume({ db, now }: Native, jobId: string): Promise<vo
   const places = await placesWithFacts(db);
   const words = new Map(places.flatMap((p) => p.facts).map((f) => [f.id, f.text]));
   const chosen = chooseFacts(places, await factsTheJobAsksFor(db, jobId));
+  if (chosen.length === 0) throw new Error("Add a fact in My proof first.");
   const [made] = await db.all<{ id: string }>("select id from resumes where job_id = ?", [jobId]);
   const resumeId = made?.id ?? newId();
   await db.batch([
@@ -58,8 +59,9 @@ async function personOnTop(db: Db): Promise<Resume["person"]> {
 }
 
 async function placesWithLines(db: Db, resumeId: string): Promise<ResumePlace[]> {
-  const lines = await db.all<ResumeLine & { placeId: string }>(
+  const lines = await db.all<Omit<ResumeLine, "yours"> & { placeId: string; yours: number }>(
     `select l.id, l.text, l.fact_id as factId, f.text as fact, f.place_id as placeId,
+      l.text <> f.text and l.worded = 0 as yours,
       case when s.has_proof and s.open_number is null then 'proven' else 'word' end as standing
     from resume_lines l
     join facts f on f.id = l.fact_id
@@ -69,7 +71,9 @@ async function placesWithLines(db: Db, resumeId: string): Promise<ResumePlace[]>
   );
   const places = await db.all<PlaceRow>("select id, kind, name, role, town, started, ended from places");
   return places.sort(inResumeOrder).flatMap((place) => {
-    const own = lines.filter((l) => l.placeId === place.id).map(({ placeId: _, ...line }) => line);
+    const own = lines
+      .filter((l) => l.placeId === place.id)
+      .map(({ placeId: _, yours, ...line }) => ({ ...line, yours: yours === 1 }));
     return own.length > 0 ? [{ ...place, lines: own }] : [];
   });
 }
@@ -109,7 +113,7 @@ export async function resumeJob(db: Db, jobId: string) {
 export async function rewordLine(db: Db, lineId: string, text: string): Promise<void> {
   const words = text.trim();
   if (words.length < 1 || words.length > 600) throw new Error("A line needs between 1 and 600 characters.");
-  await db.batch([update("resume_lines", { text: words }, { id: lineId })]);
+  await db.batch([update("resume_lines", { text: words, worded: 0 }, { id: lineId })]);
 }
 
 export function removeLine(db: Db, lineId: string): Promise<void> {
@@ -125,7 +129,9 @@ export async function wordingSources(db: Db, jobId: string) {
   return { posting: job?.posting ?? "", known: known.map((k) => k.skill), skillsOf: await skillsByFact(db) };
 }
 
-/** Saves new wording for several lines at once. A line that changed in the meantime is left alone. */
+/** Saves Claude's wording for several lines at once. A line that changed in the meantime is left alone. */
 export function rewordLines(db: Db, changes: { id: string; from: string; to: string }[]): Promise<void> {
-  return db.batch(changes.map(({ id, from, to }) => update("resume_lines", { text: to }, { id, text: from })));
+  return db.batch(
+    changes.map(({ id, from, to }) => update("resume_lines", { text: to, worded: 1 }, { id, text: from })),
+  );
 }

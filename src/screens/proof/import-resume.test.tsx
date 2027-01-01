@@ -59,7 +59,7 @@ const place = (name: string, ...facts: ReturnType<typeof fact>[]) => ({
   role: "",
   town: "",
   started: "2021-03",
-  ended: null,
+  ended: "now" as string | null,
   facts,
 });
 
@@ -163,6 +163,55 @@ describe("bringing in my résumé", () => {
     await read([place("Larkspur Bakery", fact(BREAD)), ...madeUp.map((name) => place(name, fact(STARTERS)))]);
     expect(dialog().getByText(sentence)).toBeTruthy();
     expect(dialog().queryByRole("heading", { name: "Harbour Deli" })).toBeNull();
+  });
+
+  test("asks when a job ended rather than saying I’m still there", async () => {
+    const user = await read([{ ...place("Larkspur Bakery", fact(BREAD)), ended: null }]);
+    const region = within(dialog().getByRole("region", { name: "Larkspur Bakery" }));
+    expect(region.queryByText(/to now/)).toBeNull();
+    expect(region.getByText("Started Mar 2021")).toBeTruthy();
+    const ended = region.getByLabelText<HTMLInputElement>("When it ended");
+    expect(ended.type).toBe("month");
+    expect(ended.value).toBe("");
+    expect(region.getByText("Leave empty if you’re still there.")).toBeTruthy();
+    await user.type(ended, "2023-05");
+    await addToProof(user);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await native.db.all("select ended from places where name = 'Larkspur Bakery'")).toEqual([
+      { ended: "2023-05" },
+    ]);
+  });
+
+  test("saves a place as still going when I leave its end empty", async () => {
+    const user = await read([{ ...place("Larkspur Bakery", fact(BREAD)), ended: null }]);
+    await addToProof(user);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await native.db.all("select ended from places where name = 'Larkspur Bakery'")).toEqual([{ ended: null }]);
+  });
+
+  test("won’t save an end I typed that is before the start", async () => {
+    const places = await count("places");
+    const user = await read([{ ...place("Larkspur Bakery", fact(BREAD)), ended: null }]);
+    await user.type(dialog().getByLabelText("When it ended"), "2020-01");
+    await addToProof(user);
+    expect((await dialog().findByRole("alert")).textContent).toBe("Larkspur Bakery ends before it starts.");
+    expect(await count("places")).toBe(places);
+  });
+
+  test("doesn’t ask when it ended if I’m still there", async () => {
+    await read([place("Larkspur Bakery", fact(BREAD))]);
+    expect(dialog().queryByLabelText("When it ended")).toBeNull();
+  });
+
+  test.each([
+    ["and no details of mine", ""],
+    ["beside my details", "Ines Calder"],
+  ])("says only that no place’s name is in my résumé, %s", async (_with, name) => {
+    const user = await read([place("Harbour Deli", fact(STARTERS))], name);
+    expect(dialog().getByText("One place was left out because its name isn’t in your résumé.")).toBeTruthy();
+    expect(dialog().queryByText(/No places were found/)).toBeNull();
+    await user.click(dialog().getByRole("button", { name: "Paste it again" }));
+    expect(dialog().getByRole<HTMLTextAreaElement>("textbox", { name: "Your résumé" }).value).toBe(RESUME);
   });
 
   test("still offers my details when no places were found", async () => {

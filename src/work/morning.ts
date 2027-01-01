@@ -1,13 +1,14 @@
 import { followedBoards } from "@/data/boards";
 import type { Db } from "@/data/db";
 import { noteDoubts } from "@/data/doubts";
-import { givenUpOn, noteFailedReads } from "@/data/failed-reads";
+import { failedOn, givenUpOn, noteFailedReads } from "@/data/failed-reads";
 import { clearOut } from "@/data/found";
 import { prepareApplication } from "@/data/prepare";
 import { everySearch, savedSearches } from "@/data/searches";
 import { todaysJobs, type Job } from "@/data/today";
 import { fitsAny, isAvoided, skillsNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
+import { BadAnswer } from "./ask";
 import { checkBoard } from "./boards";
 import { checkLists } from "./lists";
 import { readPosting } from "./read-posting";
@@ -98,8 +99,9 @@ interface UnreadJob {
 }
 
 /**
- * The unread jobs that fit a search, the likeliest first: those that name the most of the person's
- * own skills, then the newest. One that doesn't add up waits for the person to look at it.
+ * The unread jobs that fit a search, the likeliest first: those that never failed to be read, then
+ * those that name the most of the person's own skills, then the newest. One that doesn't add up
+ * waits for the person to look at it.
  */
 async function jobsToRead(db: Db): Promise<UnreadJob[]> {
   const unread = await db.all<UnreadJob>(
@@ -115,11 +117,12 @@ async function jobsToRead(db: Db): Promise<UnreadJob[]> {
   );
   const own = skills.map((row) => row.skill);
   const givenUp = await givenUpOn(db);
+  const failed = await failedOn(db);
   return unread
     .filter((job) => !givenUp.has(job.id))
     .filter((job) => fitsAny({ ...job, remote: job.remote === 1 }, searches) && !isAvoided(job.company, neverShow))
     .map((job) => ({ job, named: skillsNamed(job.posting, own) }))
-    .sort((a, b) => b.named - a.named)
+    .sort((a, b) => Number(failed.has(a.job.id)) - Number(failed.has(b.job.id)) || b.named - a.named)
     .map(({ job }) => job)
     .slice(0, MOST_READ);
 }
@@ -145,21 +148,25 @@ const isUsageLimit = (error: unknown) => /\blimit\b/i.test(said(error));
 
 async function readNewJobs(native: Native, done: Morning, saved: () => Promise<void>) {
   const note = noteIn(done);
-  const failed: string[] = [];
+  const blamed: string[] = [];
+  // Failed for no clear reason: the posting's fault only if a later one is read.
+  let unsure: string[] = [];
   for (const job of await jobsToRead(native.db)) {
     if (await limitReached(native)) break;
     if (!(await stillUnread(native.db, job.id))) continue;
     try {
       await readPosting(native, job.id);
       done.read += 1;
+      blamed.push(...unsure);
+      unsure = [];
     } catch (error) {
       note(job.company, error);
-      if (!isUsageLimit(error)) failed.push(job.id);
+      if (error instanceof BadAnswer) blamed.push(job.id);
+      else if (!isUsageLimit(error)) unsure.push(job.id);
     }
     await saved();
   }
-  // With nothing read, the trouble is more likely Claude or the connection than any posting.
-  await noteFailedReads(native, done.read > 0 ? failed : []);
+  await noteFailedReads(native, blamed);
 }
 
 /** The best fits that have no résumé yet. */

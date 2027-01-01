@@ -30,13 +30,18 @@ export interface FormJob {
   sourceId: string | null;
   boardKind: BoardKind | null;
   boardToken: string | null;
+  /** Whether its posting has closed. */
+  closed: number;
 }
 
-/** Every job a form could be for. Those with a yes come first, then those waiting for one. */
+/**
+ * Every job a form could be for. Those with a yes come first, then those waiting for one. A closed
+ * job without a yes comes after every other.
+ */
 export function formJobs(db: Db): Promise<FormJob[]> {
   return db.all<FormJob>(
     `select j.id as jobId, j.company, j.title, j.url, j.source_id as sourceId,
-      b.kind as boardKind, b.token as boardToken,
+      b.kind as boardKind, b.token as boardToken, j.closed_at is not null as closed,
       case
         when a.sent_at is not null then 'sent'
         when j.skipped_at is not null then 'skipped'
@@ -48,6 +53,8 @@ export function formJobs(db: Db): Promise<FormJob[]> {
     left join applications a on a.job_id = j.id
     left join boards b on b.id = j.board_id
     order by
+      j.closed_at is not null
+        and (a.sent_at is not null or j.skipped_at is not null or coalesce(a.state, 'ready') = 'ready'),
       case
         when a.sent_at is not null then 2
         when j.skipped_at is not null then 4

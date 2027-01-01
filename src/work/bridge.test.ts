@@ -160,6 +160,54 @@ describe("a page's reply", () => {
   });
 });
 
+describe("a job whose posting has closed", () => {
+  const close = (id: string) => app.db.batch([update("jobs", { closed_at: at }, { id })]);
+
+  test.each(["waiting", "unprepared", "skipped"])("is said to be closed when it is %s", async (state) => {
+    if (state === "unprepared") await app.db.batch([{ sql: "delete from applications where job_id = 'tidewell'" }]);
+    if (state === "skipped") await skip(app, "tidewell");
+    await close("tidewell");
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state, company: "Tidewell Energy", closed: true });
+    expect(printed).toEqual([]);
+  });
+
+  test("is still said to be sent, and closed", async () => {
+    await approve(app, "tidewell");
+    await markSent(app, "tidewell");
+    await close("tidewell");
+    expect(await page("https://jobs.example/tidewell")).toEqual({
+      state: "sent",
+      company: "Tidewell Energy",
+      closed: true,
+    });
+  });
+
+  test("can still be filled in after my yes, and the reply says it closed", async () => {
+    await approve(app, "tidewell");
+    await close("tidewell");
+    expect(await page("https://jobs.example/tidewell")).toMatchObject({
+      state: "approved",
+      jobId: "tidewell",
+      closed: true,
+    });
+  });
+
+  test("gives way to the same job pasted again", async () => {
+    await close("tidewell");
+    await app.db.batch([
+      insert("jobs", {
+        id: "pasted-again",
+        url: "https://jobs.example/tidewell",
+        company: "Tidewell",
+        title: "Engineer",
+        posting: "Engineer",
+        found_at: at,
+      }),
+    ]);
+    expect(await page("https://jobs.example/tidewell")).toEqual({ state: "unprepared", company: "Tidewell" });
+  });
+});
+
 describe("matching an address", () => {
   test.each([
     "https://jobs.example/tidewell?utm_source=mail",

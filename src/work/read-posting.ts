@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Db } from "@/data/db";
 import { saveReading, type ReadAsk } from "@/data/jobs";
 import type { Native } from "@/native/native";
-import { ask, fromAStranger } from "./ask";
+import { ask, BadAnswer, fromAStranger } from "./ask";
 
 const FEWEST_ASKS = 2;
 const MOST_ASKS = 7;
@@ -52,7 +52,7 @@ export async function readPosting(native: Native, jobId: string): Promise<void> 
     answer,
   });
   const good = await keepWhatHolds(db, job.posting, asks);
-  if (good.length < FEWEST_ASKS) throw new Error("Claude couldn’t find what this posting asks for. Try again.");
+  if (good.length < FEWEST_ASKS) throw new BadAnswer("Claude couldn’t find what this posting asks for. Try again.");
   await saveReading(native, jobId, good);
 }
 

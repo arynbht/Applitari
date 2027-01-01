@@ -98,8 +98,10 @@ async function replyToPage(native: Native, makePdf: MakePdf, url: string) {
   const addresses = addressesOfPage(url);
   const job = (await formJobs(native.db)).find((known) => isAt(known, addresses));
   if (!job) return { state: "none" };
-  if (!hasYes(job)) return { state: job.state, company: job.company };
-  return approvedReply(native, makePdf, job);
+  const reply = hasYes(job)
+    ? await approvedReply(native, makePdf, job)
+    : { state: job.state, company: job.company };
+  return job.closed ? { ...reply, closed: true } : reply;
 }
 
 async function record(native: Native, what: "filled" | "sent", jobId: string) {
