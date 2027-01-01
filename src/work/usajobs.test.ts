@@ -3,6 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { listJobs } from "@/data/jobs";
 import { removeSearch, saveSearch } from "@/data/searches";
 import { forgetUsajobsAccess, saveUsajobsAccess, usajobsAccess } from "@/data/usajobs";
+import { foundOn } from "@/domain/lists";
 import type { ListQuestion } from "@/native/native";
 import { checkLists } from "./lists";
 import { readUsajobs } from "./usajobs";
@@ -138,6 +139,15 @@ describe("asking USAJOBS", () => {
       { ...question, remote: false },
     ]);
     expect(await listJobs(app.db)).toMatchObject([{ company: "Office of Example Records", publicList: "usajobs" }]);
+  });
+
+  test("has the day its answer came beside its name, as it asks", async () => {
+    await saveUsajobsAccess(app, access);
+    await usajobs();
+    const [job] = await listJobs(app.db);
+    expect(foundOn(job!, NOW)).toBe("On USAJOBS, as of today");
+    expect(foundOn(job!, new Date("2026-12-20T15:00:00Z"))).toBe("On USAJOBS, as of December 9");
+    expect(foundOn({ ...job!, publicList: "himalayas" }, NOW)).toBe("On Himalayas");
   });
 
   test.each([401, 403])("stops at once when it answers %i, and says where to look", async (status) => {

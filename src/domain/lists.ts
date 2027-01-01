@@ -1,3 +1,5 @@
+import { dayInWords, localDay } from "./dates";
+
 /** The public lists the app looks at. `native.readList` reaches each by this name. */
 export type ListKind = "himalayas" | "usajobs";
 
@@ -8,6 +10,8 @@ interface PublicList {
   what: string;
   /** It answers only to a key the person asked it for. */
   needsKey?: boolean;
+  /** It asks to have the day its answer came said beside its name. */
+  dated?: boolean;
 }
 
 export const LISTS: Record<ListKind, PublicList> = {
@@ -17,6 +21,7 @@ export const LISTS: Record<ListKind, PublicList> = {
     home: "https://www.usajobs.gov",
     what: "The US government’s list of its own jobs",
     needsKey: true,
+    dated: true,
   },
 };
 
@@ -25,8 +30,18 @@ export const isList = (name: string | null): name is ListKind => name !== null &
 /** What a list was asked, for a title with remote jobs alone. */
 export const remoteOnly = (title: string): string => `remote ${title}`;
 
+interface Found {
+  publicList: string | null;
+  listed: number;
+  /** When a list last named it. */
+  seenAt: string | null;
+}
+
 /** Where a job was found, in words: a list by its name, which is also the credit it asks for. */
-export function foundOn({ publicList, listed }: { publicList: string | null; listed: number }): string {
-  if (isList(publicList)) return `On ${LISTS[publicList].name}`;
+export function foundOn({ publicList, listed, seenAt }: Found, now: Date): string {
+  if (isList(publicList)) {
+    const { name, dated } = LISTS[publicList];
+    return dated && seenAt ? `On ${name}, as of ${dayInWords(localDay(new Date(seenAt)), now)}` : `On ${name}`;
+  }
   return listed ? "On their own page" : "You pasted it";
 }
