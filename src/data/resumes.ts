@@ -3,6 +3,7 @@ import type { Resume, ResumeLine, ResumePlace } from "@/domain/resume";
 import type { Native } from "@/native/native";
 import { insert, newId, update, type Db } from "./db";
 import { placesWithFacts } from "./facts";
+import { checkCanGo } from "./settings";
 import { readVersion, whereToStart, type Version } from "./versions";
 
 type PlaceRow = Omit<ResumePlace, "lines">;
@@ -146,6 +147,7 @@ export async function resumeJob(db: Db, jobId: string) {
 export async function rewordLine(db: Db, lineId: string, text: string): Promise<void> {
   const words = text.trim();
   if (words.length < 1 || words.length > 600) throw new Error("A line needs between 1 and 600 characters.");
+  await checkCanGo(db, words);
   await db.batch([update("resume_lines", { text: words, worded: 0 }, { id: lineId })]);
 }
 

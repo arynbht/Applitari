@@ -3,6 +3,7 @@ import type { Native } from "@/native/native";
 import type { factsToDraftFrom } from "./answers";
 import { insert, update, type Db } from "./db";
 import { resumeFor } from "./resumes";
+import { checkCanGo } from "./settings";
 
 const LONGEST = 6000;
 
@@ -61,6 +62,7 @@ export async function writeLetter(
   const text = tidyLetter(typed);
   if (!text) throw new Error("Write the letter first, or go without one.");
   if (text.length > LONGEST) throw new Error("That is too long for a letter. Keep it to one page.");
+  await checkCanGo(db, text);
   const before = await letterFor(db, jobId);
   if (!before) return db.batch([insert("letters", { job_id: jobId, text })]);
   if (before.text === text) return putLetterBack(db, jobId);

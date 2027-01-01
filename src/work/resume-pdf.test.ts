@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, test } from "vitest";
+import { plainLetters, signNotInFont } from "@/domain/font";
 import type { Resume, ResumePlace } from "@/domain/resume";
 import { letterPdf, resumePdf } from "./resume-pdf";
 
@@ -232,4 +235,19 @@ describe("the cover letter as a file", () => {
       expect(last.indexOf("Best regards,")).toBeGreaterThan(0);
     }
   });
+});
+
+test("the list of what the font can write is the font's own", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  for (const bytes of [font, bold]) {
+    const has = new Set((await pdf.embedFont(bytes)).getCharacterSet());
+    const wrong = Array.from({ length: 0x11000 }, (_, code) => String.fromCodePoint(code)).filter(
+      (sign) =>
+        !/[\s\p{M}\p{C}]/u.test(sign) &&
+        plainLetters(sign) === sign &&
+        has.has(sign.codePointAt(0)!) === (signNotInFont(sign) !== undefined),
+    );
+    expect(wrong).toEqual([]);
+  }
 });

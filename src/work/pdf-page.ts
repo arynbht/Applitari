@@ -3,6 +3,7 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFString, type PDFFont, type PDFPage } from "pdf-lib";
 import type { Paper } from "@/domain/country";
+import { plainLetters, signNotInFont } from "@/domain/font";
 
 const SIZES: Record<Paper, [width: number, height: number]> = { letter: [612, 792], a4: [595.28, 841.89] };
 const MARGIN = 0.7 * 72;
@@ -55,17 +56,9 @@ function wrap(words: Word[], fits: (text: string) => boolean): Word[][] {
   return rows;
 }
 
-/** Pasted text brings unseen characters and look-alike hyphens that break words for a hiring system. */
-const plainLetters = (text: string) =>
-  text
-    .normalize("NFC")
-    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "")
-    .replace(/[\u2010\u2011]/g, "-");
-
 /** A letter the font lacks would print as an empty box, and a loose accent as another letter. */
-function checkLetters(text: string, font: PDFFont) {
-  const has = new Set(font.getCharacterSet());
-  const missing = [...text].find((letter) => !has.has(letter.codePointAt(0)!) || /\p{M}/u.test(letter));
+function checkLetters(text: string) {
+  const missing = signNotInFont(text);
   if (missing) throw new Error(`The résumé font can’t write “${missing}”. Take it out and try again.`);
 }
 
@@ -76,7 +69,7 @@ function setParagraph(paragraph: Paragraph, font: PDFFont, width: number): SetPa
       .filter(Boolean)
       .map((text) => ({ ...word, text })),
   );
-  checkLetters(words.map((w) => w.text).join(""), font);
+  checkLetters(words.map((w) => w.text).join(""));
   const indent = paragraph.bullet ? BULLET_INDENT : 0;
   const fits = (text: string) => font.widthOfTextAtSize(text, paragraph.size) <= width - 2 * MARGIN - indent;
   return { ...paragraph, font, indent, rows: wrap(words, fits) };

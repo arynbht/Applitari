@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
-import { dialogsOpen } from "@test/screen";
+import { dialogsOpen, show } from "@test/screen";
 import { addAnswer, prepareAnswers, saveDraft } from "@/data/answers";
 import { answersFor } from "@/data/applications";
 import { insert } from "@/data/db";
@@ -168,4 +168,17 @@ test("doesn’t take my yes for a letter that changed since the page showed it",
   await writeLetter(native, "palmetto", "Something else.");
   await userEvent.setup().click(screen.getByRole("button", { name: "Approve and apply" }));
   expect((await screen.findByRole("alert")).textContent).toContain("The cover letter changed");
+});
+
+test("doesn’t take my yes for an answer drafted since the page showed them, and then shows it", async () => {
+  await noAnswers();
+  const user = show(native, <Application job={tidewell} next={() => {}} />);
+  const yes = screen.getByRole<HTMLButtonElement>("button", { name: "Approve and apply" });
+  await waitFor(() => expect(yes.disabled).toBe(false));
+  await saveDraft(native.db, "tidewell", { question: "Why us?", answer: "Boats.", factIds: ["timetable"] });
+  await user.click(yes);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "The answers changed since this page showed them. Read them, then approve.",
+  );
+  expect(await screen.findByText(/one answer drafted from your facts/)).toBeTruthy();
 });

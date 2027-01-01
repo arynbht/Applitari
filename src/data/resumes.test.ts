@@ -123,6 +123,11 @@ describe("changing a line", () => {
     );
   });
 
+  test("is refused when it has a sign the résumé's font can't write, and says which", async () => {
+    const [line] = (await resumeFor(app.db, "tidewell"))!.places.flatMap((p) => p.lines);
+    await expect(rewordLine(app.db, line!.id, "Ran it 🚀")).rejects.toThrow("The résumé font can’t write “🚀”.");
+  });
+
   test("is refused with a sentence when the words are missing or far too long", async () => {
     for (const text of ["   ", "a".repeat(601)]) {
       await expect(rewordLine(db, "tidewell-resume-timetable", text)).rejects.toThrow(/between 1 and 600/);

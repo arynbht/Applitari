@@ -1,10 +1,12 @@
-import { currencyOf, personCountry } from "@/domain/country";
+import { currencyOf, orThisComputers, paperAt, personCountry } from "@/domain/country";
 import { remoteOnly } from "@/domain/lists";
 import type { Search } from "@/domain/posting";
 import { isAvoided, onlyNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
 import { skipped } from "./applications";
 import { newId, update, type Db, type Param, type Statement } from "./db";
+import { savedPerson, TAKE_BACK_EVERY_YES } from "./settings";
+import { forgetBoxes } from "./start";
 
 const NEVER_SHOW = "never_show";
 const COUNTRY = "country";
@@ -54,8 +56,11 @@ export async function saveSearch({ db }: Native, search: Written): Promise<strin
     min_pay: search.minPay,
     pay_currency: search.payCurrency ?? currencyOf(personCountry()) ?? "USD",
   };
+  // The first start's form is about the first search.
+  const isFirst = id === ((await savedSearches(db))[0]?.id ?? id);
   await db.batch([
     search.id === null ? addedLast({ id, ...row }) : update("searches", row, { id }),
+    ...(isFirst ? [forgetBoxes("work", ["titles", "where", "places", "minPay"])] : []),
     ...search.titles.map((title) => ({
       sql: "delete from list_questions where question in (?, ?)",
       params: [title.toLowerCase(), remoteOnly(title.toLowerCase())],
@@ -94,14 +99,17 @@ const setting = (key: string, value: unknown): Statement => ({
   params: [key, JSON.stringify(value)],
 });
 
-/** Skips what is open at these companies, which also takes back a yes that hasn't gone out. */
-async function skipCompanies({ db, now }: Native, neverShow: string[]): Promise<Statement[]> {
+/**
+ * Skips what is open at companies new to the list, which also takes back a yes that hasn't gone out. A job
+ * the person brought back from a company that was on it already stays.
+ */
+async function skipCompanies({ db, now }: Native, before: string[], neverShow: string[]): Promise<Statement[]> {
   const open = await db.all<{ id: string; company: string }>(
     `select j.id, j.company from jobs j left join applications a on a.job_id = j.id
     where j.closed_at is null and j.skipped_at is null and a.sent_at is null`,
   );
   return open
-    .filter((job) => isAvoided(job.company, neverShow))
+    .filter((job) => isAvoided(job.company, neverShow) && !isAvoided(job.company, before))
     .flatMap((job) => skipped(job.id, now(), { by: "never_show", why: "" }));
 }
 
@@ -115,25 +123,43 @@ async function bringBackCompanies(db: Db, neverShow: string[]): Promise<Statemen
     .map((job) => update("jobs", { skipped_at: null, skipped_by: null }, { id: job.id }));
 }
 
+const changeNeverShow = async (native: Native, before: string[], neverShow: string[]): Promise<Statement[]> => [
+  setting(NEVER_SHOW, neverShow),
+  forgetBoxes("work", ["neverShow"]),
+  ...(await bringBackCompanies(native.db, neverShow)),
+  ...(await skipCompanies(native, before, neverShow)),
+];
+
+/** Another country has other remote jobs to ask for, and may print on other paper than a yes was for. */
+async function changeCountry(db: Db, before: string, country: string): Promise<Statement[]> {
+  if (country === before) return [];
+  const { place } = await savedPerson(db);
+  const paperIn = (code: string) => paperAt(place, orThisComputers(code));
+  return [
+    setting(COUNTRY, country),
+    { sql: "delete from list_questions" },
+    forgetBoxes("you", ["country"]),
+    ...(paperIn(country) === paperIn(before) ? [] : [TAKE_BACK_EVERY_YES]),
+  ];
+}
+
 export async function saveEverySearch(native: Native, { neverShow, country }: EverySearch): Promise<void> {
   const before = await everySearch(native.db);
   await native.db.batch([
-    setting(NEVER_SHOW, neverShow),
-    setting(COUNTRY, country),
-    ...(country === before.country ? [] : [{ sql: "delete from list_questions" }]),
-    ...(await bringBackCompanies(native.db, neverShow)),
-    ...(await skipCompanies(native, neverShow)),
+    ...(await changeNeverShow(native, before.neverShow, neverShow)),
+    ...(await changeCountry(native.db, before.country, country)),
   ]);
 }
 
 /** Says where the person is, which decides how days and money are written and which remote jobs are asked for. */
-export async function saveCountry(native: Native, country: string): Promise<void> {
-  await saveEverySearch(native, { ...(await everySearch(native.db)), country });
+export async function saveCountry({ db }: Native, country: string): Promise<void> {
+  await db.batch(await changeCountry(db, (await everySearch(db)).country, country));
 }
 
 /** Never shows this company again, in any search. Others with the name inside theirs still show. */
 export async function hideCompany(native: Native, company: string): Promise<void> {
-  const every = await everySearch(native.db);
   const name = onlyNamed(company);
-  await saveEverySearch(native, { ...every, neverShow: [...every.neverShow.filter((c) => c !== name), name] });
+  const others = (await everySearch(native.db)).neverShow.filter((c) => c !== name);
+  // Hidden once more, it also takes a job the person had brought back.
+  await native.db.batch(await changeNeverShow(native, others, [...others, name]));
 }

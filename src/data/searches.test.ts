@@ -2,7 +2,16 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { writeFor } from "@/domain/country";
 import { insert, update } from "./db";
-import { everySearch, hideCompany, removeSearch, savedSearches, saveEverySearch, saveSearch } from "./searches";
+import { bringBack } from "./jobs";
+import {
+  everySearch,
+  hideCompany,
+  removeSearch,
+  saveCountry,
+  savedSearches,
+  saveEverySearch,
+  saveSearch,
+} from "./searches";
 
 let app: FakeNative;
 beforeEach(async () => {
@@ -119,6 +128,27 @@ describe("a company I never want to see", () => {
     await saveEverySearch(app, { neverShow: ["Acme", '"Acme (US)"'], country: "" });
     await saveEverySearch(app, { neverShow: ['"Acme (US)"'], country: "" });
     expect((await states()).map((job) => (job as { skipped: number }).skipped)).toEqual([0, 1, 0, 0]);
+  });
+
+  test.each([
+    ["I say which country I am in", () => saveCountry(app, "CA")],
+    [
+      "I save the list with another company on it",
+      () => saveEverySearch(app, { neverShow: ["Acme", "Mill"], country: "" }),
+    ],
+  ])("keeps the job I brought back, and its yes, when %s", async (_what, save) => {
+    await saveEverySearch(app, { neverShow: ["Acme"], country: "" });
+    await bringBack(app, "b");
+    await app.db.batch([update("applications", { state: "approved", approved_at: "now" }, { job_id: "b" })]);
+    await save();
+    expect(await states()).toContainEqual({ id: "b", skipped: 0, state: "approved" });
+  });
+
+  test("is skipped again when I hide it again", async () => {
+    await hideCompany(app, "Acme");
+    await bringBack(app, "a");
+    await hideCompany(app, "Acme");
+    expect(await states()).toContainEqual({ id: "a", skipped: 1, state: null });
   });
 
   test("is that company alone, not every one with its name inside theirs", async () => {

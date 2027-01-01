@@ -466,4 +466,5 @@ test("the extension uploads a PDF until I choose Word", async () => {
   expect(choice.value).toBe("pdf");
   await user.selectOptions(choice, "A Word file");
   await waitFor(async () => expect(await uploadKind(native.db)).toBe("docx"));
+  expect(screen.getByText(/Another kind takes back your yes on applications that haven’t gone out/)).toBeTruthy();
 });

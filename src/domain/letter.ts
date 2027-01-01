@@ -1,5 +1,7 @@
 /** A cover letter: what the app writes around the facts, and how it is laid out. */
 
+import { nameInFont } from "./font";
+import { numbersIn } from "./numbers";
 import type { Resume } from "./resume";
 
 /** A letter for one job, ready to read or print. */
@@ -13,9 +15,21 @@ export type Paper = Resume | Letter;
 
 export const isLetter = (paper: Paper): paper is Letter => "text" in paper;
 
+/**
+ * The name a posting gives, as the letter can have it. The database knows a number for the posting's own
+ * only in the name's exact words, so a name that lost a sign and has a number isn't used.
+ */
+function named(name: string): string {
+  const kept = nameInFont(name);
+  return kept !== name.trim() && numbersIn(kept).length > 0 ? "" : kept;
+}
+
 /** The first sentence, so a draft never has to name the job or the company itself. */
-export const letterOpening = ({ title, company }: { title: string; company: string }): string =>
-  `I’m applying for the ${title.trim()} job at ${company.trim()}.`;
+export function letterOpening(job: { title: string; company: string }): string {
+  const [title, company] = [named(job.title), named(job.company)];
+  const which = title ? `the ${title} job` : company ? "a job" : "this job";
+  return `I’m applying for ${which}${company ? ` at ${company}` : ""}.`;
+}
 
 /** A whole letter around the paragraphs drafted from the person's facts. */
 export function letterAround(job: { title: string; company: string }, name: string, paragraphs: string[]): string {

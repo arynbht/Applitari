@@ -1,7 +1,9 @@
+import { signNotInFont } from "@/domain/font";
 import { webAddress } from "@/domain/web-address";
 import type { FileKind, Resume } from "@/domain/resume";
 import type { Native } from "@/native/native";
 import { insert, update, type Db, type Statement } from "./db";
+import { forgetBoxes } from "./start";
 import { USAJOBS_ACCESS } from "./usajobs";
 
 type Person = Resume["person"];
@@ -29,6 +31,11 @@ export async function savedPerson(db: Db): Promise<Person> {
   return { ...row!, links: JSON.parse(row!.links) as Person["links"] };
 }
 
+/** A yes covers the file as it was going out, so another kind or another paper takes it back. */
+export const TAKE_BACK_EVERY_YES: Statement = {
+  sql: "update applications set state = 'ready', approved_at = null where state in ('approved', 'filled')",
+};
+
 /** A yes covers the details as they were, so new ones take it back from what hasn't gone out. */
 function takeBackYesUnlessSame(details: Record<string, string>): Statement {
   const columns = Object.keys(details);
@@ -46,7 +53,11 @@ export async function savePerson({ db }: Native, { links, ...person }: Person): 
   const written = links.filter((l) => l.label.trim() || l.url.trim()).map(webLink);
   const trimmed = Object.fromEntries(Object.entries(person).map(([name, value]) => [name, value.trim()]));
   const details = { ...trimmed, links: JSON.stringify(written) };
-  await db.batch([takeBackYesUnlessSame(details), update("person", details, { id: 1 })]);
+  await db.batch([
+    takeBackYesUnlessSame(details),
+    update("person", details, { id: 1 }),
+    forgetBoxes("you", ["name", "email", "phone", "place", "links"]),
+  ]);
 }
 
 export async function saveDailyLimit(db: Db, limit: number): Promise<void> {
@@ -65,13 +76,25 @@ export async function uploadKind(db: Db): Promise<FileKind> {
   return row ? "docx" : "pdf";
 }
 
-export function saveUploadKind(db: Db, kind: FileKind): Promise<void> {
-  return db.batch([
+export async function saveUploadKind(db: Db, kind: FileKind): Promise<void> {
+  const isOther = kind !== (await uploadKind(db));
+  await db.batch([
     {
       sql: "insert into settings (key, value) values (?, ?) on conflict (key) do update set value = excluded.value",
       params: [UPLOAD_KIND, JSON.stringify(kind)],
     },
+    ...(isOther ? [TAKE_BACK_EVERY_YES] : []),
   ]);
+}
+
+/** Refuses words that the file to upload can't have, while the person can still change them. Word brings its own fonts. */
+export async function checkCanGo(db: Db, words: string, where?: string): Promise<void> {
+  const sign = signNotInFont(words);
+  if (!sign || (await uploadKind(db)) === "docx") return;
+  const problem = where
+    ? `Your ${where} has “${sign}”, which the résumé font can’t write.`
+    : `The résumé font can’t write “${sign}”.`;
+  throw new Error(`${problem} Take it out, or choose a Word file under “What it uploads” in Settings.`);
 }
 
 /** How much Claude was asked today, out of how much it may be, and the latest questions. */

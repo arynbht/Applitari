@@ -126,12 +126,15 @@ export type Paper = "letter" | "a4";
 export const paperOf = (country: string): Paper => (ON_LETTER.has(country) ? "letter" : "a4");
 
 /** The paper of the country a place names, or else of the one the person is in. */
-export const paperAt = (place: string): Paper => paperOf(countryIn(place) ?? personCountry());
+export const paperAt = (place: string, country = personCountry()): Paper => paperOf(countryIn(place) ?? country);
 
 let here = "US";
 
 const ofThisComputer = () =>
   new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale).maximize().region ?? "US";
+
+/** The country the person said they are in, or the computer's while they haven't. */
+export const orThisComputers = (country: string): string => country || ofThisComputer();
 
 /**
  * Keeps the country the person said they are in, or the computer's while they haven't, for
@@ -139,7 +142,7 @@ const ofThisComputer = () =>
  */
 export function writeFor(country: string): boolean {
   const before = here;
-  here = country || ofThisComputer();
+  here = orThisComputers(country);
   return here !== before;
 }
 

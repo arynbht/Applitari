@@ -32,7 +32,7 @@ function useToSend(jobId: string) {
   const load = useCallback(
     async (n: Native) => {
       const [answers, resume] = await Promise.all([answersFor(n, jobId), resumeFor(n.db, jobId)]);
-      return { answers, noLines: !resume || resume.places.length === 0 };
+      return { answers, resume };
     },
     [jobId],
   );
@@ -41,7 +41,8 @@ function useToSend(jobId: string) {
   const known = data !== undefined && letter.known;
   return {
     answers: data?.answers ?? [],
-    noLines: data?.noLines ?? false,
+    resume: data?.resume ?? null,
+    noLines: data !== undefined && !data.resume?.places.length,
     letter,
     known,
     problem: problem ?? letter.problem,
@@ -184,7 +185,9 @@ export function Application({ job, next }: { job: Job; next: () => void }) {
       <div className={styles.buttons}>
         <Button
           look="main"
-          onClick={() => void run((n) => approve(n, job.id, { letter: letter.goes }))}
+          onClick={() =>
+            void run((n) => approve(n, job.id, { letter: letter.goes, answers: toSend.answers, resume: toSend.resume }))
+          }
           disabled={busy || answering.busy || !toSend.known}
         >
           Approve and apply

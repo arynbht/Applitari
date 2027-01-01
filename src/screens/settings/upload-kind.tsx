@@ -18,7 +18,7 @@ export function UploadKind() {
           value={kind}
           onChange={(e) => void act.run(({ db }) => saveUploadKind(db, e.target.value === "docx" ? "docx" : "pdf"))}
           disabled={act.busy}
-          hint="For your résumé and your cover letter. Some forms take only a PDF."
+          hint="For your résumé and your cover letter. Some forms take only a PDF. Another kind takes back your yes on applications that haven’t gone out."
         >
           <option value="pdf">A PDF</option>
           <option value="docx">A Word file</option>

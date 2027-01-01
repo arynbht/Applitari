@@ -1,7 +1,9 @@
+import { wordsOn, type Resume } from "@/domain/resume";
 import type { BoardKind, Native } from "@/native/native";
-import { update, type Db, type Statement } from "./db";
+import { update, type Db, type Param, type Statement } from "./db";
 import { letterToSend } from "./letters";
 import { resumeFor } from "./resumes";
+import { checkCanGo } from "./settings";
 
 export interface Answer {
   key: string;
@@ -67,22 +69,82 @@ export function formJobs(db: Db): Promise<FormJob[]> {
   );
 }
 
+/** What a page shows of an application before the yes. */
+export interface Seen {
+  /** The cover letter that goes along, or null for none. */
+  letter: string | null;
+  answers: Answer[];
+  resume: Resume | null;
+}
+
+/** The first part of a job's application that isn't as it was seen, or null. */
+function notAsSeen(jobId: string, { letter, answers, resume }: Seen): { sql: string; params: Param[] } {
+  const lines = resume?.places.flatMap((place) => place.lines) ?? [];
+  const differ = (kept: string, seen: string) => {
+    const shown = `select value ->> 0, value ->> 1 from json_each(seen.${seen})`;
+    return `exists (${kept} except ${shown}) or exists (${shown} except ${kept})`;
+  };
+  return {
+    sql: `(with seen (job_id, letter, answers, lines) as (select ?, ?, ?, ?)
+      select case
+        when (select l.text from letters l where l.job_id = seen.job_id and l.left_out is null) is not seen.letter
+          then 'letter'
+        when ${differ("select key, answer from application_answers n where n.job_id = seen.job_id", "answers")}
+          then 'answers'
+        when ${differ(
+          `select l.fact_id, l.text from resume_lines l
+          join applications a on a.resume_id = l.resume_id where a.job_id = seen.job_id`,
+          "lines",
+        )}
+          then 'resume'
+      end from seen)`,
+    params: [
+      jobId,
+      letter,
+      JSON.stringify(answers.map((a) => [a.key, a.answer])),
+      JSON.stringify(lines.map((line) => [line.factId, line.text])),
+    ],
+  };
+}
+
+const CHANGED: Record<keyof Seen, string> = {
+  letter: "The cover letter changed since this page showed it. Read it, then approve.",
+  answers: "The answers changed since this page showed them. Read them, then approve.",
+  resume: "The résumé changed since this page showed it. Read it, then approve.",
+};
+
+/** A form can't be filled in with a file that can't be made, so that comes out before the yes. */
+async function checkFilesCanBeMade(db: Db, jobId: string): Promise<void> {
+  const resume = await resumeFor(db, jobId);
+  if (resume) await checkCanGo(db, wordsOn(resume), "résumé");
+  await checkCanGo(db, (await letterToSend(db, jobId)) ?? "", "cover letter");
+}
+
 /**
- * The person's yes to exactly what is there now. Only a button they press calls this. `seen.letter` is
- * the cover letter they were shown, or null for none: a yes never covers another one.
+ * The person's yes to exactly what is there now. Only a button they press calls this. It is refused when
+ * anything is other than they have `seen`, in the same step that saves it: a rule may be drafting meanwhile.
  */
-export async function approve({ db, now }: Native, jobId: string, seen?: { letter: string | null }): Promise<void> {
+export async function approve({ db, now }: Native, jobId: string, seen?: Seen): Promise<void> {
   const [empty] = await db.all(
     `select 1 from applications a where a.job_id = ? and a.state = 'ready'
       and not exists (select 1 from resume_lines l where l.resume_id = a.resume_id)`,
     [jobId],
   );
   if (empty) throw new Error("Every line is left out of this résumé. Put a line back, or start again from your facts.");
-  if (seen && (await letterToSend(db, jobId)) !== seen.letter)
-    throw new Error("The cover letter changed since this page showed it. Read it, then approve.");
+  await checkFilesCanBeMade(db, jobId);
+  const changed = seen ? notAsSeen(jobId, seen) : { sql: "null", params: [] };
   await db.batch([
-    update("applications", { state: "approved", approved_at: now().toISOString() }, { job_id: jobId, state: "ready" }),
+    {
+      sql: `update applications set state = 'approved', approved_at = ?
+        where job_id = ? and state = 'ready' and ${changed.sql} is null`,
+      params: [now().toISOString(), jobId, ...changed.params],
+    },
   ]);
+  const [waiting] = await db.all<{ part: keyof Seen | null }>(
+    `select ${changed.sql} as part from applications where job_id = ? and state = 'ready'`,
+    [...changed.params, jobId],
+  );
+  if (waiting?.part) throw new Error(CHANGED[waiting.part]);
 }
 
 export function takeBack({ db }: Native, jobId: string): Promise<void> {

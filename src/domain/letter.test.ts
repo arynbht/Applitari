@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { letterAround, letterParagraphs, tidyLetter, wornOutPhrase } from "./letter";
+import { letterAround, letterOpening, letterParagraphs, tidyLetter, wornOutPhrase } from "./letter";
 
 const job = { title: " Backend engineer ", company: "Tidewell Energy" };
 
@@ -36,4 +36,23 @@ describe("a worn-out phrase", () => {
     "isn't in %j",
     (text) => expect(wornOutPhrase(text)).toBeNull(),
   );
+});
+
+describe("the letter's first sentence, when the posting has signs the résumé's font can't write", () => {
+  test.each([
+    ["🚀 Backend engineer", "Tidewell", "I’m applying for the Backend engineer job at Tidewell."],
+    ["Backend 🚀🔥 engineer", "Tide✨well", "I’m applying for the Backend engineer job at Tidewell."],
+    ["ソフトウェア", "Tidewell", "I’m applying for a job at Tidewell."],
+    ["Engineer", "株式会社 Tide", "I’m applying for the Engineer job."],
+    ["🚀", "✨", "I’m applying for this job."],
+    ["Kỹ sư – “Level 3”", "Łódź & Söhne", "I’m applying for the Kỹ sư – “Level 3” job at Łódź & Söhne."],
+  ])("names %j at %j without them", (title, company, sentence) =>
+    expect(letterOpening({ title, company })).toBe(sentence),
+  );
+
+  // The database takes a number for the job's own only in the title's exact words.
+  test("leaves out a title whose number would look like a claim of mine", () =>
+    expect(letterOpening({ title: "🔥 $120k Engineer", company: "Tidewell" })).toBe(
+      "I’m applying for a job at Tidewell.",
+    ));
 });

@@ -3,8 +3,18 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { approve, markFilled, markSent } from "./applications";
 import { insert, type Db } from "./db";
+import { saveCountry } from "./searches";
 import { saveUsajobsAccess } from "./usajobs";
-import { claudeUse, clearDeleted, eraseAll, exportAll, savedPerson, savePerson, saveDailyLimit } from "./settings";
+import {
+  claudeUse,
+  clearDeleted,
+  eraseAll,
+  exportAll,
+  savedPerson,
+  savePerson,
+  saveDailyLimit,
+  saveUploadKind,
+} from "./settings";
 
 let app: FakeNative;
 let db: Db;
@@ -175,6 +185,44 @@ describe("my yes, when my details change", () => {
     const mine = await savedPerson(db);
     await savePerson(app, { ...mine, name: ` ${mine.name} `, links: [...mine.links, { label: "", url: "" }] });
     expect(await applications()).toEqual(held("approved"));
+  });
+});
+
+describe("my yes, when the file it goes out as changes", () => {
+  const states = () =>
+    db.all("select job_id, state from applications where job_id in ('palmetto', 'tidewell') order by job_id");
+  const held = (tidewell: string) => [
+    { job_id: "palmetto", state: "sent" },
+    { job_id: "tidewell", state: tidewell },
+  ];
+
+  test("is taken back by another kind of file, also from a form already filled in", async () => {
+    await markFilled(app, "tidewell");
+    await saveUploadKind(db, "docx");
+    expect(await states()).toEqual(held("ready"));
+  });
+
+  test("stays when I choose the kind it already was", async () => {
+    await saveUploadKind(db, "pdf");
+    expect(await states()).toEqual(held("approved"));
+  });
+
+  test("is taken back by a country with other paper, and by no other", async () => {
+    await savePerson(app, { ...(await savedPerson(db)), place: "" });
+    await approve(app, "tidewell");
+    await saveCountry(app, "US");
+    await saveCountry(app, "CA");
+    expect(await states()).toEqual(held("approved"));
+    await saveCountry(app, "GB");
+    expect(await states()).toEqual(held("ready"));
+  });
+
+  test("stays when the town under my name already says which paper", async () => {
+    await savePerson(app, { ...(await savedPerson(db)), place: "Leeds, UK" });
+    await approve(app, "tidewell");
+    await saveCountry(app, "US");
+    await saveCountry(app, "FR");
+    expect(await states()).toEqual(held("approved"));
   });
 });
 

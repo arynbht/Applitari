@@ -115,5 +115,11 @@ export function keepTyped(db: Db, form: Form, typed: Typed): Promise<void> {
   ]);
 }
 
+/** Lets go of boxes that were filled in and saved somewhere else since. */
+export const forgetBoxes = (form: Form, boxes: string[]): Statement => ({
+  sql: `update settings set value = json_remove(value, ${boxes.map(() => "?").join(", ")}) where key = ?`,
+  params: [...boxes.map((box) => `$.${form}.${box}`), TYPED],
+});
+
 /** Lets go of it once it is saved where it belongs. */
 export const forgetTyped = (db: Db, form: Form): Promise<void> => keepTyped(db, form, {});

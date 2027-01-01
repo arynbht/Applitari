@@ -3,7 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { fillSample } from "@/sample/fill";
 import { insert, type Db } from "./db";
 import { allPlaces, saveFact, savePlace } from "./facts";
-import { saveSearch } from "./searches";
+import { hideCompany, saveCountry, saveSearch } from "./searches";
 import { eraseAll, savePerson } from "./settings";
 import {
   finishStart,
@@ -83,4 +83,33 @@ test("what I typed is kept by form until it is saved", async () => {
   expect(await typedBefore(db)).toEqual({ you: { name: "Robin" }, resume: { text: "I said “hi” $.you" } });
   await forgetTyped(db, "you");
   expect((await typedBefore(db)).you).toEqual({});
+});
+
+describe("what I typed and didn't save", () => {
+  const baking = { name: "Baking", titles: ["baker"], places: [], remote: false, minPay: null };
+
+  beforeEach(async () => {
+    await keepTyped(db, "you", { name: "Rob", phone: "1", country: "GB" });
+    await keepTyped(db, "work", { titles: "cook", where: "anywhere", neverShow: "Mill" });
+  });
+
+  test("gives way to what I save somewhere else, box by box", async () => {
+    await savePerson(app, me);
+    await hideCompany(app, "Acme");
+    expect(await typedBefore(db)).toEqual({ you: { country: "GB" }, work: { titles: "cook", where: "anywhere" } });
+    await saveCountry(app, "FR");
+    await saveSearch(app, { id: "first", ...baking });
+    expect(await typedBefore(db)).toEqual({ you: {}, work: {} });
+  });
+
+  test("gives way to the first search I add", async () => {
+    await db.batch([{ sql: "delete from searches" }]);
+    await saveSearch(app, { id: null, ...baking });
+    expect((await typedBefore(db)).work).toEqual({ neverShow: "Mill" });
+  });
+
+  test("stays when I add another search", async () => {
+    await saveSearch(app, { id: null, ...baking });
+    expect((await typedBefore(db)).work).toMatchObject({ titles: "cook" });
+  });
 });

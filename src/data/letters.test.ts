@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
+import { shown } from "@test/shown";
 import { fillSample } from "@/sample/fill";
 import { factsToDraftFrom } from "./answers";
 import { approve, markSent, takeBack } from "./applications";
@@ -14,7 +15,7 @@ import {
   saveLetterDraft,
   writeLetter,
 } from "./letters";
-import { eraseAll, exportAll, savePerson, savedPerson } from "./settings";
+import { eraseAll, exportAll, savePerson, savedPerson, saveUploadKind } from "./settings";
 
 let app: FakeNative;
 beforeEach(async () => {
@@ -122,10 +123,35 @@ describe("a draft", () => {
   });
 });
 
+describe("a sign the résumé's font can't write", () => {
+  const refused = "The résumé font can’t write “🚀”. Take it out, or choose a Word file under “What it uploads”";
+
+  test("is named when I save the letter, and the letter stays as it was", async () => {
+    await writeLetter(app, JOB, "Hello.");
+    await expect(writeLetter(app, JOB, "Hello 🚀")).rejects.toThrow(refused);
+    expect((await letter())?.text).toBe("Hello.");
+  });
+
+  test("is fine in a Word file", async () => {
+    await saveUploadKind(app.db, "docx");
+    await writeLetter(app, JOB, "Hello 🚀");
+    await approve(app, JOB);
+    expect(await state()).toBe("approved");
+  });
+
+  test("keeps my yes back when it got in some other way", async () => {
+    await saveUploadKind(app.db, "docx");
+    await writeLetter(app, JOB, "Hello 🚀");
+    await saveUploadKind(app.db, "pdf");
+    await expect(approve(app, JOB)).rejects.toThrow("Your cover letter has “🚀”, which the résumé font can’t write.");
+    expect(await state()).toBe("ready");
+  });
+});
+
 describe("my yes", () => {
   test("covers the letter: nothing about it can change until I take the yes back", async () => {
     await writeLetter(app, JOB, "Hello.");
-    await approve(app, JOB, { letter: "Hello." });
+    await approve(app, JOB, { ...(await shown(app, JOB)), letter: "Hello." });
     const refused = "You already approved this application.";
     await expect(writeLetter(app, JOB, "Hello again.")).rejects.toThrow(refused);
     await expect(goWithoutLetter(app.db, JOB)).rejects.toThrow(refused);
@@ -142,8 +168,10 @@ describe("my yes", () => {
 
   test("isn't taken for a letter I wasn't shown", async () => {
     await writeLetter(app, JOB, "Hello again.");
-    await expect(approve(app, JOB, { letter: "Hello." })).rejects.toThrow("The cover letter changed");
-    await expect(approve(app, JOB, { letter: null })).rejects.toThrow("The cover letter changed");
+    for (const letter of ["Hello.", null]) {
+      const yes = approve(app, JOB, { ...(await shown(app, JOB)), letter });
+      await expect(yes).rejects.toThrow("The cover letter changed");
+    }
     expect(await state()).toBe("ready");
   });
 });
@@ -174,6 +202,21 @@ describe("when something under the letter changes", () => {
     expect(await state()).toBe("ready");
     expect(await letter()).toMatchObject({ text: DRAFT, leftOut: "fact" });
     expect(await letterToSend(app.db, JOB)).toBeNull();
+  });
+
+  test("my name: the yes goes back and a letter signed with the old one stays behind, with its words", async () => {
+    await writeLetter(app, JOB, "Hello,\n\nI made timetables.\n\nInes Calder");
+    await approve(app, JOB);
+    await savePerson(app, { ...(await savedPerson(app.db)), name: "Ines Moss" });
+    expect(await state()).toBe("ready");
+    expect(await letter()).toMatchObject({ text: "Hello,\n\nI made timetables.\n\nInes Calder", leftOut: "fact" });
+  });
+
+  test("my first name ever leaves a letter that couldn't have had one alone", async () => {
+    await savePerson(app, { ...(await savedPerson(app.db)), name: "" });
+    await writeLetter(app, JOB, "Hello.");
+    await savePerson(app, { ...(await savedPerson(app.db)), name: "Ines Moss" });
+    expect((await letter())?.leftOut).toBeNull();
   });
 
   test("a draft with a number that is no longer true can't be put back, and mine can", async () => {

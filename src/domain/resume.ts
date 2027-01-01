@@ -73,6 +73,16 @@ function link(url: string) {
 export const placeDetails = ({ role, town, started, ended }: ResumePlace): string =>
   [role, town, span(started, ended)].filter(Boolean).join(". ");
 
+/** Every word on the page. */
+export const wordsOn = ({ person, places, skills }: Resume): string =>
+  [
+    person.name,
+    person.headline,
+    ...contactWords(person).map((item) => item.text),
+    ...places.flatMap((place) => [place.name, placeDetails(place), ...place.lines.map((line) => line.text)]),
+    ...skills,
+  ].join("\n");
+
 /** What a résumé or letter is saved and uploaded as. */
 export type FileKind = "pdf" | "docx";
 

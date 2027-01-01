@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { factsToDraftFrom, knownSkills } from "@/data/answers";
 import { approve } from "@/data/applications";
+import { update } from "@/data/db";
 import { letterFor, writeLetter } from "@/data/letters";
 import { fillSample } from "@/sample/fill";
 import { PALMETTO } from "@/sample/letters";
@@ -75,6 +76,14 @@ test.each([
   expect(app.asked).toHaveLength(2);
   expect(app.asked[1]!.prompt).toMatch(said);
   expect((await letter())?.text).toContain("both ticket systems");
+});
+
+test.each(["🚀 Backend engineer", "🔥 $120k engineer"])("a letter for %j can be approved as a PDF", async (title) => {
+  await app.db.batch([update("jobs", { title }, { id: "tidewell" })]);
+  app.answers = [good];
+  await draftLetter(app, "tidewell");
+  expect((await letter())!.text).not.toMatch(/\p{Extended_Pictographic}/u);
+  await approve(app, "tidewell");
 });
 
 test("gives up after the second wrong answer, and leaves the letter as it was", async () => {
