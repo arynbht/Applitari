@@ -47,6 +47,28 @@ test("a form's own fields come from the person's details", () => {
   expect(detail("Name of the person who referred you")).toBeUndefined();
 });
 
+test("a question Applitari can't read is not taken for one of my details by a word inside it", () => {
+  const unread = [
+    "Website de votre référent",
+    "Portfolio de clientes",
+    "LinkedIn des Vorgesetzten",
+    "GitHub del equipo",
+  ];
+  expect(unread.map(detail)).toEqual([undefined, undefined, undefined, undefined]);
+});
+
+test("a label that is only a detail's name is still filled from my details", () => {
+  expect(["Name *", "E-mail", "Location", "LinkedIn", "GitHub", "Website", "Portfolio"].map(detail)).toEqual([
+    "name",
+    "email",
+    "place",
+    "linkedin",
+    "github",
+    "website",
+    "website",
+  ]);
+});
+
 test.each([
   "Gender identity",
   "What is your race?",

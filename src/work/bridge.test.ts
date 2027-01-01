@@ -3,7 +3,7 @@ import { fakeNative, type FakeNative } from "@test/native";
 import { approve, markSent, skip } from "@/data/applications";
 import { savedAnswers } from "@/data/answers";
 import { insert, update } from "@/data/db";
-import { PRIVATE_QUESTION } from "@/domain/questions";
+import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import type { Resume } from "@/domain/resume";
 import { fillSample } from "@/sample/fill";
 import { answerExtension } from "./bridge";
@@ -306,6 +306,22 @@ describe("what the extension reports", () => {
     expect(await savedAnswers(app.db)).toEqual(before);
   });
 
+  test("the answer to a question it can't read is refused until I say it asks nothing private", async () => {
+    const before = await savedAnswers(app.db);
+    const learned = { type: "learned", question: "Wohnort", answer: "Portland" };
+    await expect(say(learned)).rejects.toThrow(UNSURE_QUESTION);
+    expect(await savedAnswers(app.db)).toEqual(before);
+    expect(await say({ ...learned, sure: true })).toEqual({ ok: true });
+    expect(await savedAnswers(app.db)).toContainEqual({ key: "wohnort", question: "Wohnort", answer: "Portland" });
+  });
+
+  test("saying it asks nothing private never gets a private question saved", async () => {
+    const before = await savedAnswers(app.db);
+    const learned = { type: "learned", question: "Gender", answer: "x", sure: true };
+    await expect(say(learned)).rejects.toThrow(PRIVATE_QUESTION);
+    expect(await savedAnswers(app.db)).toEqual(before);
+  });
+
   test("an approved application is marked filled in, then sent", async () => {
     await approve(app, "tidewell");
     expect(await say({ type: "filled", jobId: "tidewell" })).toEqual({ ok: true });
@@ -344,6 +360,7 @@ test.each([
   { type: "page", url: "https://jobs.example/tidewell", extra: true },
   { type: "learned", question: "Can you be on call?" },
   { type: "learned", question: "Can you be on call?", answer: "y".repeat(20_000) },
+  { type: "learned", question: "Wohnort", answer: "Portland", sure: "yes" },
   { type: "filled", jobId: 1 },
   { type: "sent" },
 ])("a question shaped like %j is turned away and changes nothing", async (question) => {

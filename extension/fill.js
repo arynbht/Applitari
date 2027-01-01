@@ -1,6 +1,6 @@
 // Fills in what the person has already answered, reports the rest, and never presses Submit.
 (() => {
-  const { key, isPrivate, details, detail } = globalThis.applitariQuestions;
+  const { key, isPrivate, isUnsure, details, detail } = globalThis.applitariQuestions;
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const words = (element) => element?.innerText?.trim() || element?.textContent?.trim() || "";
   const shown = (element) => element.offsetParent !== null || element.type === "file";
@@ -166,11 +166,11 @@
       return { filled: { question: title, answer: file.name } };
     }
     if (item.kind === "checkbox" || isPrivate(item.question)) return { left: title };
-    const answer = answers[key(item.question)] || mine[detail(item.question)];
+    const answer = answers[key(title)] || mine[detail(title)];
     if (item.kind === "text" && item.element.value && item.element.value !== answer) return { left: title };
     if (answer && (await fillIn[item.kind](item, answer))) return { filled: { question: title, answer } };
     if (!item.required && !answer) return {};
-    return { asked: { question: title, options: optionsOf(item) } };
+    return { asked: { question: title, options: optionsOf(item), unsure: isUnsure(title) } };
   }
 
   async function fill({ person, answers, file }) {
