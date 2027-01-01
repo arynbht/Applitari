@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest
 import { fakeNative, type FakeNative } from "@test/native";
 import { savedAnswers } from "@/data/answers";
 import { insert, update } from "@/data/db";
-import { PRIVATE_QUESTION } from "@/domain/questions";
+import { PRIVATE_QUESTION, UNSURE_QUESTION } from "@/domain/questions";
 import { fillSample } from "@/sample/fill";
 import { AppContext } from "@/ui/app-context";
 import { SettingsScreen } from "./settings-screen";
@@ -143,6 +143,30 @@ describe("saved answers", () => {
     await press(user, "Save this answer");
     expect((await dialog().findByRole("alert")).textContent).toBe(PRIVATE_QUESTION);
     expect(await answerTo("What is your gender?")).toBeUndefined();
+  });
+
+  test("ask me about a question Applitari can’t read, and save nothing until I tick", async () => {
+    const unsure = "Wie lang ist deine Kündigungsfrist?";
+    const user = await open();
+    await press(user, "Add an answer");
+    await user.type(box("Question", dialog()), unsure);
+    await user.type(box("Your answer", dialog()), "Zwei Wochen.");
+    await press(user, "Save this answer");
+    expect((await dialog().findByRole("alert")).textContent).toBe(UNSURE_QUESTION);
+    expect(await answerTo(unsure)).toBeUndefined();
+    await user.click(dialog().getByRole("checkbox", { name: "It asks nothing private" }));
+    await press(user, "Save this answer");
+    expect(await part("Saved answers").findByText("Zwei Wochen.")).toBeTruthy();
+    expect(await answerTo(unsure)).toBe("Zwei Wochen.");
+  });
+
+  test("say when a change reaches an application, and that forgetting doesn’t", async () => {
+    await open();
+    expect(
+      part("Saved answers").getByText(
+        "For every form. A new or changed answer goes into applications that wait for a yes, and forgetting one doesn’t touch any.",
+      ),
+    ).toBeTruthy();
   });
 
   test("can be forgotten", async () => {
