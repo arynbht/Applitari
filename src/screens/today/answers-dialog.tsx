@@ -7,6 +7,7 @@ import { Dialog } from "@/ui/dialog";
 import { TextArea, TextField } from "@/ui/field";
 import { formText } from "@/ui/form";
 import { Empty, Problem } from "@/ui/notice";
+import { SureQuestion } from "@/ui/sure-question";
 import { draftAnswer } from "@/work/draft-answer";
 import styles from "./answers-dialog.module.css";
 
@@ -44,9 +45,9 @@ export function useAnswering() {
    * none. Undefined until one is picked, which opens the one last typed in.
    */
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
-  const draft = async (jobId: string, question: string) => {
+  const draft = async (jobId: string, question: string, sure: boolean) => {
     setDrafting(true);
-    const drafted = await act.run((n) => draftAnswer(n, jobId, question));
+    const drafted = await act.run((n) => draftAnswer(n, jobId, question, { sure }));
     setDrafting(false);
     return drafted;
   };
@@ -226,6 +227,7 @@ interface NewAnswerProps {
 
 function NewAnswer({ jobId, answering, form, onCancel }: NewAnswerProps) {
   const typed = form.typed("");
+  const [asked, setAsked] = useState(typed?.question ?? "");
   const keep = (box: Typed) => {
     const both = { ...form.typed(""), ...box };
     form.keep("", both.question || both.answer ? both : undefined);
@@ -234,13 +236,13 @@ function NewAnswer({ jobId, answering, form, onCancel }: NewAnswerProps) {
   async function save(event: SubmitEvent<HTMLFormElement>) {
     const drafting = event.nativeEvent.submitter?.getAttribute("value") === "draft";
     const said = formText(event);
-    const [question, answer] = [said("question"), said("answer")];
+    const [question, answer, sure] = [said("question"), said("answer"), said("sure") === "on"];
     const saved =
       drafting && !answer.trim()
-        ? await answering.draft(jobId, question)
+        ? await answering.draft(jobId, question, sure)
         : await answering.run(async (n) => {
             if (drafting) throw new Error("Empty the answer box to have it drafted, or save your own words.");
-            await addAnswer(n, jobId, question, answer);
+            await addAnswer(n, jobId, question, answer, { sure });
           });
     if (saved) form.done("");
   }
@@ -251,11 +253,15 @@ function NewAnswer({ jobId, answering, form, onCancel }: NewAnswerProps) {
         label="Their question"
         name="question"
         defaultValue={typed?.question}
-        onChange={(e) => keep({ question: e.target.value })}
+        onChange={(e) => {
+          setAsked(e.target.value);
+          keep({ question: e.target.value });
+        }}
         required
         autoFocus
         readOnly={answering.busy}
       />
+      <SureQuestion question={asked} />
       <TextArea
         label="Your answer"
         name="answer"
