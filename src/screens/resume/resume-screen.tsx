@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
+import { takeBack } from "@/data/applications";
 import { prepareApplication } from "@/data/prepare";
-import { makeResume, resumeFor, resumeJob } from "@/data/resumes";
+import { leftOutOf, makeResume, resumeFor, resumeJob } from "@/data/resumes";
 import {
   RESUME_SECTIONS,
   resumeFileName,
@@ -8,9 +9,8 @@ import {
   wordingResult,
   type Resume,
   type ResumeLine as Line,
-  type ResumePlace,
 } from "@/domain/resume";
-import { capital, count, span } from "@/domain/words";
+import { capital, count } from "@/domain/words";
 import type { Native } from "@/native/native";
 import { useAct, useLoad } from "@/ui/app-context";
 import { Button } from "@/ui/button";
@@ -19,7 +19,7 @@ import { Empty, Problem } from "@/ui/notice";
 import { PageTop } from "@/ui/page-top";
 import { linkTo } from "@/ui/route";
 import { wordForJob } from "@/work/word-resume";
-import { ResumeLine } from "./resume-line";
+import { LeftOut, PlaceLines } from "./resume-line";
 import styles from "./resume.module.css";
 
 type Job = NonNullable<Awaited<ReturnType<typeof resumeJob>>>;
@@ -29,8 +29,8 @@ export function ResumeScreen({ jobId }: { jobId: string | null }) {
   const load = useCallback(
     async ({ db }: Native) => {
       const id = jobId ?? "";
-      const [job, resume] = await Promise.all([resumeJob(db, id), resumeFor(db, id)]);
-      return { job, resume };
+      const [job, resume, leftOut] = await Promise.all([resumeJob(db, id), resumeFor(db, id), leftOutOf(db, id)]);
+      return { job, resume, leftOut };
     },
     [jobId],
   );
@@ -42,7 +42,7 @@ export function ResumeScreen({ jobId }: { jobId: string | null }) {
   if (!data.resume) return <NoResume jobId={jobId} company={data.job.company} />;
   return (
     <>
-      <Written jobId={jobId} job={data.job} resume={data.resume} />
+      <Written jobId={jobId} job={data.job} resume={data.resume} leftOut={data.leftOut} />
       <Problem>{problem}</Problem>
     </>
   );
@@ -123,9 +123,10 @@ interface WrittenProps {
   jobId: string;
   job: Job;
   resume: Resume;
+  leftOut: Awaited<ReturnType<typeof leftOutOf>>;
 }
 
-function Written({ jobId, job, resume }: WrittenProps) {
+function Written({ jobId, job, resume, leftOut }: WrittenProps) {
   const { run, busy, problem } = useAct();
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState<"start again" | "word" | null>(null);
@@ -133,6 +134,7 @@ function Written({ jobId, job, resume }: WrittenProps) {
   const lines = resume.places.flatMap((p) => p.lines);
   const locked = job.state !== "ready";
   const { good, none } = provenLines(lines);
+  const toPage = () => page.current?.focus({ preventScroll: true });
 
   async function word(mineToo = false) {
     setAsking(null);
@@ -193,7 +195,7 @@ function Written({ jobId, job, resume }: WrittenProps) {
         <Problem>{problem}</Problem>
       </PageTop>
       <div className="band">
-        {locked ? <Locked state={job.state} /> : null}
+        {locked ? <Locked jobId={jobId} state={job.state} onTakenBack={toPage} /> : null}
         <article ref={page} tabIndex={-1} className={styles.page} aria-label="Résumé">
           <Person person={resume.person} />
           {RESUME_SECTIONS.map(([kind, title]) => {
@@ -202,13 +204,7 @@ function Written({ jobId, job, resume }: WrittenProps) {
               <section key={kind}>
                 <h2>{title}</h2>
                 {places.map((place) => (
-                  <PlaceLines
-                    key={place.id}
-                    place={place}
-                    locked={locked}
-                    busy={busy}
-                    onLeftOut={() => page.current?.focus({ preventScroll: true })}
-                  />
+                  <PlaceLines key={place.id} place={place} locked={locked} busy={busy} onLeftOut={toPage} />
                 ))}
               </section>
             );
@@ -220,6 +216,7 @@ function Written({ jobId, job, resume }: WrittenProps) {
             </section>
           ) : null}
         </article>
+        {locked ? null : <LeftOut jobId={jobId} lines={leftOut} busy={busy} onPutBack={toPage} />}
       </div>
       {asking === "start again" ? <StartAgain onKeep={() => setAsking(null)} onStart={startAgain} /> : null}
       {asking === "word" ? (
@@ -233,18 +230,24 @@ function Written({ jobId, job, resume }: WrittenProps) {
   );
 }
 
-function Locked({ state }: { state: string }) {
+function Locked({ jobId, state, onTakenBack }: { jobId: string; state: string; onTakenBack: () => void }) {
+  const { run, busy, problem } = useAct();
   if (state !== "approved" && state !== "filled") {
     return <p className={styles.locked}>This application went out, so the résumé stays as it was sent.</p>;
   }
+
+  async function take() {
+    if (await run((n) => takeBack(n, jobId))) onTakenBack();
+  }
+
   return (
-    <p className={styles.locked}>
-      You approved this résumé, so it can’t be changed. Take the approval back first, on{" "}
-      <a className={styles.link} href={linkTo("today")}>
-        Today
-      </a>
-      .
-    </p>
+    <div className={styles.locked}>
+      <p>You approved this résumé, so it can’t be changed.</p>
+      <Button onClick={() => void take()} disabled={busy}>
+        Take the approval back
+      </Button>
+      <Problem>{problem}</Problem>
+    </div>
   );
 }
 
@@ -257,28 +260,6 @@ function Person({ person }: { person: Resume["person"] }) {
       {person.headline ? <p className={styles.headline}>{person.headline}</p> : null}
       <p>{contact}</p>
     </header>
-  );
-}
-
-interface PlaceProps {
-  place: ResumePlace;
-  locked: boolean;
-  busy: boolean;
-  onLeftOut: () => void;
-}
-
-function PlaceLines({ place, ...line }: PlaceProps) {
-  const details = [place.role, place.town, span(place.started, place.ended)].filter(Boolean).join(". ");
-  return (
-    <div className={styles.place}>
-      <h3>{place.name}</h3>
-      {details ? <p>{details}</p> : null}
-      <ul>
-        {place.lines.map((own) => (
-          <ResumeLine key={own.id} line={own} {...line} />
-        ))}
-      </ul>
-    </div>
   );
 }
 
