@@ -2,8 +2,16 @@ import { beforeEach, expect, test } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
 import { SAVED_ANSWERS } from "@/sample/data";
 import { fillSample } from "@/sample/fill";
-import { changeAnswer, forgetAnswer, prepareAnswers, saveAnswer, savedAnswers } from "./answers";
-import { answersFor, approve } from "./applications";
+import {
+  addAnswer,
+  changeAnswer,
+  forgetAnswer,
+  prepareAnswers,
+  saveAnswer,
+  savedAnswers,
+  saveDraft,
+} from "./answers";
+import { answersFor, approve, markSent, skip } from "./applications";
 
 let app: FakeNative;
 beforeEach(async () => {
@@ -110,4 +118,62 @@ test.each([
 test("changes nothing after approval, and says why", async () => {
   await approve(app, "tidewell");
   await expect(changeAnswer(app, "tidewell", START, "In May")).rejects.toThrow("You already approved");
+});
+
+const draftOf = (question: string) => ({ question, answer: "The billing move.", factIds: ["tickets"] });
+
+test("a draft never replaces an answer I wrote or saved", async () => {
+  await changeAnswer(app, "tidewell", EXTRA, "My own words.");
+  await saveDraft(app.db, "tidewell", draftOf("Why do you want to work here?"));
+  await saveDraft(app.db, "tidewell", draftOf("When can you start?"));
+  expect(await answerTo(EXTRA)).toMatchObject({ answer: "My own words.", drafted: 0 });
+  expect(await answerTo(START)).toMatchObject({ answer: "Four weeks after an offer", drafted: 0 });
+});
+
+test("an answer I save later reaches every application waiting for my yes", async () => {
+  await saveAnswer(app, "How did you hear of us?", "A friend");
+  await saveAnswer(app, "When can you start?", "Monday");
+  for (const job of ["tidewell", "osprey"]) {
+    expect(await answerTo("how did you hear of us", job)).toMatchObject({ answer: "A friend", drafted: 0 });
+    expect((await answerTo(START, job))?.answer).toBe("Monday");
+  }
+  await saveAnswer(app, "How did you hear of us?", "A job board");
+  expect((await answerTo("how did you hear of us"))?.answer).toBe("A job board");
+});
+
+test("saving an answer leaves drafts and answers changed for one job", async () => {
+  await changeAnswer(app, "tidewell", START, "In May");
+  await addAnswer(app, "tidewell", "Do you manage people?", "Not now.");
+  const draft = await answerTo(EXTRA);
+  await saveAnswer(app, "When can you start?", "Monday");
+  await saveAnswer(app, "Do you manage people?", "Yes");
+  await saveAnswer(app, "Why do you want to work here?", "The pay.");
+  expect((await answerTo(START))?.answer).toBe("In May");
+  expect((await answerTo("do you manage people"))?.answer).toBe("Not now.");
+  expect(await answerTo(EXTRA)).toEqual(draft);
+});
+
+test.each([
+  ["skipped", () => skip(app, "tidewell")],
+  ["approved", () => approve(app, "tidewell")],
+  [
+    "filled in",
+    async () => {
+      await approve(app, "tidewell");
+      await app.db.batch([{ sql: "update applications set state = 'filled' where job_id = 'tidewell'" }]);
+    },
+  ],
+  [
+    "sent",
+    async () => {
+      await approve(app, "tidewell");
+      await markSent(app, "tidewell");
+    },
+  ],
+])("saving an answer leaves a %s job as it was", async (_state, reach) => {
+  await reach();
+  const before = await answersFor(app, "tidewell");
+  await saveAnswer(app, "When can you start?", "Monday");
+  await saveAnswer(app, "How did you hear of us?", "A friend");
+  expect(await answersFor(app, "tidewell")).toEqual(before);
 });

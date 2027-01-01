@@ -40,6 +40,8 @@ export async function draftAnswer(native: Native, jobId: string, question: strin
   ].join("\n");
   const draft = await draftFromFacts(native, prompt, facts, await knownSkills(native.db));
   await saveDraft(native.db, jobId, { question: asked, answer: draft.answer, factIds: draft.facts });
+  if (await answeredByYou(native.db, jobId, asked))
+    throw new Error("You answered that one while it was being drafted, so your words stay.");
 }
 
 /** Refused here, a private question never reaches Claude. */

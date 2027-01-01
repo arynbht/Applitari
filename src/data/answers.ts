@@ -23,15 +23,27 @@ function checkedKey(question: string, answer: string): string {
   return key;
 }
 
-/** Saves an answer for every form, replacing the one to the same question. */
+/**
+ * Saves an answer for every form, replacing the one to the same question. Applications waiting for a
+ * yes get it too, except where theirs is a draft or was changed for that job.
+ */
 export async function saveAnswer({ db, now }: Native, question: string, answer: string): Promise<void> {
   const key = checkedKey(question, answer);
+  const words = [key, question.trim(), answer.trim()];
   await db.batch([
     {
       sql: `insert into saved_answers (key, question, answer, updated_at) values (?, ?, ?, ?)
         on conflict (key) do update set
           question = excluded.question, answer = excluded.answer, updated_at = excluded.updated_at`,
-      params: [key, question.trim(), answer.trim(), now().toISOString()],
+      params: [...words, now().toISOString()],
+    },
+    {
+      sql: `insert into application_answers (job_id, key, question, answer)
+        select a.job_id, ?, ?, ? from applications a join jobs j on j.id = a.job_id
+        where a.state = 'ready' and j.skipped_at is null
+        on conflict (job_id, key) do update set question = excluded.question, answer = excluded.answer
+          where application_answers.drafted = 0 and application_answers.fact_ids = '[]'`,
+      params: words,
     },
   ]);
 }
@@ -138,6 +150,7 @@ export async function answeredByYou(db: Db, jobId: string, question: string): Pr
   return rows.length > 0;
 }
 
+/** Saves a draft, over an earlier draft only: an answer that isn't one stays. */
 export function saveDraft(
   db: Db,
   jobId: string,
@@ -148,7 +161,8 @@ export function saveDraft(
       sql: `insert into application_answers (job_id, key, question, answer, fact_ids, drafted)
         values (?, ?, ?, ?, ?, 1)
         on conflict (job_id, key) do update set
-          question = excluded.question, answer = excluded.answer, fact_ids = excluded.fact_ids, drafted = 1`,
+          question = excluded.question, answer = excluded.answer, fact_ids = excluded.fact_ids, drafted = 1
+          where application_answers.drafted = 1`,
       params: [jobId, questionKey(question), question, answer, JSON.stringify(factIds)],
     },
   ]);
