@@ -10,3 +10,4 @@ most three under "Skills" (a redesign, four); the builder and the reviewer get t
 - quality/code-simplification: same behaviour, easier to read
 - legal/privacy-in-code: consent, deletion, export, opt-in
 - accessibility/accessibility-engineering: keyboard, names, contrast, WCAG
+- ux/flows-and-states: empty, loading, error and done states

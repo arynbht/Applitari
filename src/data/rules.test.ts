@@ -86,6 +86,41 @@ describe("how a requirement stands", () => {
   });
 });
 
+describe("a line that was left out", () => {
+  const leftOut = () => db.all<{ text: string }>("select text from left_out_lines");
+  beforeEach(() =>
+    db.batch([
+      insert("left_out_lines", {
+        resume_id: "tidewell-resume",
+        fact_id: "timetable",
+        position: 50,
+        text: "Made it fast",
+      }),
+    ]),
+  );
+
+  test("says what its fact says now, should it come back", async () => {
+    await db.batch([update("facts", { text: "Made timetables load at once" }, { id: "timetable" })]);
+    expect(await leftOut()).toEqual([{ text: "Made timetables load at once" }]);
+  });
+
+  test("is forgotten with its fact, and with its résumé", async () => {
+    await db.batch([update("facts", { retired_at: "now" }, { id: "timetable" })]);
+    expect(await leftOut()).toEqual([]);
+    await db.batch([
+      insert("left_out_lines", {
+        resume_id: "tidewell-resume",
+        fact_id: "booking",
+        position: 51,
+        text: "Took bookings",
+      }),
+      { sql: "delete from applications where job_id = 'tidewell'" },
+      { sql: "delete from resumes where id = 'tidewell-resume'" },
+    ]);
+    expect(await leftOut()).toEqual([]);
+  });
+});
+
 test("a requirement is quoted from its posting", async () => {
   const ask = { id: "z", job_id: "tidewell", position: 9, text: "Rust" };
   await expect(db.batch([insert("asks", { ...ask, quote: "Ten years of Rust" })])).rejects.toThrow(

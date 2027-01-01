@@ -1,0 +1,987 @@
+{
+  "date": "2027-01-01",
+  "budget": {
+    "lines": 3000,
+    "cards": 15,
+    "minutes": 45
+  },
+  "deliver": "merge",
+  "riskPaths": {
+    "auth": [
+      "**/auth/**",
+      "**/oauth/**",
+      "**/auth.*",
+      "**/auth-*",
+      "**/auth_*",
+      "**/*.auth.*",
+      "**/*-auth.*",
+      "**/*_auth.*",
+      "**/oauth.*"
+    ],
+    "personalData": [
+      "**/pii/**",
+      "**/personal-data/**",
+      "**/privacy/**"
+    ],
+    "migrations": [
+      "**/migrations/**",
+      "**/migrate/**",
+      "**/*.sql"
+    ],
+    "contracts": [
+      "**/contracts/**",
+      "**/*.proto",
+      "**/openapi.*",
+      "**/*.graphql"
+    ],
+    "ciAgentConfig": [
+      ".github/**",
+      ".claude/**",
+      "**/CLAUDE.md",
+      "**/AGENTS.md",
+      "operatari.json"
+    ],
+    "dependencies": [
+      "**/package.json",
+      "**/pnpm-lock.yaml",
+      "**/package-lock.json",
+      "**/yarn.lock",
+      "pnpm-workspace.yaml",
+      "**/.npmrc",
+      "**/requirements*.txt",
+      "**/pyproject.toml",
+      "**/poetry.lock",
+      "**/uv.lock",
+      "**/go.mod",
+      "**/go.sum",
+      "**/Cargo.toml",
+      "**/Cargo.lock",
+      "**/Gemfile",
+      "**/Gemfile.lock"
+    ]
+  },
+  "cards": [
+    {
+      "id": "T-0028",
+      "title": "fix(proof): read an old résumé's names and end dates as they are written",
+      "why": "Reading in an old résumé can put a job that ended down as still going, take a wrong employer's name, or drop a real one. All three go onto the next résumé.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/work/read-resume.ts",
+        "src/work/read-resume.test.ts",
+        "src/screens/proof/import-resume.tsx",
+        "src/screens/proof/import-resume.test.tsx",
+        "src/screens/proof/import-resume.module.css"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "Claude is asked to write `now` as a place's end only when the résumé says the person is still there, and nothing when it gives no end. An end that is missing, isn't a month, or names a year the résumé doesn't have comes back as `ended: null` with `endUnread: true`; `now` comes back as `ended: null` without it.",
+          "check": "`pnpm vitest run src/work/read-resume.test.ts`"
+        },
+        {
+          "text": "A place with `endUnread` never shows `to now`. It has a month box `When it ended`, with the hint `Leave empty if you’re still there.`, and the month typed there is the one saved.",
+          "check": "`pnpm vitest run src/screens/proof/import-resume.test.tsx`"
+        },
+        {
+          "text": "A name, role, town or other detail counts as written only when it stands as whole words: `Baker` isn't in a résumé that only says `Bakery`. `C++`, a name ending in a full stop and an email address are still found.",
+          "check": "`pnpm vitest run src/work/read-resume.test.ts`"
+        },
+        {
+          "text": "Curly and straight apostrophes and quotes, and every kind of dash and hyphen, count as the same, both ways, when looking for a name and when telling whether a place or fact is already saved.",
+          "check": "`pnpm vitest run src/work/read-resume.test.ts`"
+        },
+        {
+          "text": "When places were found but none of their names is in the résumé, the window says only that, and offers `Paste it again`. It doesn't also say that no places were found.",
+          "check": "`pnpm vitest run src/screens/proof/import-resume.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "`PlaceForm` in `src/screens/proof/place-form.tsx` shows how a month box is written here. Read it, don't change it."
+      ],
+      "stopAndAsk": [],
+      "lines": 220,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0029",
+      "title": "fix(resume): never replace words the person wrote without asking",
+      "why": "\"Word it for this job\" replaces lines a person wrote by hand, and \"Start again\" does nothing and says nothing when there are no facts.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/data/resumes.ts",
+        "src/data/resumes.test.ts",
+        "src/work/word-resume.ts",
+        "src/work/word-resume.test.ts",
+        "src/screens/resume/resume-screen.tsx",
+        "src/screens/resume/resume-screen.test.tsx",
+        "src/domain/resume.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "A line saved by `rewordLine` has `worded = 0` and one saved by `rewordLines` has `worded = 1`. `resumeFor` gives each line `yours`: true when its text differs from its fact and `worded` is 0. A résumé already sent still reads.",
+          "check": "`pnpm vitest run src/data/resumes.test.ts`"
+        },
+        {
+          "text": "`wordForJob(native, jobId)` leaves lines that are `yours` alone, doesn't send them to Claude, and counts them as kept. With `{ mineToo: true }` it words every line.",
+          "check": "`pnpm vitest run src/work/word-resume.test.ts`"
+        },
+        {
+          "text": "With a line of the person's own, `Word it for this job` first asks, in a window titled `Keep the lines you wrote?`, with `Word the other lines` and `Word every line`. Closing the window does neither. With none, it starts at once as it does now.",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        },
+        {
+          "text": "When every line is the person's own, `Word the other lines` isn't offered, and Claude isn't asked for nothing.",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        },
+        {
+          "text": "`makeResume` with no fact to use throws `Add a fact in My proof first.` and leaves the lines as they were, and `Start again from my facts` shows that sentence.",
+          "check": "`pnpm vitest run src/data/resumes.test.ts` and `pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "The column `resume_lines.worded` is already there (`migrations/0004_put_back.sql`).",
+        "`ResumeLine` in `src/domain/resume.ts` is also what a sent résumé was saved as, so add `yours` to what `resumeFor` returns without making the saved ones unreadable. Add `src/domain/resume.ts` only if a type there has to change; it is in scope."
+      ],
+      "stopAndAsk": [],
+      "lines": 200,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0030",
+      "title": "feat(resume): put a line back, and take a yes back, on the page itself",
+      "why": "One line left out by mistake can only come back by starting the whole résumé again, which throws away every other change. And an approved résumé sends the person to Today to take the yes back, where the job may not be listed.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0029"
+      ],
+      "files": [
+        "src/data/resumes.ts",
+        "src/data/resumes.test.ts",
+        "src/screens/resume/resume-screen.tsx",
+        "src/screens/resume/resume-screen.test.tsx",
+        "src/screens/resume/resume-line.tsx",
+        "src/screens/resume/resume.module.css"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`removeLine` moves the line into `left_out_lines` with its words and its position, and `putBack(db, jobId, factId)` returns it to the same place with those words. Both happen whole or not at all.",
+          "check": "`pnpm vitest run src/data/resumes.test.ts`"
+        },
+        {
+          "text": "`leftOutOf(db, jobId)` lists what was left out, in the page's order. Making the résumé again empties it. After a yes, putting back is refused by the database as any change is.",
+          "check": "`pnpm vitest run src/data/resumes.test.ts`"
+        },
+        {
+          "text": "Under the résumé's page, while it can be changed, `Left out` lists each line with `Put it back`. With nothing left out the part isn't there. After putting one back, focus goes to the page, as it does after leaving one out.",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        },
+        {
+          "text": "When every line is left out, the page still shows `Left out`, so the sentence `Put a line back, or start again from your facts.` is true.",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        },
+        {
+          "text": "The résumé of an approved or filled-in application has `Take the approval back` in place of the link to Today, and the page can be changed once it is pressed.",
+          "check": "`pnpm vitest run src/screens/resume/resume-screen.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "The table `left_out_lines` and its triggers are in `migrations/0004_put_back.sql`. Read them first and don't repeat what they do."
+      ],
+      "stopAndAsk": [],
+      "lines": 200,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0031",
+      "title": "fix(resume): three ways of writing a skill that got past the check",
+      "why": "A line or a drafted answer can claim a skill that no fact shows when it is worded one of three ways.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/domain/compose.ts",
+        "src/domain/compose.test.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`addsClaims(\"a REST API\", …)` is true when the known skill is `REST APIs` and nothing behind the line names it. A skill kept in the plural and one kept in the singular are the same skill, both ways, `-ies` and `-es` included, and `Kubernetes`, `AWS`, `Sass` and `CSS` aren't cut short.",
+          "check": "`pnpm vitest run src/domain/compose.test.ts`"
+        },
+        {
+          "text": "`AWS+ Redis` and `AWS + Redis` name AWS, while `C++ and Redis` still doesn't name C.",
+          "check": "`pnpm vitest run src/domain/compose.test.ts`"
+        },
+        {
+          "text": "`Wrote C` against a fact that says only `Wrote C#12` adds a claim, and so does `Wrote C` against `Wrote C++17`. `Wrote C#` against `Wrote C#12` doesn't.",
+          "check": "`pnpm vitest run src/domain/compose.test.ts`"
+        },
+        {
+          "text": "Every test there is still passes as it is.",
+          "check": "`pnpm vitest run src/domain/compose.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [],
+      "stopAndAsk": [],
+      "lines": 90,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0032",
+      "title": "fix(settings): erasing everything takes the older copies too",
+      "why": "If one step of \"Erase everything\" fails, the steps after it never run, so older copies of the person's data stay on the computer without a word.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/data/settings.ts",
+        "src/data/settings.test.ts",
+        "src/screens/settings/your-data.tsx",
+        "src/screens/settings/settings-screen.test.tsx",
+        "src-tauri/src/db.rs"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "After the rows are erased, rewriting the file and `afterErase` are both tried, whatever happens to the other. Nothing is erased when erasing the rows itself fails, and it says so.",
+          "check": "`pnpm vitest run src/screens/settings/settings-screen.test.tsx`"
+        },
+        {
+          "text": "When something fails after the rows are gone, the person reads that their words are erased, what is still on the computer and why, and that `Erase everything` can be pressed again. Pressing it again on an empty app works.",
+          "check": "`pnpm vitest run src/screens/settings/settings-screen.test.tsx`"
+        },
+        {
+          "text": "A checkpoint that answers `busy` counts as a failure to rewrite the file.",
+          "check": "`pnpm vitest run src/data/settings.test.ts`"
+        },
+        {
+          "text": "`delete_copies` tries every copy, and names all those that couldn't be deleted in one sentence. It also deletes a copy that was cut off, `…-before-update-<n>.db.part`, and nothing else in the folder.",
+          "check": "`pnpm test:rust`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "`pnpm test:rust` needs the built screens: run `pnpm build` once in the worktree first. Run Rust only through `pnpm test:rust`. No new crate."
+      ],
+      "stopAndAsk": [],
+      "lines": 170,
+      "disciplines": [
+        "data"
+      ],
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0033",
+      "title": "fix(today): say which answers go out before the yes",
+      "why": "The sentence a person approves names drafted answers only. Their own and saved answers go out too, and it doesn't say so.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/screens/today/application.tsx",
+        "src/screens/today/application.test.tsx",
+        "src/data/applications.ts",
+        "src/data/applications.test.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`answersFor` tells for each answer whether it was drafted, written by the person for this job, or brought in from the saved answers (`fact_ids` is `[\"you\"]` for the second and `[]` for the third).",
+          "check": "`pnpm vitest run src/data/applications.test.ts`"
+        },
+        {
+          "text": "The sentence names each kind there is and how many, such as `It sends your résumé for this job, your details, two answers you wrote, one saved answer and one answer drafted from your facts.` A kind with none isn't named.",
+          "check": "`pnpm vitest run src/screens/today/application.test.tsx`"
+        },
+        {
+          "text": "With no answers at all the sentence is as it is now.",
+          "check": "`pnpm vitest run src/screens/today/application.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "What the extension gets from `answersFor` through `src/work/bridge.ts` stays the same."
+      ],
+      "stopAndAsk": [],
+      "lines": 80,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0034",
+      "title": "fix(jobs): take a yes back wherever the job is",
+      "why": "An approval can only be taken back on Today, which shows five jobs at most and never a closed one. For any other job the person is sent to a place where it isn't.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/data/jobs.ts",
+        "src/data/jobs.test.ts",
+        "src/screens/jobs/job-page.tsx",
+        "src/screens/jobs/job-page.test.tsx",
+        "src/screens/jobs/job-row.tsx"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "The page of an approved or filled-in job has `Take it back` and `I sent it`, closed or not. Both do what they do on Today.",
+          "check": "`pnpm vitest run src/screens/jobs/job-page.test.tsx`"
+        },
+        {
+          "text": "Jobs lists an approved or filled-in job after it has closed, and its row says it has closed. Other closed jobs stay off the list.",
+          "check": "`pnpm vitest run src/data/jobs.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "The résumé page (T-0030) and the extension (T-0042).",
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "Use `takeBack` and `markSent` from `src/data/applications.ts`, as `src/screens/today/application.tsx` does."
+      ],
+      "stopAndAsk": [],
+      "lines": 120,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0042",
+      "title": "fix(extension): tell the truth about a job whose posting has closed",
+      "why": "For a job that has closed, the panel sends the person to a list in the app that leaves closed jobs out.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0033"
+      ],
+      "files": [
+        "src/data/applications.ts",
+        "src/data/applications.test.ts",
+        "src/work/bridge.ts",
+        "src/work/bridge.test.ts",
+        "extension/panel.js"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`formJobs` puts closed jobs without a yes after every other job, so one pasted again is the one the form finds, and the reply to the extension says when the job is closed.",
+          "check": "`pnpm vitest run src/data/applications.test.ts` and `pnpm vitest run src/work/bridge.test.ts`"
+        },
+        {
+          "text": "For a closed job that is waiting, unprepared or skipped, the reply carries what the panel needs, and the panel says the posting has closed in Applitari and to paste it in again if the form still works. It doesn't send the person to a list that leaves it out.",
+          "check": "`pnpm vitest run src/work/bridge.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "`extension/panel.js` has no test of its own here; `e2e/extension.spec.ts` runs in the full check after the merge and must keep passing unchanged."
+      ],
+      "stopAndAsk": [],
+      "lines": 90,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0035",
+      "title": "fix(jobs): blame a posting only for what is wrong with it",
+      "why": "When Claude goes down part-way through the morning, good postings are counted as unreadable. When ten postings really can't be read, none is counted and they take every place again the next day.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/work/morning.ts",
+        "src/work/morning.test.ts",
+        "src/data/failed-reads.ts",
+        "src/data/failed-reads.test.ts",
+        "src/work/ask.ts",
+        "src/work/ask.test.ts",
+        "src/work/read-posting.ts",
+        "src/work/read-posting.test.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`ask` throws a `BadAnswer` (an `Error` with the sentence it has now) when Claude answered in the wrong shape, and `readPosting` throws one when it finds too few asks. Everything else that goes wrong isn't one.",
+          "check": "`pnpm vitest run src/work/ask.test.ts` and `pnpm vitest run src/work/read-posting.test.ts`"
+        },
+        {
+          "text": "A `BadAnswer` counts against its posting, even on a morning when nothing was read.",
+          "check": "`pnpm vitest run src/work/morning.test.ts`"
+        },
+        {
+          "text": "Any other failure counts only when a later posting was read in the same look. An outage that starts after the third posting counts against none of the rest, and a usage limit never counts.",
+          "check": "`pnpm vitest run src/work/morning.test.ts`"
+        },
+        {
+          "text": "A posting is set aside after failing on two days, and one that failed once is read after those that never failed, whatever its skills.",
+          "check": "`pnpm vitest run src/data/failed-reads.test.ts` and `pnpm vitest run src/work/morning.test.ts`"
+        },
+        {
+          "text": "A posting set aside can still be read by hand from its page.",
+          "check": "`pnpm vitest run src/work/morning.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [],
+      "stopAndAsk": [],
+      "lines": 170,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0036",
+      "title": "fix(answers): keep what the person wrote, and bring in what they save later",
+      "why": "A draft that arrives late replaces an answer the person just typed, closing the window drops a half-written one, and an answer saved after a résumé was prepared never reaches that application.",
+      "priority": "must",
+      "dependsOn": [],
+      "files": [
+        "src/data/answers.ts",
+        "src/data/answers.test.ts",
+        "src/work/draft-answer.ts",
+        "src/work/draft-answer.test.ts",
+        "src/screens/today/answers-dialog.tsx",
+        "src/screens/today/answers-dialog.test.tsx"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`saveDraft` never replaces an answer that isn't a draft. When the person answered while Claude was writing, their words stay and `draftAnswer` throws `You answered that one while it was being drafted, so your words stay.`",
+          "check": "`pnpm vitest run src/data/answers.test.ts` and `pnpm vitest run src/work/draft-answer.test.ts`"
+        },
+        {
+          "text": "`saveAnswer` also brings the answer into every application waiting for a yes: as a new answer, or over an earlier copy of a saved one. Drafts, answers changed for one job, skipped jobs, and anything approved, filled in or sent stay as they are.",
+          "check": "`pnpm vitest run src/data/answers.test.ts`"
+        },
+        {
+          "text": "Closing the window with Escape, `Close` or `Cancel` keeps a half-written question, answer or change, and opening the answers of the same job again shows it, in its form. Saving it, or `Keep it as it was`, lets it go. It never shows up for another job.",
+          "check": "`pnpm vitest run src/screens/today/answers-dialog.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "`useAnswering` is already held outside the window, so what was typed can live there. Nothing half-written goes into the database."
+      ],
+      "stopAndAsk": [],
+      "lines": 230,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0037",
+      "title": "feat(answers): ask before touching a question that isn't in English",
+      "why": "Applitari knows private questions by their English words, so one about race, health or religion in another language is answered, drafted or saved like any other.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0036"
+      ],
+      "files": [
+        "src/domain/questions.ts",
+        "src/domain/questions.test.ts",
+        "scripts/extension-rules.ts",
+        "extension/rules.js",
+        "src/data/answers.ts",
+        "src/data/answers.test.ts",
+        "src/work/draft-answer.ts",
+        "src/work/draft-answer.test.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`isUnsure(text)` is true for a question that isn't private and can't be told to be English: fewer than half its words are in a list of English words that forms use, or it has letters from another script. Words that are also common in Spanish, French, German, Portuguese, Italian or Dutch, such as `date`, `genre`, `sexe`, `alter`, `in`, `me` and `no`, don't count as English by themselves.",
+          "check": "`pnpm vitest run src/domain/questions.test.ts`"
+        },
+        {
+          "text": "At least forty private questions in at least eight languages, the one-word labels `Geschlecht`, `Sexe`, `Raza`, `Nacimiento` and `Date de naissance` among them, are private or unsure.",
+          "check": "`pnpm vitest run src/domain/questions.test.ts`"
+        },
+        {
+          "text": "No question that the tests there already call fine is unsure. Neither are at least sixty ordinary English form questions and labels, such as `LinkedIn Profile`, `Desired salary`, `Years of Rust` and `Why Tidewell?`.",
+          "check": "`pnpm vitest run src/domain/questions.test.ts`"
+        },
+        {
+          "text": "`saveAnswer`, `addAnswer` and `draftAnswer` refuse an unsure question with one sentence, `UNSURE_QUESTION`, before anything is saved or sent to Claude, unless they are called with `{ sure: true }`. A private question is refused either way. An answer saved earlier can still be changed.",
+          "check": "`pnpm vitest run src/data/answers.test.ts` and `pnpm vitest run src/work/draft-answer.test.ts`"
+        },
+        {
+          "text": "`extension/rules.js` is made again with `pnpm extension` and offers `isUnsure`.",
+          "check": "`pnpm vitest run extension/questions.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "The screens and the extension's own behavior: T-0038 and T-0039.",
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "No new package and no network: the check is a word list and a rule, in `src/domain/questions.ts`, which the extension gets a copy of. When unsure, it is unsure: a needless question to the person costs less than a private answer sent.",
+        "`UNSURE_QUESTION` tells the person what to do, in one sentence: say that it asks nothing private, or answer it on the form."
+      ],
+      "stopAndAsk": [],
+      "lines": 260,
+      "disciplines": [
+        "security"
+      ],
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`security/security-and-hardening`: input, sign-in, secrets, limits",
+        "`ux/flows-and-states`: empty, loading, error and done states",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0038",
+      "title": "feat(answers): let the person say a question is safe to answer",
+      "why": "Once a question in another language is held back, the person needs a way to say that it asks nothing private.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0037"
+      ],
+      "files": [
+        "src/ui/sure-question.tsx",
+        "src/ui/sure-question.test.tsx",
+        "src/screens/settings/saved-answers.tsx",
+        "src/screens/settings/settings-screen.test.tsx",
+        "src/screens/today/answers-dialog.tsx",
+        "src/screens/today/answers-dialog.test.tsx",
+        "src/ui/field.module.css"
+      ],
+      "creates": [
+        "src/ui/sure-question.tsx",
+        "src/ui/sure-question.test.tsx"
+      ],
+      "criteria": [
+        {
+          "text": "`SureQuestion` takes the question as typed and shows nothing for a private one or one known to be English. For an unsure one it shows a tick box, `It asks nothing private`, and says that Applitari can't read this question, and that private means race, gender, health, religion, age, family, a criminal record and the like.",
+          "check": "`pnpm vitest run src/ui/sure-question.test.tsx`"
+        },
+        {
+          "text": "In `Add an answer` in Settings and in `Add a question from their form` on Today, the box appears while the question is typed. Ticked, the answer is saved or drafted. Not ticked, nothing is saved or sent, and the refusal is shown.",
+          "check": "`pnpm vitest run src/screens/settings/settings-screen.test.tsx` and `pnpm vitest run src/screens/today/answers-dialog.test.tsx`"
+        },
+        {
+          "text": "The line above the saved answers in Settings says so: a new or changed answer goes into applications that wait for a yes, and forgetting one doesn't touch any.",
+          "check": "`pnpm vitest run src/screens/settings/settings-screen.test.tsx`"
+        },
+        {
+          "text": "Changing the question after ticking clears the tick.",
+          "check": "`pnpm vitest run src/ui/sure-question.test.tsx`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "Lint keeps `src/ui` free of jobs and facts; it may read `src/domain`. If lint refuses that, put the part beside the first screen that uses it and say so."
+      ],
+      "stopAndAsk": [],
+      "lines": 170,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0039",
+      "title": "feat(extension): hand a question it can't read to the person",
+      "why": "The extension fills in any question it has an answer to and offers to remember any new one, in any language, private or not.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0042",
+        "T-0037"
+      ],
+      "files": [
+        "extension/questions.js",
+        "extension/questions.test.ts",
+        "extension/fill.js",
+        "extension/panel.js",
+        "extension/panel.css",
+        "src/work/bridge.ts",
+        "src/work/bridge.test.ts",
+        "e2e/extension.spec.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "A question on the form that is unsure, and has no answer in the approved application, is asked in the panel with a line saying Applitari can't read it and to answer only if it asks nothing private, or to leave it for the page. Its `Remember it for other forms` box starts empty, while the box of any other question starts ticked as now.",
+          "check": "`pnpm playwright test --trace off e2e/extension.spec.ts`"
+        },
+        {
+          "text": "An optional question that is unsure is left alone, as any optional question without an answer is.",
+          "check": "`pnpm playwright test --trace off e2e/extension.spec.ts`"
+        },
+        {
+          "text": "`learned` may carry `sure: true`, which the panel sends only when the person ticked the box for an unsure question. Without it the app refuses an unsure question and saves nothing.",
+          "check": "`pnpm vitest run src/work/bridge.test.ts`"
+        },
+        {
+          "text": "An unsure question is never matched to a detail such as the name or the city by a word inside it.",
+          "check": "`pnpm vitest run extension/questions.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Questions from a page are someone else's words: show them as text, never as HTML."
+      ],
+      "stopAndAsk": [],
+      "lines": 170,
+      "disciplines": [
+        "security"
+      ],
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`security/security-and-hardening`: input, sign-in, secrets, limits",
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0040",
+      "title": "feat(jobs): keep checking the jobs of a company no longer followed",
+      "why": "Once a company isn't followed any more, its jobs are never checked again: closed ones look open for good, and a Greenhouse job on the company's own site no longer matches its form.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0035"
+      ],
+      "files": [
+        "src/data/boards.ts",
+        "src/data/boards.test.ts",
+        "src/data/found.ts",
+        "src/data/found.test.ts",
+        "src/work/morning.ts",
+        "src/work/morning.test.ts"
+      ],
+      "creates": [],
+      "criteria": [
+        {
+          "text": "`stopFollowing` sets `unfollowed_at` and keeps the row while a job has its `board_id`, and deletes it otherwise. `followedBoards` leaves it out, so the company is gone from the list on Jobs. Following it again clears `unfollowed_at` and keeps its jobs.",
+          "check": "`pnpm vitest run src/data/boards.test.ts`"
+        },
+        {
+          "text": "The morning also checks a company no longer followed for as long as it has an open job that wasn't sent or skipped. Jobs that left its page close, and ones that came back open again.",
+          "check": "`pnpm vitest run src/work/morning.test.ts`"
+        },
+        {
+          "text": "Such a check never adds a job, and notes only the jobs already here in what was looked at.",
+          "check": "`pnpm vitest run src/data/found.test.ts`"
+        },
+        {
+          "text": "When a company no longer followed can't be reached, it isn't said as a problem and doesn't count as nothing being reached.",
+          "check": "`pnpm vitest run src/work/morning.test.ts`"
+        },
+        {
+          "text": "The form of an approved Greenhouse job on the company's own site is still found after the company is no longer followed: `formJobs` still gives its board.",
+          "check": "`pnpm vitest run src/data/boards.test.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "The column `boards.unfollowed_at` is already there (`migrations/0004_put_back.sql`)."
+      ],
+      "stopAndAsk": [],
+      "lines": 180,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`testing/test-driven-development`: a failing test first"
+      ]
+    },
+    {
+      "id": "T-0041",
+      "title": "feat(extension): say when the extension in the browser is out of date",
+      "why": "After Applitari is updated, the browser keeps running the extension saved before. It can hold old rules about private questions, and nobody is told.",
+      "priority": "must",
+      "dependsOn": [
+        "T-0038",
+        "T-0039"
+      ],
+      "files": [
+        "scripts/extension-rules.ts",
+        "extension/version.js",
+        "src/work/extension-version.ts",
+        "extension/questions.test.ts",
+        "extension/panel.html",
+        "extension/panel.js",
+        "src/work/bridge.ts",
+        "src/work/bridge.test.ts",
+        "src/screens/settings/settings-screen.tsx",
+        "src/screens/settings/settings-screen.test.tsx"
+      ],
+      "creates": [
+        "extension/version.js",
+        "src/work/extension-version.ts"
+      ],
+      "criteria": [
+        {
+          "text": "`pnpm extension` also writes `extension/version.js` and `src/work/extension-version.ts`, both holding one short mark made from the contents of the extension's own files (not `version.js` itself). A test fails, and says to run `pnpm extension`, when a file changed and the mark didn't.",
+          "check": "`pnpm vitest run extension/questions.test.ts`"
+        },
+        {
+          "text": "The panel sends its mark with everything it asks. When the mark is missing or isn't the app's, the app does nothing it was asked and answers with one sentence: Applitari was updated, so press `Save the extension` in its Settings, then the reload arrow on Applitari's card in chrome://extensions. An extension from before this shows that sentence too, because it already shows a `problem`.",
+          "check": "`pnpm vitest run src/work/bridge.test.ts`"
+        },
+        {
+          "text": "The app keeps the mark it last heard, and `Browser extension` in Settings says when that one is out of date, with the same two steps. Once a current one has asked, the line is gone. With none heard yet, nothing is said.",
+          "check": "`pnpm vitest run src/screens/settings/settings-screen.test.tsx`"
+        },
+        {
+          "text": "The real extension still fills in the stand-in forms, its mark included.",
+          "check": "`pnpm playwright test --trace off e2e/extension.spec.ts`"
+        }
+      ],
+      "assumptions": [],
+      "outOfScope": [
+        "`migrations/**`, `package.json`, `src-tauri/Cargo.toml`: use them, do not change them."
+      ],
+      "constraints": [
+        "Use what is there: `Button`, `Dialog`, `TextField`, `TextArea`, `Problem`, `Empty` and the screen's own CSS module, tokens from `src/ui/global.css` only. It must read at 390px wide, by day and by night, and by keyboard.",
+        "Words on screen are short and plain, with the typographic apostrophe the screens already use. No new kind of part.",
+        "The mark is the same whatever the line endings of the checkout.",
+        "The heard mark is one row in `settings`, written only when it changes.",
+        "`src-tauri/tauri.conf.json` already takes every `extension/*.js`."
+      ],
+      "stopAndAsk": [],
+      "lines": 220,
+      "ui": true,
+      "skipSkills": [
+        "cloud/hosting-changes",
+        "data/safe-migrations",
+        "data/postgres-best-practices",
+        "product/public-pages",
+        "product/seo-audit",
+        "development/debugging-and-error-recovery",
+        "development/api-and-interface-design"
+      ],
+      "skills": [
+        "`ui/impeccable`: layout, type and craft",
+        "`testing/test-driven-development`: a failing test first",
+        "`ux/flows-and-states`: empty, loading, error and done states"
+      ]
+    }
+  ],
+  "questions": [],
+  "pushback": [
+    {
+      "about": "Ask the person about every question that isn't in English",
+      "problem": "Telling the language of a two-word label can't be done surely without a large language package, so some English labels will ask once more than needed.",
+      "evidence": "`Kubernetes?` and `Geschlecht` look the same to a word list: neither is a word it knows.",
+      "cost": "One extra tick, now and then, on an unusual label.",
+      "instead": "Build it as a word list that leans towards asking. A package would be a new dependency for the same doubt on short labels."
+    },
+    {
+      "about": "Have the app tell the person to reload an old extension",
+      "problem": "Only telling them would let an old extension go on filling in forms with old rules about private questions.",
+      "evidence": "The rules are a copy in `extension/rules.js`, and T-0037 changes them.",
+      "cost": "After an update the extension stops until it is saved and reloaded, about a minute.",
+      "instead": "Stop it, and say how to put it right."
+    },
+    {
+      "about": "Keep checking only the jobs that were saved or applied to",
+      "problem": "A sent application is never touched by a check, so there is nothing to check there.",
+      "evidence": "`saveFound` in `src/data/found.ts` leaves out every job with `sentAt`.",
+      "cost": "None.",
+      "instead": "Check the jobs still open in Jobs, and keep the company's page known so that forms are still found."
+    }
+  ]
+}

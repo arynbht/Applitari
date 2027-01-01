@@ -2,11 +2,12 @@ import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
 import base from "../../migrations/0001_base.sql?raw";
 import applied from "../../migrations/0002_applied.sql?raw";
 import searches from "../../migrations/0003_searches.sql?raw";
+import putBack from "../../migrations/0004_put_back.sql?raw";
 import { claimsIn, numbersIn } from "@/domain/numbers";
 import type { Db, Param, Statement } from "./db";
 
 /** The same migrations the installed app runs, in the same order. */
-const MIGRATIONS = [base, applied, searches];
+const MIGRATIONS = [base, applied, searches, putBack];
 
 /** A real SQLite in memory, with the real rules. The sample and every test run on it. */
 export async function memoryDb(locateFile?: (file: string) => string): Promise<Db> {
