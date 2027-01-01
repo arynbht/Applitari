@@ -164,6 +164,63 @@ describe("wording it for the job", () => {
     expect(await lines()).toHaveLength(10);
   });
 
+  const writeMyOwn = () =>
+    native.db.batch([{ sql: "update resume_lines set text = 'My own words.' where id = 'tidewell-resume-timetable'" }]);
+  const asked = () => within(screen.getByRole("dialog", { name: "Keep the lines you wrote?" }));
+
+  test("asks first when I wrote a line, and words only the others", async () => {
+    await writeMyOwn();
+    const user = show();
+    await line(/My own words/);
+    await user.click(button("Word it for this job"));
+    expect(native.asked).toEqual([]);
+    native.answers.push({ lines: [] });
+    await user.click(asked().getByRole("button", { name: "Word the other lines" }));
+    expect(await screen.findByText("No lines changed. All ten kept their words.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(native.asked[0]!.prompt).not.toContain("tidewell-resume-timetable");
+  });
+
+  test("words every line when I choose that", async () => {
+    await writeMyOwn();
+    const user = show();
+    await line(/My own words/);
+    await user.click(button("Word it for this job"));
+    native.answers.push({ lines: [{ id: "tidewell-resume-timetable", text: "Made timetables load 60% faster." }] });
+    await user.click(asked().getByRole("button", { name: "Word every line" }));
+    expect(await line(/Made timetables load/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("words nothing when I close the question", async () => {
+    await writeMyOwn();
+    const user = show();
+    await line(/My own words/);
+    await user.click(button("Word it for this job"));
+    await user.click(asked().getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(native.asked).toEqual([]);
+    expect((await lines()).map((l) => l.text)).toContain("My own words.");
+  });
+
+  test("doesn't offer to word the other lines when every line is mine", async () => {
+    await native.db.batch([{ sql: "update resume_lines set text = 'My own words.'" }]);
+    const user = show();
+    await screen.findAllByRole("button", { name: /My own words/ });
+    await user.click(button("Word it for this job"));
+    expect(asked().getByRole("button", { name: "Word every line" })).toBeTruthy();
+    expect(asked().queryByRole("button", { name: "Word the other lines" })).toBeNull();
+    expect(native.asked).toEqual([]);
+  });
+
+  test("says to add a fact when there is none to start again from", async () => {
+    await native.db.batch([{ sql: "update facts set retired_at = 'now'" }]);
+    const user = show();
+    await screen.findByRole("article");
+    await user.click(button("Start again from my facts"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Add a fact in My proof first.");
+  });
+
   test("asks before starting again would replace words that were changed", async () => {
     await native.db.batch([
       { sql: "update resume_lines set text = 'My own words.' where id = 'tidewell-resume-timetable'" },

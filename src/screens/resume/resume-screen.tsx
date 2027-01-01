@@ -5,6 +5,7 @@ import {
   RESUME_SECTIONS,
   resumeFileName,
   shortLink,
+  wordingResult,
   type Resume,
   type ResumeLine as Line,
   type ResumePlace,
@@ -118,12 +119,6 @@ function provenLines(lines: Line[]): { good: string | null; none: string | null 
   return { good: `${capital(count(proven))} of ${count(all)} lines ${verb} proven.`, none: null };
 }
 
-function howMany({ changed, kept }: { changed: number; kept: number }): string {
-  const lines = changed === 0 ? "No lines" : `${capital(count(changed))} ${changed === 1 ? "line" : "lines"}`;
-  if (changed === 0 && kept > 1) return `${lines} changed. All ${count(kept)} kept their words.`;
-  return `${lines} changed. ${capital(count(kept))} kept ${kept === 1 ? "its" : "their"} words.`;
-}
-
 interface WrittenProps {
   jobId: string;
   job: Job;
@@ -133,16 +128,17 @@ interface WrittenProps {
 function Written({ jobId, job, resume }: WrittenProps) {
   const { run, busy, problem } = useAct();
   const [note, setNote] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"start again" | "word" | null>(null);
   const page = useRef<HTMLElement>(null);
   const lines = resume.places.flatMap((p) => p.lines);
   const locked = job.state !== "ready";
   const { good, none } = provenLines(lines);
 
-  async function word() {
+  async function word(mineToo = false) {
+    setAsking(null);
     setNote("Claude is wording your lines.");
     let said: string | null = null;
-    await run(async (n) => (said = howMany(await wordForJob(n, jobId))));
+    await run(async (n) => (said = wordingResult(await wordForJob(n, jobId, { mineToo }))));
     setNote(said);
   }
 
@@ -158,7 +154,7 @@ function Written({ jobId, job, resume }: WrittenProps) {
   }
 
   function startAgain() {
-    setAsking(false);
+    setAsking(null);
     setNote(null);
     void run((n) => makeResume(n, jobId));
   }
@@ -179,10 +175,13 @@ function Written({ jobId, job, resume }: WrittenProps) {
           </Button>
           {locked ? null : (
             <>
-              <Button onClick={() => void word()} disabled={busy || lines.length === 0}>
+              <Button
+                onClick={() => (lines.some((l) => l.yours) ? setAsking("word") : void word())}
+                disabled={busy || lines.length === 0}
+              >
                 Word it for this job
               </Button>
-              <Button onClick={() => (reworded ? setAsking(true) : startAgain())} disabled={busy}>
+              <Button onClick={() => (reworded ? setAsking("start again") : startAgain())} disabled={busy}>
                 Start again from my facts
               </Button>
             </>
@@ -222,7 +221,14 @@ function Written({ jobId, job, resume }: WrittenProps) {
           ) : null}
         </article>
       </div>
-      {asking ? <StartAgain onKeep={() => setAsking(false)} onStart={startAgain} /> : null}
+      {asking === "start again" ? <StartAgain onKeep={() => setAsking(null)} onStart={startAgain} /> : null}
+      {asking === "word" ? (
+        <KeepMine
+          others={lines.some((l) => !l.yours)}
+          onClose={() => setAsking(null)}
+          onWord={(mineToo) => void word(mineToo)}
+        />
+      ) : null}
     </>
   );
 }
@@ -273,6 +279,29 @@ function PlaceLines({ place, ...line }: PlaceProps) {
         ))}
       </ul>
     </div>
+  );
+}
+
+interface KeepMineProps {
+  /** Some line isn't the person's own. */
+  others: boolean;
+  onClose: () => void;
+  onWord: (mineToo: boolean) => void;
+}
+
+function KeepMine({ others, onClose, onWord }: KeepMineProps) {
+  return (
+    <Dialog title="Keep the lines you wrote?" onClose={onClose}>
+      <p>Wording a line you wrote replaces your words.</p>
+      <div className={`${styles.buttons} ${styles.asked}`}>
+        {others ? (
+          <Button look="main" autoFocus onClick={() => onWord(false)}>
+            Word the other lines
+          </Button>
+        ) : null}
+        <Button onClick={() => onWord(true)}>Word every line</Button>
+      </div>
+    </Dialog>
   );
 }
 

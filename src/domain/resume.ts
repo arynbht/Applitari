@@ -1,4 +1,5 @@
 import type { Standing } from "./standing";
+import { capital, count } from "./words";
 
 /** A résumé for one job, ready to read or print. Every line carries the fact it came from. */
 export interface Resume {
@@ -33,6 +34,8 @@ export interface ResumeLine {
   factId: string;
   /** The fact in the person's own words. The line may be worded differently, never claim more. */
   fact: string;
+  /** The person wrote these words. A résumé saved as sent may not say. */
+  yours?: boolean;
   standing: Exclude<Standing, "gap">;
 }
 
@@ -46,6 +49,13 @@ export const RESUME_SECTIONS = [
 /** Without "https://", so that a printed page still gives the address. */
 export function shortLink(url: string): string {
   return url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+}
+
+/** What to say once Claude has worded a résumé. */
+export function wordingResult({ changed, kept }: { changed: number; kept: number }): string {
+  const lines = changed === 0 ? "No lines" : `${capital(count(changed))} ${changed === 1 ? "line" : "lines"}`;
+  if (changed === 0 && kept > 1) return `${lines} changed. All ${count(kept)} kept their words.`;
+  return `${lines} changed. ${capital(count(kept))} kept ${kept === 1 ? "its" : "their"} words.`;
 }
 
 /** "Ines Calder, Tidewell Energy.pdf", without what a computer refuses in a file name. */
