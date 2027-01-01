@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNative, type FakeNative } from "@test/native";
-import { approve, markFilled } from "@/data/applications";
+import { approve, markFilled, markSent } from "@/data/applications";
 import { insert, update } from "@/data/db";
 import { retireFact } from "@/data/facts";
 import { jobById } from "@/data/jobs";
@@ -284,6 +284,24 @@ describe("a job I said yes to", () => {
       expect(button("Take it back")).toBeNull();
       expect(await application()).toMatchObject({ state: "sent", sentAt: native.now().toISOString() });
     });
+  });
+
+  test.each([
+    ["sent", "You sent it."],
+    ["heard", "They wrote back."],
+    ["interview", "You have an interview."],
+    ["offer", "They made an offer."],
+    ["rejected", "They turned it down."],
+  ])("once %s, still says so after the posting closes", async (state, said) => {
+    await approve(native, "palmetto");
+    await markSent(native, "palmetto");
+    await native.db.batch([
+      update("applications", { state }, { job_id: "palmetto" }),
+      update("jobs", { closed_at: "now" }, { id: "palmetto" }),
+    ]);
+    show();
+    await rows();
+    expect(fieldText()).toContain(`This posting has closed. ${said}`);
   });
 
   test("has neither button before my yes", async () => {

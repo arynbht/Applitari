@@ -146,7 +146,8 @@ const hasYes = (state: Job["state"]): state is "approved" | "filled" => state ==
 
 function stateOf({ skipped, skippedWhy, closed, read, state }: Job): string {
   if (skipped) return skippedWhy ? `Your rule skipped it: ${skippedWhy.replace(/\.$/, "")}.` : "You skipped this job.";
-  if (closed) return hasYes(state) ? `This posting has closed. ${STATE[state]}` : "This posting has closed.";
+  if (closed)
+    return state && state !== "ready" ? `This posting has closed. ${STATE[state]}` : "This posting has closed.";
   if (state) return STATE[state];
   return read ? "No résumé yet." : "Not read yet.";
 }
