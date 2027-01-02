@@ -6,6 +6,9 @@ Two lists. I order "Next up". Sessions park into their card's "Parked" and never
 
 Ordered. The top line becomes the next `CARD.md`. One line each, as `1. <what> · from <spec section, issue or parked line>`.
 
+1. Update `rusqlite` to 0.41 or later, which brings the repaired SQLite, and take `--ignore RUSTSEC-2026-0459` out of `.github/workflows/ci.yml` · from the package scan of the Rust half (RUSTSEC-2026-0459, medium)
+2. Update `zbus` to 5.19.3 in `src-tauri/Cargo.lock`, and take `--ignore RUSTSEC-2026-0752` out of `.github/workflows/ci.yml` · from the package scan of the Rust half (RUSTSEC-2026-0752, medium)
+
 ## Parked
 
 Anything noticed while working on something else. One line, no fixing.
