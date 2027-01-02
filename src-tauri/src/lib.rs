@@ -238,10 +238,29 @@ fn data_folder(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
-/// The key goes first, so a copy that can't be deleted doesn't leave the old key working.
+/// Lets the old key in no longer, even when the new one can't be saved. The app then takes a key
+/// that nobody has, until it is opened again and keeps a new one.
+fn replace_key(db: &Db, bridge: &Bridge) -> Result<(), String> {
+    let kept = keep_bridge_key(db, true);
+    bridge.change_key(kept.clone().unwrap_or_else(|_| bridge::random(32)));
+    kept.map(drop).map_err(|e| {
+        format!(
+            "The extension's new key couldn't be saved ({e}). Quit Applitari from its icon near the clock and open it again before you connect the extension."
+        )
+    })
+}
+
+/// Each step is tried whatever happens to the other, and the error names all that failed.
 fn replace_key_and_delete_copies(db: &Db, bridge: &Bridge, folder: &Path) -> Result<(), String> {
-    bridge.change_key(keep_bridge_key(db, true)?);
-    db::delete_copies(folder)
+    let failed: Vec<String> = [replace_key(db, bridge), db::delete_copies(folder)]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join(" "))
+    }
 }
 
 /// What erasing the database leaves behind.
@@ -401,6 +420,62 @@ mod tests {
         assert_ne!(new, old);
         assert!(lets_in(&bridge, &new));
         assert!(!lets_in(&bridge, &old));
+    }
+
+    /// Data in which no new key for the extension can be saved.
+    fn unsavable_key(folder: &Path) -> Db {
+        let db = Db::open(&folder.join("applitari.db")).unwrap();
+        let refuse = "create trigger no_key before insert on settings \
+                      begin select raise(abort, 'The disk is full.'); end";
+        db.batch(&[statement(refuse, serde_json::json!([])).unwrap()])
+            .unwrap();
+        db
+    }
+
+    #[test]
+    fn a_new_key_that_cannot_be_saved_still_leaves_the_old_key_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = unsavable_key(folder.path());
+        let bridge = Bridge::new("old".into(), Box::new(|_| ()));
+        replace_key_and_delete_copies(&db, &bridge, folder.path()).unwrap_err();
+        assert!(!lets_in(&bridge, "old"));
+        assert!(!lets_in(&bridge, ""));
+    }
+
+    #[test]
+    fn a_new_key_that_cannot_be_saved_still_lets_the_older_copies_be_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = unsavable_key(folder.path());
+        let copy = folder.path().join("applitari-before-update-1.db");
+        std::fs::write(&copy, "words").unwrap();
+        let bridge = Bridge::new("old".into(), Box::new(|_| ()));
+        replace_key_and_delete_copies(&db, &bridge, folder.path()).unwrap_err();
+        assert!(!copy.exists());
+    }
+
+    #[test]
+    fn erasing_names_every_step_that_failed_and_no_step_that_worked() {
+        let folder = tempfile::tempdir().unwrap();
+        let bridge = Bridge::new("old".into(), Box::new(|_| ()));
+        let missing = folder.path().join("missing");
+        let said = |db: &Db, copies_in: &Path| {
+            replace_key_and_delete_copies(db, &bridge, copies_in).unwrap_err()
+        };
+        let (key, copies) = ("new key couldn't be saved", "couldn't be read");
+
+        let unsavable = unsavable_key(folder.path());
+        let only_key = said(&unsavable, folder.path());
+        assert!(only_key.contains(key), "{only_key}");
+        assert!(only_key.contains("The disk is full."), "{only_key}");
+        assert!(!only_key.contains("copies"), "{only_key}");
+
+        let both = said(&unsavable, &missing);
+        assert!(both.contains(key) && both.contains(copies), "{both}");
+
+        let savable = Db::open(&folder.path().join("other.db")).unwrap();
+        let only_copies = said(&savable, &missing);
+        assert!(only_copies.contains(copies), "{only_copies}");
+        assert!(!only_copies.contains("key"), "{only_copies}");
     }
 
     #[test]
