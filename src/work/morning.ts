@@ -10,7 +10,7 @@ import { todaysJobs, type Job } from "@/data/today";
 import { fitsAny, isAvoided, skillsNamed } from "@/domain/rules";
 import type { Native } from "@/native/native";
 import { BadAnswer } from "./ask";
-import { checkBoard } from "./boards";
+import { checkBoard, NotSaved } from "./boards";
 import { isUsageLimit, limitReached, said } from "./limit";
 import { checkLists } from "./lists";
 import { runOwnRules, wholeShare, type Share } from "./own-rules";
@@ -78,11 +78,18 @@ async function checkBoards(native: Native, done: Morning, saved: () => Promise<v
   }
 }
 
-/** So their jobs still close. Nobody follows them, so one that fails isn't the person's problem. */
+/**
+ * So their jobs still close. Nobody follows them, so a page that can't be reached isn't the
+ * person's problem. Jobs that can't be saved are.
+ */
 async function checkUnfollowedBoards(native: Native, done: Morning, saved: () => Promise<void>) {
+  const note = noteIn(done);
   for (const board of await unfollowedBoardsWithOpenJobs(native)) {
     // `checkBoard` notes what went wrong on the board itself.
-    const checked = await checkBoard(native, board).catch(() => null);
+    const checked = await checkBoard(native, board).catch((error: unknown) => {
+      if (error instanceof NotSaved) note(board.company, error);
+      return null;
+    });
     done.closed += checked?.closed ?? 0;
     await saved();
   }
