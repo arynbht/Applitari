@@ -458,6 +458,15 @@ describe("a company I no longer follow", () => {
     expect(page.reads).toBe(1);
   });
 
+  test("is said as a problem when its jobs can't be saved", async () => {
+    const { native, page, nextMorning } = await unfollowed("Engineer");
+    const refuse = `create trigger full before update of closed_at on jobs
+      begin select raise(abort, 'The disk is full.'); end`;
+    await native.db.batch([{ sql: refuse }]);
+    page.list = listing();
+    expect(await nextMorning()).toMatchObject({ closed: 0, problems: ["Tidewell: The disk is full."] });
+  });
+
   test("isn't said as a problem when it can't be reached", async () => {
     const { native, nextMorning } = await unfollowed("Engineer");
     native.readBoard = async () => {

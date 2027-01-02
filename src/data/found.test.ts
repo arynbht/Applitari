@@ -264,6 +264,131 @@ describe("a job that comes back", () => {
   });
 });
 
+describe("a job that closed and is back after it was found elsewhere", () => {
+  const role = (sourceId: string) => posting(sourceId, { title: "Web engineer" });
+  const elsewhere = (sourceId: string, place = "Remote") =>
+    listed(sourceId, "Tidewell", { title: "Web engineer", place });
+  const mine = { company: "Tidewell", title: "Web engineer", place: "", pay: "", url: "", posting: "" };
+  const open = async () =>
+    (
+      await app.db.all<{ source: string }>(
+        "select source_id as source from jobs where closed_at is null and source_id is not null order by source_id",
+      )
+    ).map((job) => job.source);
+  const idOf = async (sourceId: string) =>
+    (await one<{ id: string }>("select id from jobs where source_id = ?", [sourceId]))!.id;
+  const close = (sourceId: string) =>
+    app.db.batch([update("jobs", { closed_at: today.toISOString() }, { source_id: sourceId })]);
+  const looked = (key: string) =>
+    one("select outcome, job_id as jobId from looked_at where key = ? order by day desc limit 1", [key]);
+
+  /** It was on their page, closed when they stopped listing it, and then a public list had it. */
+  const closedThenListed = async () => {
+    await onBoard(role("a"));
+    await stopFollowing(app, board.id);
+    later(1);
+    await onBoard();
+    await onList(elsewhere("l"));
+    later(5);
+  };
+
+  test("stays closed on their page while it is open on a public list", async () => {
+    await closedThenListed();
+    await onBoard(role("a"));
+    expect(await open()).toEqual(["l"]);
+    expect(await looked(`${board.id}:a`)).toEqual({ outcome: "same", jobId: await idOf("l") });
+    expect(await app.db.all("select 1 from job_returns")).toEqual([]);
+  });
+
+  test("stays closed on their page while it is open on another page of theirs", async () => {
+    await onBoard(role("a"));
+    await stopFollowing(app, board.id);
+    later(1);
+    await onBoard();
+    const moved = await addBoard(app, { kind: "ashby", token: "tidewell", company: "Tidewell" });
+    await saveFound(app, moved, [role("z")]);
+    later(5);
+    await onBoard(role("a"));
+    expect(await open()).toEqual(["z"]);
+    expect(await looked(`${board.id}:a`)).toEqual({ outcome: "same", jobId: await idOf("z") });
+  });
+
+  test("stays closed until half a year after I applied elsewhere, then is offered again", async () => {
+    await onBoard(role("a"));
+    await onBoard();
+    await addSentYourself(app, { ...mine, sentOn: "2026-12-09" });
+    later(5);
+    await onBoard(role("a"));
+    expect(await open()).toEqual([]);
+    expect(await looked(`${board.id}:a`)).toMatchObject({ outcome: "same" });
+    later(200);
+    await onBoard(role("a"));
+    expect(await open()).toEqual(["a"]);
+    expect(await looked(`${board.id}:a`)).toMatchObject({ outcome: "new" });
+  });
+
+  test("stays closed after I follow the company again", async () => {
+    await closedThenListed();
+    await addBoard(app, { kind: "lever", token: "tidewell", company: "Tidewell" });
+    await onBoard(role("a"));
+    expect(await open()).toEqual(["l"]);
+  });
+
+  test("stays closed on a public list while it is open on their page", async () => {
+    await onList(elsewhere("l"));
+    await close("l");
+    await onBoard(role("a"));
+    later(5);
+    await onList(elsewhere("l"));
+    expect(await open()).toEqual(["a"]);
+    expect(await looked("l")).toEqual({ outcome: "same", jobId: await idOf("a") });
+  });
+
+  test("stays closed on a public list until half a year after I applied elsewhere", async () => {
+    await onList(elsewhere("l"));
+    await close("l");
+    await addSentYourself(app, { ...mine, sentOn: "2026-12-09" });
+    later(5);
+    await onList(elsewhere("l"));
+    expect(await open()).toEqual([]);
+    later(200);
+    await onList(elsewhere("l"));
+    expect(await open()).toEqual(["l"]);
+  });
+
+  test("is still two jobs when a public list has it in two places", async () => {
+    await onList(elsewhere("de", "Remote in Germany"), elsewhere("us", "Remote in the United States"));
+    await close("de");
+    await onList(elsewhere("de", "Remote in Germany"));
+    expect(await open()).toEqual(["de", "us"]);
+  });
+
+  test("is one job when a public list has it again under another id in the same place", async () => {
+    await onList(elsewhere("one"));
+    await close("one");
+    await onList(elsewhere("two"));
+    await onList(elsewhere("one"));
+    expect(await open()).toEqual(["two"]);
+  });
+
+  test("is open once when one answer brings back two closed copies of it", async () => {
+    await onList(elsewhere("one"));
+    await close("one");
+    await onList(elsewhere("two"));
+    await close("two");
+    await onList(elsewhere("one"), elsewhere("two"));
+    expect(await open()).toEqual(["one"]);
+  });
+
+  test("opens again and is new after three days away when nothing else stands for it", async () => {
+    await closedThenListed();
+    await close("l");
+    await onBoard(role("a"));
+    expect(await open()).toEqual(["a"]);
+    expect(await looked(`${board.id}:a`)).toMatchObject({ outcome: "new" });
+  });
+});
+
 describe("dates", () => {
   test("are kept from the source, filled in later, and never lost", async () => {
     await onBoard(posting("a"));
