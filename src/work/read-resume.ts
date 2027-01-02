@@ -166,30 +166,61 @@ const plain = (text: string) =>
 
 const PART_OF_A_WORD = "[\\p{L}\\p{M}\\p{N}]";
 
-function standsIn(whole: string, words: string): boolean {
-  const literal = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<!${PART_OF_A_WORD})${literal}(?!${PART_OF_A_WORD})`, "u").test(whole);
+/** Chinese, Japanese and Thai are written without spaces between words. */
+const UNSPACED = "[\\p{scx=Han}\\p{scx=Hira}\\p{scx=Kana}\\p{scx=Thai}]";
+
+const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** For mail addresses, phone numbers and links, which stand whole whatever is written beside them. */
+const standsWhole = (whole: string, words: string): boolean =>
+  new RegExp(`(?<!${PART_OF_A_WORD})${literally(words)}(?!${PART_OF_A_WORD})`, "u").test(whole);
+
+/**
+ * Whether a name, role or town is in the text. Beside writing without spaces, and before a Korean
+ * ending, the next letter doesn't make it part of a longer word. One letter alone is too little for that.
+ */
+function standsAsName(whole: string, words: string): boolean {
+  const letters = [...words];
+  if (letters.length < 2) return standsWhole(whole, words);
+  const startsUnspaced = new RegExp(`^${UNSPACED}`, "u").test(words);
+  const endsUnspaced = new RegExp(`${UNSPACED}$`, "u").test(words);
+  // A mark before the name ends the word before it, and a mark after it belongs to its last letter.
+  const before = startsUnspaced ? `(?!(?!\\p{N})${UNSPACED})${PART_OF_A_WORD}` : PART_OF_A_WORD;
+  const after = endsUnspaced ? `(?!(?=\\p{L})${UNSPACED})${PART_OF_A_WORD}` : PART_OF_A_WORD;
+  const ending = koreanEndingsAfter(letters.at(-1)!);
+  return new RegExp(`(?<!${before})${literally(words)}${ending}(?!${after})`, "u").test(whole);
+}
+
+/**
+ * The short endings Korean writes straight after a name. Which of a pair follows depends on whether the
+ * name ends in a consonant, so the last syllable of a longer name (the 은 of 김지은) isn't taken for one.
+ */
+function koreanEndingsAfter(last: string): string {
+  if (!/[가-힣]/.test(last)) return "";
+  const endsInConsonant = (last.codePointAt(0)! - "가".codePointAt(0)!) % 28 !== 0;
+  const paired = endsInConsonant ? ["은", "이", "을", "과"] : ["는", "가", "를", "와"];
+  return `(?:${[...paired, "의", "씨", "님", "에게", "입니다"].join("|")})?`;
 }
 
 /** Gives a detail back when the résumé has it. One it doesn't have was made up, so it comes back empty. */
-function writtenIn(resume: string): (detail: string) => string {
+function writtenIn(resume: string, stands = standsAsName): (detail: string) => string {
   const whole = plain(resume);
-  return (detail) => (standsIn(whole, plain(detail)) ? detail.trim() : "");
+  return (detail) => (stands(whole, plain(detail)) ? detail.trim() : "");
 }
 
 function detailsIn(resume: string, { name, email, phone, links }: ImportPerson): ImportPerson {
-  const written = writtenIn(resume);
+  const whole = writtenIn(resume, standsWhole);
   return {
-    name: written(name),
-    email: written(email),
-    phone: written(phone),
+    name: writtenIn(resume)(name),
+    email: whole(email),
+    phone: whole(phone),
     links: links.flatMap(({ label, url }) => {
       const address = url
         .trim()
         .replace(/^https?:\/\//i, "")
         .replace(/\/$/, "");
       const isWebAddress = /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(address);
-      if (!isWebAddress || !written(address)) return [];
+      if (!isWebAddress || !whole(address)) return [];
       return [{ label: label.trim() || new URL(`https://${address}`).hostname, url: `https://${address}` }];
     }),
   };
