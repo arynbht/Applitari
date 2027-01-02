@@ -33,3 +33,4 @@ A `[checklist]` line proposes a line for `CHECKLIST.md`.
 - 2027-01-02 extension/panel.js (`look`): with no question left, coming back to the tab shows "Ready to fill this in" again, so "I sent it" is gone until the form is filled again or disappears. Read from the code, not run. · seen on T-0045
 - 2027-01-02 e2e/extension.spec.ts ("finds a form that sits inside a company's own page"): it relies on the key an earlier test saved, so it also fails whenever a test before it fails. · seen on T-0045
 - 2027-01-02 [tool] The guard hook refused test runs for over 20 minutes while another session's vitest was running, browser tests included. · seen on T-0045
+- 2027-01-02 src/work/read-resume.ts: Lao, Khmer and Burmese are also written without spaces, and a name in them beside other text still comes back empty. · seen on T-0047
