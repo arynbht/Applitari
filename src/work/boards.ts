@@ -11,6 +11,7 @@ import { capital, pay } from "@/domain/words";
 import type { BoardKind, Native } from "@/native/native";
 import { BOARD_HOSTS, EUROPE, FOLLOWED_HOSTS } from "./board-hosts";
 import { decodeEntities, htmlText, tidyLines } from "./html-text";
+import { said } from "./limit";
 import { readSmartrecruiters, type BoardList } from "./smartrecruiters";
 
 const UNREADABLE = "The job board sent a list Applitari can’t read.";
@@ -186,6 +187,9 @@ export interface Checked extends Found {
   waiting: number;
 }
 
+/** The board was read, and its jobs couldn't be saved. */
+export class NotSaved extends Error {}
+
 /**
  * Reads one board and saves what fits a search. What goes wrong is noted on the board and thrown,
  * and still counts as a company that was looked at.
@@ -196,12 +200,14 @@ export async function checkBoard(native: Native, board: Board): Promise<Checked>
   try {
     const { postings, stillOpen, waiting = 0, company, problem = null } = await readList(native, board);
     const own = await named(native, board, company);
-    const found = await saveFound(native, own, postings, stillOpen);
+    const found = await saveFound(native, own, postings, stillOpen).catch((cause: unknown) => {
+      throw new NotSaved(said(cause), { cause });
+    });
     await native.db.batch([note({ checked_at: native.now().toISOString(), problem, company: own.company })]);
     return { ...found, waiting };
   } catch (error) {
     await native.db.batch([
-      note({ problem: error instanceof Error ? error.message : String(error) }),
+      note({ problem: said(error) }),
       ...(await noted(native, { source: "boards", asked: await lookedAt(native.db, board) })),
     ]);
     throw error;

@@ -113,6 +113,8 @@ describe("new wording for a line", () => {
       ["status", "statuses"],
       ["alias", "aliases"],
       ["lens", "lenses"],
+      ["database", "databases"],
+      ["query", "queries"],
     ] as const)
       for (const [kept, written] of [
         [one, many],
@@ -134,6 +136,70 @@ describe("new wording for a line", () => {
       expect(addsClaims(`Wrote ${short}`, fact, [], [skill]), skill).toBe(false);
     expect(addsClaims("Sent the team's mail", "Sent mail for the team", [], ["SES"]), "reworded").toBe(false);
     expect(addsClaims("Sent mail with SES", "Sent the team's mail", [], ["SES"]), "claimed").toBe(true);
+  });
+
+  test("never reads a name that ends in s without its s", () => {
+    for (const [skill, short] of [
+      ["Windows", "window"],
+      ["Microsoft Windows", "Microsoft window"],
+      ["Rails", "rail"],
+      ["Ruby on Rails", "Ruby on Rail"],
+      ["Pandas", "panda"],
+      ["Jenkins", "Jenkin"],
+      ["Kubernetes", "Kubernete"],
+      ["Redis", "Redi"],
+      ["Postgres", "Postgre"],
+      ["Sass", "Sas"],
+    ] as const) {
+      expect(addsClaims(`Wrote ${short} functions`, fact, [], [skill]), skill).toBe(false);
+      expect(addsClaims(`Wrote ${skill}`, `Wrote ${short}`, [], [skill]), `${skill} backed`).toBe(true);
+    }
+  });
+
+  test("still reads the singular of a plural that only ends in the same word as such a name", () => {
+    expect(addsClaims("Fitted a guard rail", fact, [], ["guard rails"])).toBe(true);
+  });
+
+  test("reads a name with a plus and nothing after it as that name", () => {
+    for (const text of [
+      "Used AWS+",
+      "Used AWS+\nand more",
+      "Used AWS+, daily",
+      "Used AWS+.",
+      "Used (AWS+)",
+      "Used [AWS+]",
+      "Used {AWS+}",
+      "Used AWS+; daily",
+    ]) {
+      expect(addsClaims(text, fact, [], ["AWS"]), text).toBe(true);
+      expect(addsClaims("Used AWS", text, [], ["AWS"]), `backed by ${text}`).toBe(false);
+    }
+  });
+
+  test("reads C, C++, C#, Python3+ and AWS#1 the same before punctuation and at the end", () => {
+    const skills = ["C", "C++", "C#", "Python", "AWS"];
+    for (const after of ["", ".", ",", ")"]) {
+      for (const [had, written] of [
+        ["C++", "C"],
+        ["C3++", "C"],
+        ["C#", "C"],
+        ["AWS#1", "C"],
+        ["C", "C++"],
+        ["C", "C#"],
+      ])
+        expect(addsClaims(`Wrote ${written}`, `Wrote ${had}${after}`, [], skills), `${had}${after} ${written}`).toBe(
+          true,
+        );
+      for (const [had, written] of [
+        ["C++", "C++"],
+        ["C#", "C#"],
+        ["Python3+", "Python"],
+        ["AWS#1", "AWS"],
+      ])
+        expect(addsClaims(`Wrote ${written}${after}`, `Wrote ${had}${after}`, [], skills), `${had}${after}`).toBe(
+          false,
+        );
+    }
   });
 
   test("reads a plus before a space as joining two skills, and C++ still as one", () => {

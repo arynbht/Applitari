@@ -58,13 +58,16 @@ export function chooseFacts(places: PlaceWithFacts[], wanted: ReadonlySet<string
 
 const asPattern = (words: string) => words.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/\s+/g, "\\s+");
 
+// Names whose final "s" isn't a plural. Most are matched whole, so that "guard rails" stays a plural.
+const ENDS_IN_S = /^((microsoft )?windows|(ruby on )?rails|pandas|jenkins|redis|postgres|sass)$|kubernetes$/i;
+
 /** A pattern for a skill's name in the singular and the plural, whichever of the two it is kept in. */
 function oneOrMany(skill: string): string {
   if (/([b-df-hj-np-tv-z]y|ies)$/i.test(skill)) return `${asPattern(skill.replace(/(y|ies)$/i, ""))}(?:ys?|ies?)`;
   // Two letters have to come before the ending, or SES would be cut to "S" and match "team's".
   if (/\p{L}{2}(ch|sh|x|s|zz)es$/iu.test(skill)) return `${asPattern(skill.slice(0, -2))}(?:es?)?`;
-  // A final small "s" marks a plural, but not in Sass, Kubernetes or a short name like "aws".
-  if (/(?<=..[^sS]|[A-Z]{2})s$/.test(skill) && !/kubernetes$/i.test(skill))
+  // A final small "s" marks a plural, but not in a name known to end in one or a short one like "aws".
+  if (/(?<=..[^sS]|[A-Z]{2})s$/.test(skill) && !ENDS_IN_S.test(skill))
     return `${asPattern(skill.slice(0, -1))}(?:s(?:es)?)?`;
   return `${asPattern(skill)}${/(s|x|ch|sh|zz)$/i.test(skill) ? "(?:es|s)?" : "s?"}`;
 }
@@ -72,8 +75,10 @@ function oneOrMany(skill: string): string {
 function names(text: string, skill: string): boolean {
   // A version belongs to the name, and so does the "+" after it (Python3+). "++" and "#" are part of
   // the name (C++, C#) unless a letter or digit follows the "#" (AWS#1), though after a single
-  // letter a number is a version (C#12). A single "+" joins two skills if a space or a name follows.
-  const end = "(?![\\p{L}\\p{N}]|\\+\\+|\\+(?![\\p{L}\\p{N}\\s])|#(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}]{2})#\\d)";
+  // letter a number is a version (C#12). A single "+" joins two skills if a space or a name follows,
+  // and adds nothing to a name at the end of the text or before punctuation (AWS+).
+  const otherPlus = "\\+(?![\\p{L}\\p{N}\\s,.;:!?)\\]}]|$)|(?<=\\+)\\+(?![\\p{L}\\p{N}\\s])";
+  const end = `(?![\\p{L}\\p{N}]|\\+\\+|${otherPlus}|#(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}]{2})#\\d)`;
   return new RegExp(`(?<![\\p{L}\\p{N}])${oneOrMany(skill.trim())}(?:\\d+\\+?)?${end}`, "iu").test(text);
 }
 
