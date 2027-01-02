@@ -223,7 +223,13 @@ const sent = (job) => [
 
 function sentButton(job) {
   const [textContent, onclick] = sent(job);
-  return make("button", { type: "button", textContent, onclick });
+  const button = make("button", { type: "button", textContent });
+  // A second press would be refused, and would hide that the first one worked.
+  button.onclick = () => {
+    button.disabled = true;
+    void onclick();
+  };
+  return button;
 }
 
 /** The form is gone from the page, most likely because the person pressed Submit. */

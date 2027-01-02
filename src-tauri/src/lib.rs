@@ -252,10 +252,10 @@ fn replace_key(db: &Db, bridge: &Bridge) -> Result<(), String> {
 
 /// Each step is tried whatever happens to the other, and the error names all that failed.
 fn replace_key_and_delete_copies(db: &Db, bridge: &Bridge, folder: &Path) -> Result<(), String> {
-    let failed: Vec<String> = [replace_key(db, bridge), db::delete_copies(folder)]
-        .into_iter()
-        .filter_map(Result::err)
-        .collect();
+    let key = replace_key(db, bridge);
+    let copies = db::delete_copies(folder)
+        .map_err(|e| format!("Older copies may still be on this computer. {e}."));
+    let failed: Vec<String> = [key, copies].into_iter().filter_map(Result::err).collect();
     if failed.is_empty() {
         Ok(())
     } else {
@@ -475,6 +475,7 @@ mod tests {
         let savable = Db::open(&folder.path().join("other.db")).unwrap();
         let only_copies = said(&savable, &missing);
         assert!(only_copies.contains(copies), "{only_copies}");
+        assert!(only_copies.contains("Older copies"), "{only_copies}");
         assert!(!only_copies.contains("key"), "{only_copies}");
     }
 

@@ -29,13 +29,13 @@ async function eraseRows({ db }: Native): Promise<void> {
 /** Once the rows are gone, each step is tried whatever happens to the other. */
 async function eraseTheRest({ db, afterErase }: Native): Promise<void> {
   const file = await whyFailed(clearDeleted(db));
-  const copies = await whyFailed(afterErase());
+  const after = await whyFailed(afterErase());
   const left = [
     file && "traces of them are still in the app’s file",
-    copies && "older copies may still be on this computer",
+    after && "not everything after that worked",
   ].filter(Boolean);
   if (!left.length) return;
-  const why = [file, copies].filter(Boolean).join(" ");
+  const why = [file, after].filter(Boolean).join(" ");
   throw new Error(`Your words are erased, but ${left.join(", and ")}. Press “Erase everything” to try again. ${why}`);
 }
 

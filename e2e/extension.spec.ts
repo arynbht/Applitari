@@ -219,8 +219,9 @@ test("lets me say I sent it when I answered a new question on the page", async (
   if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-left.png` });
 
   await page.getByLabel("Can you be on call one week in eight?").fill("Yes");
-  await panel.getByRole("button", { name: "I sent it" }).click();
+  await panel.getByRole("button", { name: "I sent it" }).dblclick();
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Written down as sent");
+  expect(heard.filter((q) => q.type === "sent" && q.jobId === "tidewell")).toHaveLength(1);
   expect(heard.at(-1)).toEqual({ type: "sent", jobId: "tidewell", version });
 });
 

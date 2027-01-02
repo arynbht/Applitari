@@ -415,15 +415,15 @@ describe("my data", () => {
     return () => void (native.afterErase = async () => undefined);
   };
   const FILE = "traces of them are still in the app’s file";
-  const COPIES = "older copies may still be on this computer";
+  const AFTER = "not everything after that worked";
 
   test.each([
     ["the file can't be rewritten", [failRewriting], FILE, "database or disk is full."],
-    ["the older copies can't be deleted", [failCopies], COPIES, "applitari-before-update-1.db: permission denied."],
+    ["the older copies can't be deleted", [failCopies], AFTER, "applitari-before-update-1.db: permission denied."],
     [
       "neither can be done",
       [failRewriting, failCopies],
-      `${FILE}, and ${COPIES}`,
+      `${FILE}, and ${AFTER}`,
       "database or disk is full. applitari-before-update-1.db: permission denied.",
     ],
   ])("says what is left and why when %s, and can be pressed again", async (_, failures, left, why) => {
