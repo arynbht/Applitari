@@ -175,6 +175,73 @@ describe("reading a résumé", () => {
     expect(found.places[0]!.facts[0]!.skills).toEqual(["Excel"]);
   });
 
+  const nameFrom = async (written: string, name: string) => {
+    native.answers = [{ person: { ...person, name }, places: [] }];
+    return (await readResume(native, written)).person.name;
+  };
+
+  test.each([
+    ["山田太郎", "氏名山田太郎です"],
+    ["王小明", "我叫王小明现住上海"],
+    ["さとうハナ", "私はさとうハナです"],
+    ["สมชาย", "ชื่อสมชายครับ"],
+    ["สมชาย", "ผู้สมัครคือที่สมชาย"],
+  ])("keeps my name “%s”, written without spaces in “%s”", async (name, written) => {
+    expect(await nameFrom(written, name)).toBe(name);
+  });
+
+  test("keeps an employer, role and town written without spaces", async () => {
+    native.answers = [{ person, places: [place([], { name: "青空製パン", role: "職人", town: "京都" })] }];
+    const found = await readResume(native, "京都市の青空製パンで職人として勤務");
+    expect(found.places[0]).toMatchObject({ name: "青空製パン", role: "職人", town: "京都" });
+  });
+
+  test.each([
+    ["王", "我叫王小明"],
+    ["山田花子", "氏名山田太郎です"],
+    ["สมช", "ชื่อสมชีครับ"],
+    ["สมชาย", "ชื่อ5สมชาย"],
+    ["Ann", "Annette"],
+    ["Ян", "Январь"],
+    ["김민", "이름 김민수"],
+    ["김지", "김지은 드림"],
+    ["김민수", "김민수정 드림"],
+    ["김민수", "새김민수는"],
+    ["김", "김은 서울에"],
+  ])("doesn’t take “%s” for my name from “%s”", async (name, written) => {
+    expect(await nameFrom(written, name)).toBe("");
+  });
+
+  test.each([
+    ["김민수", "김민수는 제빵사입니다"],
+    ["김지훈", "김지훈은 제빵사입니다"],
+    ["김민수", "저는 김민수입니다."],
+    ["김민수", "김민수의 이력서"],
+    ["김민수", "김민수 이력서"],
+  ])("keeps my Korean name “%s” from “%s”", async (name, written) => {
+    expect(await nameFrom(written, name)).toBe(name);
+  });
+
+  test("keeps my mail, phone and link only when they stand whole beside Japanese text", async () => {
+    const mine = {
+      name: "",
+      email: "robin.vale@example.com",
+      phone: "555 0199",
+      links: [{ label: "Code", url: "https://code.example/robin" }],
+    };
+    native.answers = [{ person: mine, places: [] }];
+    const whole = await readResume(native, "連絡先：robin.vale@example.com、555 0199、code.example/robin。");
+    expect(whole.person).toEqual(mine);
+    native.answers = [{ person: mine, places: [] }];
+    const part = await readResume(native, "連絡先：xrobin.vale@example.com、555 01990、code.example/robins。");
+    expect(part.person).toEqual({ name: "", email: "", phone: "", links: [] });
+  });
+
+  test("doesn’t take a part of a Japanese mail address for the whole of it", async () => {
+    native.answers = [{ person: { ...person, email: "田@例え.jp" }, places: [] }];
+    expect((await readResume(native, "山田@例え.jp")).person.email).toBe("");
+  });
+
   test("keeps only the details my résumé states", async () => {
     const found = await read([], {
       name: "Robin Vale",
