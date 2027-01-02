@@ -1,29 +1,16 @@
 // Loads the real extension in a real browser, against stand-in forms and a stand-in for the app's
 // door. What is checked is what the page itself holds when a person presses its Submit button.
-import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { createServer as createVite } from "vite";
 import { EXTENSION_VERSION as version } from "../src/work/extension-version";
+import { approvedJob, KEY, openDoor, PDF, type Question, type Reply } from "./extension-app";
 import { form } from "./forms/build";
 
 const EXTENSION = join(import.meta.dirname, "../extension");
-const KEY = "a-key-for-testing";
-const PDF = Buffer.from("%PDF-1.4\nA made-up résumé for a test.\n%%EOF");
-
-type Question = { type: string; url?: string; jobId?: string; question?: string; answer?: string; sure?: boolean };
-type Reply = Record<string, unknown>;
-
-const PERSON = {
-  name: "Ines Calder",
-  email: "ines.calder@example.com",
-  phone: "555 0142",
-  place: "Portland, Maine",
-  links: [{ label: "Website", url: "https://ines-calder.example" }],
-};
 
 let context: BrowserContext;
 let door: Server;
@@ -34,24 +21,10 @@ let answers: Record<string, string>;
 test.describe.configure({ mode: "default", timeout: 90_000 });
 
 test.beforeAll(async () => {
-  door = createServer((request, response) => {
-    let body = "";
-    request.on("data", (piece) => (body += piece));
-    const answer = async () => {
-      const from = request.headers.origin ?? "";
-      if (request.headers["x-applitari-key"] !== KEY || !from.startsWith("chrome-extension://"))
-        return response.writeHead(403).end();
-      const question = JSON.parse(body) as Question;
-      heard.push(question);
-      response.end(JSON.stringify(await reply(question)));
-    };
-    request.on("end", () => void answer());
+  door = await openDoor((question) => {
+    heard.push(question);
+    return reply(question);
   });
-  // The extension knows one port, which the app or another checkout's tests may hold for a while.
-  await expect(async () => {
-    door.listen(47_615, "127.0.0.1");
-    await once(door, "listening");
-  }).toPass({ timeout: 60_000 });
 
   context = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "applitari-")), {
     channel: "chromium",
@@ -83,20 +56,7 @@ test.beforeEach(async () => {
     "are you legally authorized to work in the united states": "Yes",
     "will you now or in the future need visa sponsorship": "No",
   };
-  reply = (question) => {
-    if (question.type === "learned") return { ok: true };
-    if (question.type !== "page") return { ok: true };
-    return {
-      state: "approved",
-      jobId: "tidewell",
-      company: "Tidewell Energy",
-      title: "Backend engineer",
-      person: PERSON,
-      answers,
-      file: { name: "Ines Calder, Tidewell Energy.pdf", data: PDF.toString("base64") },
-      letter: { text: "Hello, this is my letter.", file: { name: "Letter.pdf", data: PDF.toString("base64") } },
-    };
-  };
+  reply = (question) => (question.type === "page" ? approvedJob(answers) : { ok: true });
 });
 
 /** The page, and the panel beside it. The panel opens as a tab here, told which page is its own. */
@@ -248,6 +208,52 @@ test("asks me about a question it can't read, and remembers the answer only if I
   expect(heard.filter((q) => q.type === "learned")).toEqual([
     { type: "learned", jobId: "tidewell", question: "Wohnort", answer: "Portland", sure: true, version },
   ]);
+});
+
+test("lets me say I sent it when I answered a new question on the page", async () => {
+  const [page, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("One new question");
+  await expect(panel.getByText("or answer on the page")).toBeVisible();
+  await expect(panel.locator("main form + button")).toHaveText("I sent it");
+  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/panel-left.png` });
+
+  await page.getByLabel("Can you be on call one week in eight?").fill("Yes");
+  await panel.getByRole("button", { name: "I sent it" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Written down as sent");
+  expect(heard.at(-1)).toEqual({ type: "sent", jobId: "tidewell", version });
+});
+
+test("keeps an unsaved question and what I typed in it until I save it", async () => {
+  const [page, panel] = await open("https://boards.greenhouse.io/tidewell/jobs/1");
+  await alsoAsk(page, ["Why Tidewell Energy? ✱"]);
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Two new questions");
+  const asked = (question: string) => panel.locator("form").filter({ hasText: question });
+  const why = asked("Why Tidewell Energy?");
+  await why.getByRole("textbox").fill("The tide turbines");
+  await why.getByLabel("Remember it for other forms").uncheck();
+
+  await asked("on call").getByRole("textbox").fill("Yes");
+  await asked("on call").getByRole("button", { name: "Fill it in" }).click();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("One new question");
+  await expect(why.getByRole("textbox")).toHaveValue("The tide turbines");
+  await expect(why.getByLabel("Remember it for other forms")).not.toBeChecked();
+
+  // The panel looks again when the person comes back to the tab.
+  const looks = () => heard.filter((q) => q.type === "page").length;
+  const before = looks();
+  await page.bringToFront();
+  await expect.poll(looks).toBeGreaterThan(before);
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("One new question");
+  await expect(why.getByRole("textbox")).toHaveValue("The tide turbines");
+
+  // A reloaded page holds nothing, so the panel offers to fill it again.
+  await page.reload();
+  await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Ready to fill this in");
+  await alsoAsk(page, ["Why Tidewell Energy? ✱"]);
+  await panel.getByRole("button", { name: "Fill it in" }).click();
+  await expect(why.getByRole("textbox")).toHaveValue("The tide turbines");
 });
 
 test("finds a form that sits inside a company's own page", async () => {

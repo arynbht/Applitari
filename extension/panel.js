@@ -6,6 +6,10 @@ const $ = (id) => document.getElementById(id);
 const justThisTime = {};
 /** The job that was filled in and not yet marked as sent. */
 let open;
+/** What is typed in the new questions and not yet saved, by job and question. */
+const typed = {};
+/** The last filling that left new questions, until that page is loaded again. */
+let unsaved;
 
 function make(tag, props = {}, ...children) {
   const element = Object.assign(document.createElement(tag), props);
@@ -138,6 +142,7 @@ const look = () =>
       const why = job.closed && job.state !== "sent" ? CLOSED : NOT_NOW[job.state];
       return show({ job: job.company, ...why, button: again });
     }
+    if (unsaved?.jobId === job.jobId && unsaved.tabId === (await tab())) return showResult(job, unsaved.result);
     show({
       job: `${job.title}, ${job.company}`,
       title: "Ready to fill this in",
@@ -155,6 +160,7 @@ const fill = (job) =>
     if (result.problem) throw new Error(result.problem);
     if (open?.jobId !== job.jobId) await ask({ type: "filled", jobId: job.jobId });
     open = job;
+    unsaved = result.asked.length ? { jobId: job.jobId, tabId: await tab(), result } : undefined;
     showResult(job, result);
   });
 
@@ -165,7 +171,11 @@ function newQuestion(job, { question, options, unsure }) {
   const input = options ? make("select") : make("input", { autocomplete: "off" });
   if (options) input.append(make("option", { value: "", textContent: "Choose" }), ...options.map((o) => new Option(o)));
   input.required = true;
-  const keep = make("input", { type: "checkbox", checked: !unsure });
+  const draft = ((typed[job.jobId] ??= {})[question] ??= { value: "", keep: !unsure });
+  input.value = draft.value;
+  input.oninput = () => (draft.value = input.value);
+  const keep = make("input", { type: "checkbox", checked: draft.keep });
+  keep.onchange = () => (draft.keep = keep.checked);
   if (unsure) input.ariaDescription = UNREADABLE;
   const form = make(
     "form",
@@ -211,6 +221,11 @@ const sent = (job) => [
     }),
 ];
 
+function sentButton(job) {
+  const [textContent, onclick] = sent(job);
+  return make("button", { type: "button", textContent, onclick });
+}
+
 /** The form is gone from the page, most likely because the person pressed Submit. */
 const askIfSent = (job) =>
   show({
@@ -225,11 +240,12 @@ function showResult(job, { filled, asked, left }) {
     job: `${job.title}, ${job.company}`,
     title: asked.length ? `${count(asked.length)} new ${asked.length === 1 ? "question" : "questions"}` : "Over to you",
     note: asked.length
-      ? "I don't guess. Answer here and I'll fill it in."
+      ? "I don't guess. Answer here and I'll fill it in, or answer on the page."
       : "Read the page through, then press Submit on it yourself.",
     button: asked.length ? undefined : sent(job),
     main: [
       ...asked.map((question) => newQuestion(job, question)),
+      ...(asked.length ? [sentButton(job)] : []),
       ...(left.length
         ? [
             make("h2", { textContent: "Yours to answer on the page" }),
@@ -249,7 +265,9 @@ function showResult(job, { filled, asked, left }) {
 }
 
 chrome.tabs.onActivated.addListener(() => void look());
-chrome.tabs.onUpdated.addListener((_id, change, changed) => {
+chrome.tabs.onUpdated.addListener((id, change, changed) => {
+  // A page that loads again holds nothing that was filled in.
+  if (change.status === "loading" && id === unsaved?.tabId) unsaved = undefined;
   if (change.status === "complete" && changed.active) void look();
 });
 void look();
